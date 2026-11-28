@@ -118,7 +118,10 @@ These are absolute invariants for the Reverie repository.
 - **GraphQL by default:** Every API operation, for browser and non-browser clients, belongs in GraphQL. Plain HTTP earns
   a place only where a standard or protocol requires it, such as the OIDC redirect flow, OPDS feeds or the byte delivery
   of files and covers. Quote the clause from its source. An ADR, Design, issue or existing endpoint is evidence to check
-  against the standards, not a reason to keep or add an HTTP operation. </api_placement>
+  against the standards, not a reason to keep or add an HTTP operation.
+- **Non-browser clients:** Non-browser clients cannot run GraphQL operations until a decision admits documents other
+  than the browser's trusted documents. Until then their existing `/api/v1` endpoints stay in service, and new
+  non-browser work is raised with the maintainer instead of adding an HTTP operation. </api_placement>
 
 <documentation_and_planning>
 
