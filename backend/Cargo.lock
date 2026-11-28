@@ -120,9 +120,9 @@ checksum = "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb"
 
 [[package]]
 name = "arrayvec"
-version = "0.7.8"
+version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "assert-json-diff"
@@ -2362,9 +2362,9 @@ dependencies = [
 
 [[package]]
 name = "isbn"
-version = "0.8.20261127"
+version = "0.8.20261128"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70958219ed270e5b1a2fe10e4c891286b2d0e3895e44fb2793896a4186a166e7"
+checksum = "ea65801a616a092d4b2b9941c30a40d091af26e24aee256c6c05a69396e1391d"
 dependencies = [
  "arrayvec",
  "codegen",
