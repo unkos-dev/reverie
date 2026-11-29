@@ -22,6 +22,7 @@ ARG CARGO_AUDITABLE_VERSION=0.7.5
 RUN cargo install "cargo-chef@${CARGO_CHEF_VERSION}" --locked \
     && cargo install "cargo-auditable@${CARGO_AUDITABLE_VERSION}" --locked
 WORKDIR /build
+COPY backend/rust-toolchain.toml ./
 
 # Stage 1b: planner — emits recipe.json describing the dependency tree.
 # Cheap stage (no compilation); recipe.json hash drives cooker cache key.
