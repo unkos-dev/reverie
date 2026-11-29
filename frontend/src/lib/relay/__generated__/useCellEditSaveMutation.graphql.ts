@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<5824e00ade5f47df6719f32a5b1029c8>>
- * @relayHash d8d78198a5414fc186c3ac3ee2f75319
+ * @generated SignedSource<<3a0d3fdd5b0b8a5482de31b884643dd8>>
+ * @relayHash ca5a9e4928120a54680f93600dd4ed50
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 937598db534c10a3e86e3ab3800180873a5d0efae14dc04e19ec580d657ea169
+// @relayRequestID 53de1471a224f9ffab92dadb9ece8b8f69af776378184072444967053798e269
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -469,6 +469,49 @@ const node: ConcreteRequest = (function () {
                       ],
                       storageKey: null,
                     },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "lockedFields",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "MetadataVersions",
+                      kind: "LinkedField",
+                      name: "versions",
+                      plural: false,
+                      selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: "PendingField",
+                          kind: "LinkedField",
+                          name: "pendingFields",
+                          plural: true,
+                          selections: [
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "fieldName",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "count",
+                              storageKey: null,
+                            },
+                          ],
+                          storageKey: null,
+                        },
+                      ],
+                      storageKey: null,
+                    },
                   ],
                   storageKey: null,
                 },
@@ -486,7 +529,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "937598db534c10a3e86e3ab3800180873a5d0efae14dc04e19ec580d657ea169",
+      id: "53de1471a224f9ffab92dadb9ece8b8f69af776378184072444967053798e269",
       metadata: {},
       name: "useCellEditSaveMutation",
       operationKind: "mutation",

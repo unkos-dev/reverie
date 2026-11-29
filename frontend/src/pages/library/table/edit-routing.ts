@@ -27,3 +27,13 @@ export type EditableColumnKey =
   | "authors"
   | "status"
   | "rating";
+
+export type LockableColumnKey = Exclude<EditableColumnKey, "status" | "rating">;
+
+export const FIELD_PATHS = {
+  title: "title",
+  subtitle: "subtitle",
+  isbn_13: "isbn_13",
+  pages: "pages",
+  authors: "contributors.author",
+} as const satisfies Record<LockableColumnKey, string>;

@@ -1,5 +1,6 @@
 /** Pending metadata proposals and field-owned review outcomes. */
-import { useEffect, useState, useTransition, type ReactElement } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactElement } from "react";
+import { useLocation } from "react-router";
 import {
   graphql,
   useFragment,
@@ -385,6 +386,13 @@ function FieldGroup({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const pending = accepting || rejecting || clearing;
   const submitted = actionState?.variables;
+  const sectionRef = useRef<HTMLElement>(null);
+  const { hash } = useLocation();
+  const anchor = `field-${field}`;
+  useEffect(() => {
+    if (decodeURIComponent(hash.slice(1)) === anchor)
+      sectionRef.current?.scrollIntoView({ block: "start" });
+  }, [hash, anchor]);
   const clearPending = clearing;
   function failed(variables: FieldActionVariables, message: string): void {
     commitLocalUpdate(environment, (store) => {
@@ -460,7 +468,9 @@ function FieldGroup({
   if (rows.length === 0 && actionState?.status !== "error" && !pending) return null;
   return (
     <section
-      className="border-border space-y-3 rounded-md border p-4"
+      ref={sectionRef}
+      id={anchor}
+      className="border-border space-y-3 scroll-mt-22 rounded-md border p-4"
       aria-labelledby={`versions-${field}-heading`}
     >
       <header className="flex items-center justify-between gap-3">

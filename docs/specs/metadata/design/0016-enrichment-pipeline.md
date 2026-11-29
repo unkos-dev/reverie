@@ -146,7 +146,7 @@ locks arbitrate canonical writes. The two re-queue call sites share the same cla
 
 - `field_lock.rs` provides connection-based `lock_tx`/`unlock_tx`, called within the metadata endpoints'
   visibility-checked transactions. `is_locked`/`is_locked_tx` read locks for `dry_run::preview` and
-  `apply_canonical_batch` respectively.
+  `apply_canonical_batch` respectively, both under the scope `EntityType::of_field` names, which manual writes use too.
 
 - `confidence.rs`, `lookup_key.rs` and `value_hash.rs` are small pure helpers: a source/match-type/quorum scoring
   formula, ISBN and title/author key normalisation (so ISBN-10 and ISBN-13 of the same book, or title strings that
@@ -275,8 +275,8 @@ sidecar within the same library. Neither has a live production input. Staging do
   construction site): nothing in `run_once` or the dry-run ever consults a cache hit before dispatching a live provider
   call. The table is a write-only response log from the pipeline's own perspective, even though the `LookupCtx::cached`
   contract exists to let an adapter serve a cached payload.
-- `field_locks` rows are an open `(manifestation_id, entity_type, field_name)` triple: the HTTP `lock` endpoint accepts
-  any `field_name` string with no check against a known field set, so a lock can name a field this pipeline never emits.
+- The lock endpoints accept only fields with an editable canonical value. The pipeline also emits `subjects`, `series`
+  and `cover_url` observations, which no lock can suppress and no reviewer can accept.
 - `writeback_jobs.reason` is `'metadata'` or `'cover'`; this subject's `enqueue_writeback` picks `'cover'` only when the
   applied field name is `"cover"` or `"cover_url"`. No adapter emits `"cover"`. Open Library is the only adapter that
   emits `"cover_url"`, and its default policy is `Propose` (not in `default_policy`'s `AutoFill` list), so it always
@@ -467,13 +467,6 @@ a projection, not a preview of a specific journal row a subsequent real run woul
 - `upsert_ratings` treats a `RatingSignal::Unusable` value (one that fails `RatingObservation::new`'s range check) as
   grounds to clear any previously cached rating for that `(manifestation, source)` rather than keep serving a stale one;
   a path that carries no rating information at all (`Unknown`) leaves the cache untouched.
-- `dry_run::preview`'s field-lock entity-type inference is narrower than the real run's: it treats only `"title"`,
-  `"description"` and `"language"` as work-level fields, everything else as manifestation-level, while
-  `apply_canonical_batch` (via `is_work_field`) also treats `subtitle`, every `contributors.*` field and every
-  `identifiers.work.*` field as work-level. All three adapters emit `subtitle` and `contributors.author` observations,
-  so a lock recorded against one of those fields at the work level is honoured correctly by a real run but not reflected
-  as `locked` in a dry-run preview of the same manifestation; the preview shows it as a would-apply or would-stage
-  change instead.
 
 ## Security and operations
 

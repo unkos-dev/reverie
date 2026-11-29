@@ -8,7 +8,6 @@ import {
   useSubscribeToInvalidationState,
   type PreloadedQuery,
 } from "react-relay";
-import type { Key } from "react-aria-components";
 import type { BookPageQuery } from "@/lib/relay/__generated__/BookPageQuery.graphql";
 import type { BookPage_book$key } from "@/lib/relay/__generated__/BookPage_book.graphql";
 import type { BookPage_cover$key } from "@/lib/relay/__generated__/BookPage_cover.graphql";
@@ -21,7 +20,7 @@ import versionsTabQuery, {
   type VersionsTabQuery,
 } from "@/lib/relay/__generated__/VersionsTabQuery.graphql";
 import { useEffect, Suspense, useState, useTransition, type ReactElement } from "react";
-import { Link, useLoaderData } from "react-router";
+import { Link, useLoaderData, useSearchParams } from "react-router";
 
 import { CoverArtwork } from "@/components/CoverArtwork";
 import { NotFound } from "@/components/RootErrorBoundary";
@@ -30,7 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabPanel, TabList, Tab } from "@/components/ui/tabs";
 
 import { VersionsTab } from "./VersionsTab";
-import type { loader } from "@/routes/book";
+import { BookTabSchema, type loader } from "@/routes/book";
 
 const bookPageQuery = graphql`
   query BookPageQuery($id: ID!) @throwOnFieldError {
@@ -126,12 +125,13 @@ const bookTags = graphql`
 
 export function BookPage(): ReactElement | null {
   const prepared = useLoaderData<typeof loader>();
-  const [reference, load] = useQueryLoader<BookPageQuery>(bookPageQuery, prepared);
+  const [reference, load] = useQueryLoader<BookPageQuery>(bookPageQuery, prepared?.book);
   if (reference == null || prepared === null) return null;
   return (
     <Suspense fallback={<BookSkeleton />}>
       <BookContent
         reference={reference}
+        versions={prepared.versions}
         reload={(id) => {
           load({ id }, { fetchPolicy: "network-only" });
         }}
@@ -142,22 +142,34 @@ export function BookPage(): ReactElement | null {
 
 function BookContent({
   reference,
+  versions,
   reload,
 }: Readonly<{
   reference: PreloadedQuery<BookPageQuery>;
+  versions: PreloadedQuery<VersionsTabQuery> | null;
   reload: (id: string) => void;
 }>): ReactElement {
   const query = usePreloadedQuery<BookPageQuery>(bookPageQuery, reference);
   if (query.manifestation == null) return <NotFound />;
   return (
-    <BookInformation key={query.manifestation.id} book={query.manifestation} reload={reload} />
+    <BookInformation
+      key={query.manifestation.id}
+      book={query.manifestation}
+      initialVersions={versions}
+      reload={reload}
+    />
   );
 }
 
 function BookInformation({
   book,
+  initialVersions,
   reload,
-}: Readonly<{ book: BookPage_book$key; reload: (id: string) => void }>): ReactElement {
+}: Readonly<{
+  book: BookPage_book$key;
+  initialVersions: PreloadedQuery<VersionsTabQuery> | null;
+  reload: (id: string) => void;
+}>): ReactElement {
   const data = useFragment(bookFragment, book);
   const {
     data: authorData,
@@ -170,8 +182,12 @@ function BookInformation({
   );
   const [pageError, setPageError] = useState<Error | null>(null);
   const [, startTransition] = useTransition();
-  const [tab, setTab] = useState<Key>("overview");
-  const [versions, loadVersions] = useQueryLoader<VersionsTabQuery>(versionsTabQuery);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = BookTabSchema.parse(searchParams.get("tab") ?? undefined);
+  const [versions, loadVersions] = useQueryLoader<VersionsTabQuery>(
+    versionsTabQuery,
+    initialVersions,
+  );
   useSubscribeToInvalidationState(
     [data.id, data.work?.id, data.versions.__id].filter((id) => id !== undefined),
     () => {
@@ -229,9 +245,18 @@ function BookInformation({
 
           <Tabs
             selectedKey={tab}
-            onSelectionChange={(next) => {
+            onSelectionChange={(key) => {
+              const next = BookTabSchema.parse(key);
               if (next === "versions") loadVersions({ id: data.id });
-              setTab(next);
+              setSearchParams(
+                (current) => {
+                  const params = new URLSearchParams(current);
+                  if (next === "overview") params.delete("tab");
+                  else params.set("tab", next);
+                  return params;
+                },
+                { replace: true },
+              );
             }}
             className="w-full"
           >

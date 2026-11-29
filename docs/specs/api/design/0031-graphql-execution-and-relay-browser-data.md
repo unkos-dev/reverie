@@ -217,14 +217,16 @@ Both policies refuse an operation whose cost exceeds the complexity limit of 200
 async-graphql excludes `__typename` from these counts. Axum's default 2 MiB JSON-body limit applies to the request body.
 
 `versions.rs` resolves only a selected Manifestation `versions` field. The pending count is exact across all eligible
-rows. The pending connection orders `last_seen_at DESC, id DESC`, with a parent-bound cursor, a per-parent SQL window
-and PageInfo derived from exact count and bounded probes. Scalar and junction canonical pointers and JSON-null audit
-rows are excluded. No overall row cap hides the remainder. HTTP detail caps its pending payload at 200 rows. Children
-return an empty result before any proposal count or value query, including typed, Node and nested reads. Accepted counts
-use canonical state only. Basic detail selects the pending count without reading a proposal page. Selecting the count
-and pending page uses two batched operations, each with canonical scalar, junction and pending SQL, independent of
-parent count. The proposal value union represents text, signed integers, lists of strings, imported series with their
-optional position, and lists of contributors with names and optional role codes.
+rows, and `pendingFields` counts the same rows by field path from the same query. `Manifestation.lockedFields` loads a
+page's enforced locks in one caller-scoped query that joins visible manifestations. The pending connection orders
+`last_seen_at DESC, id DESC`, with a parent-bound cursor, a per-parent SQL window and PageInfo derived from exact count
+and bounded probes. Scalar and junction canonical pointers and JSON-null audit rows are excluded. No overall row cap
+hides the remainder. HTTP detail caps its pending payload at 200 rows. Children return an empty result before any
+proposal count or value query, including typed, Node and nested reads. Accepted counts use canonical state only. Basic
+detail selects the pending count without reading a proposal page. Selecting the count and pending page uses two batched
+operations, each with canonical scalar, junction and pending SQL, independent of parent count. The proposal value union
+represents text, signed integers, lists of strings, imported series with their optional position, and lists of
+contributors with names and optional role codes.
 
 `mutations.rs` calls the shared metadata editing, reading and shelf operations. Typed patches preserve absent and null
 values. Metadata and reading saves take a non-null baseline in their input. Review and shelf mutations take no baseline.
@@ -247,8 +249,8 @@ outcomes:
 | `acceptMetadataVersion` | `MetadataVersionAccepted`: `manifestation` | `FieldsLocked`, `MetadataInvalid`, `NotFound` |
 | `rejectMetadataVersion` | `MetadataVersionRejected`: `manifestation` | `NotFound` |
 | `revertMetadataField` | `MetadataFieldReverted`: `manifestation` | `FieldsLocked`, `MetadataInvalid`, `NotFound` |
-| `lockMetadataField` | `MetadataFieldLockAdded`: `manifestation` | `NotFound` |
-| `unlockMetadataField` | `MetadataFieldLockRemoved`: `manifestation` | `NotFound` |
+| `lockMetadataField` | `MetadataFieldLockAdded`: `manifestation` | `MetadataInvalid`, `NotFound` |
+| `unlockMetadataField` | `MetadataFieldLockRemoved`: `manifestation` | `MetadataInvalid`, `NotFound` |
 | `updateReadingState` | `ReadingStateUpdated`: `manifestation` | `StaleBaseline`, `MetadataInvalid`, `NotFound` |
 | `refreshMetadata` | `MetadataRefreshQueued`: `manifestationId` | `NotFound` |
 | `updateLibraryPreferences` | `LibraryPreferencesUpdated`: `viewer` | `LibraryPreferencesInvalid` |
@@ -327,12 +329,13 @@ Book, Series, Shelves and shelf detail loaders confirm the account and start one
 `useQueryLoader` and reads it under Suspense with `usePreloadedQuery`. A null detail entity renders the branded Not
 found screen. Network and execution errors reach the route error boundary.
 
-The Book tab selection handler starts `VersionsTabQuery` with `useQueryLoader`. The command palette uses the same hook
-from its input handler. A new search or a closed palette releases the preceding reference, so an obsolete search
-contributes no result. The Versions Edit metadata action starts `EditMetadataDialogQuery`. The edit sheet reads it under
-Suspense and a local error boundary. Explicit Reload uses a `network-only` `fetchQuery` to keep the form mounted until
-the refreshed revision arrives. The Design "Conditional requests and optimistic concurrency" describes how the dialog
-captures its baseline.
+The Book tab selection handler starts `VersionsTabQuery` with `useQueryLoader`. When `?tab=versions` is present, the
+Book loader also starts `VersionsTabQuery`, and the page adopts it as that hook's initial reference. The command palette
+uses the same hook from its input handler. A new search or a closed palette releases the preceding reference, so an
+obsolete search contributes no result. The Versions Edit metadata action starts `EditMetadataDialogQuery`. The edit
+sheet reads it under Suspense and a local error boundary. Explicit Reload uses a `network-only` `fetchQuery` to keep the
+form mounted until the refreshed revision arrives. The Design "Conditional requests and optimistic concurrency"
+describes how the dialog captures its baseline.
 
 Book form and review operations live beside their components. Success payloads spread the live Book and Versions
 fragments. Saves, Accept and Clear also publish the selected opening revision for the next edit. Library writes keep

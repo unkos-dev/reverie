@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<c494dd552a7e8163f0014061e2e6ecba>>
- * @relayHash a7bb3f90e6ae1fc7200b73f52fa0f4d9
+ * @generated SignedSource<<c953e145f0ca151b109261f9443992d0>>
+ * @relayHash 5b765f208da64e2d8f803da1b7e40437
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID ad47c03fbb21a191d95d5c3ed923d3f43928629efdbbdb99cd20391668488b71
+// @relayRequestID 191cae521f3a3d41343d2dbe2a935531eb314147d35c503d80e06f9474c1ad4d
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -407,6 +407,49 @@ const node: ConcreteRequest = (function () {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
+                      name: "lockedFields",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "MetadataVersions",
+                      kind: "LinkedField",
+                      name: "versions",
+                      plural: false,
+                      selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: "PendingField",
+                          kind: "LinkedField",
+                          name: "pendingFields",
+                          plural: true,
+                          selections: [
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "fieldName",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "count",
+                              storageKey: null,
+                            },
+                          ],
+                          storageKey: null,
+                        },
+                      ],
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
                       name: "__typename",
                       storageKey: null,
                     },
@@ -468,7 +511,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "ad47c03fbb21a191d95d5c3ed923d3f43928629efdbbdb99cd20391668488b71",
+      id: "191cae521f3a3d41343d2dbe2a935531eb314147d35c503d80e06f9474c1ad4d",
       metadata: {},
       name: "LibraryPageRowsPaginationQuery",
       operationKind: "query",

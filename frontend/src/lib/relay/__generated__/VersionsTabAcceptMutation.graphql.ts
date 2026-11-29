@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<00ae69404540ad4318be083c81fe1bab>>
- * @relayHash 84e0769aea3abbe59bf4f36c2620d96b
+ * @generated SignedSource<<8e8084bdf6d04e741fbd498bcf7d0f18>>
+ * @relayHash 790aeeabfeb835ff1c5ed4508ade1c8f
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 7099f086af38b42170280a152a9e920fabb8cd1b945cdc89b00a703691ea2c42
+// @relayRequestID ffe8ddf1d82b447084bd5983e3535820fdfb8e647249332ccfdd6f6de19c30be
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -274,6 +274,13 @@ const node: ConcreteRequest = (function () {
       args: null,
       kind: "ScalarField",
       name: "isbnMismatch",
+      storageKey: null,
+    },
+    v25 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "fieldName",
       storageKey: null,
     };
   return {
@@ -578,75 +585,13 @@ const node: ConcreteRequest = (function () {
                       ],
                       storageKey: null,
                     },
-                    v23 /*:: as any*/,
-                    v22 /*:: as any*/,
-                    v24 /*:: as any*/,
                     {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "ingestionStatus",
+                      name: "lockedFields",
                       storageKey: null,
                     },
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "validationStatus",
-                      storageKey: null,
-                    },
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "enrichmentStatus",
-                      storageKey: null,
-                    },
-                    {
-                      alias: null,
-                      args: v13 /*:: as any*/,
-                      concreteType: "TagConnection",
-                      kind: "LinkedField",
-                      name: "tags",
-                      plural: false,
-                      selections: [
-                        {
-                          alias: null,
-                          args: null,
-                          concreteType: "TagEdge",
-                          kind: "LinkedField",
-                          name: "edges",
-                          plural: true,
-                          selections: [
-                            {
-                              alias: null,
-                              args: null,
-                              concreteType: "Tag",
-                              kind: "LinkedField",
-                              name: "node",
-                              plural: false,
-                              selections: v14 /*:: as any*/,
-                              storageKey: null,
-                            },
-                            v15 /*:: as any*/,
-                          ],
-                          storageKey: null,
-                        },
-                        v16 /*:: as any*/,
-                      ],
-                      storageKey: "tags(first:20)",
-                    },
-                    {
-                      alias: null,
-                      args: v13 /*:: as any*/,
-                      filters: null,
-                      handle: "connection",
-                      key: "BookPage_tags",
-                      kind: "LinkedHandle",
-                      name: "tags",
-                    },
-                    v20 /*:: as any*/,
-                    v21 /*:: as any*/,
                     {
                       alias: null,
                       args: null,
@@ -655,6 +600,25 @@ const node: ConcreteRequest = (function () {
                       name: "versions",
                       plural: false,
                       selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: "PendingField",
+                          kind: "LinkedField",
+                          name: "pendingFields",
+                          plural: true,
+                          selections: [
+                            v25 /*:: as any*/,
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "count",
+                              storageKey: null,
+                            },
+                          ],
+                          storageKey: null,
+                        },
                         {
                           alias: null,
                           args: null,
@@ -699,13 +663,7 @@ const node: ConcreteRequest = (function () {
                                   plural: false,
                                   selections: [
                                     v3 /*:: as any*/,
-                                    {
-                                      alias: null,
-                                      args: null,
-                                      kind: "ScalarField",
-                                      name: "fieldName",
-                                      storageKey: null,
-                                    },
+                                    v25 /*:: as any*/,
                                     {
                                       alias: null,
                                       args: null,
@@ -837,6 +795,75 @@ const node: ConcreteRequest = (function () {
                       ],
                       storageKey: null,
                     },
+                    v23 /*:: as any*/,
+                    v22 /*:: as any*/,
+                    v24 /*:: as any*/,
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "ingestionStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "validationStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "enrichmentStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: v13 /*:: as any*/,
+                      concreteType: "TagConnection",
+                      kind: "LinkedField",
+                      name: "tags",
+                      plural: false,
+                      selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: "TagEdge",
+                          kind: "LinkedField",
+                          name: "edges",
+                          plural: true,
+                          selections: [
+                            {
+                              alias: null,
+                              args: null,
+                              concreteType: "Tag",
+                              kind: "LinkedField",
+                              name: "node",
+                              plural: false,
+                              selections: v14 /*:: as any*/,
+                              storageKey: null,
+                            },
+                            v15 /*:: as any*/,
+                          ],
+                          storageKey: null,
+                        },
+                        v16 /*:: as any*/,
+                      ],
+                      storageKey: "tags(first:20)",
+                    },
+                    {
+                      alias: null,
+                      args: v13 /*:: as any*/,
+                      filters: null,
+                      handle: "connection",
+                      key: "BookPage_tags",
+                      kind: "LinkedHandle",
+                      name: "tags",
+                    },
+                    v20 /*:: as any*/,
+                    v21 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
@@ -853,7 +880,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "7099f086af38b42170280a152a9e920fabb8cd1b945cdc89b00a703691ea2c42",
+      id: "ffe8ddf1d82b447084bd5983e3535820fdfb8e647249332ccfdd6f6de19c30be",
       metadata: {},
       name: "VersionsTabAcceptMutation",
       operationKind: "mutation",

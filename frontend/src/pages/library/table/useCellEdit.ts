@@ -7,7 +7,14 @@ import { invalidateAfterMetadataEdit, invalidateLibraryVisits } from "@/lib/rela
 import type { useCellEdit_batchRows$key } from "@/lib/relay/__generated__/useCellEdit_batchRows.graphql";
 import type { useCellEditSaveMutation } from "@/lib/relay/__generated__/useCellEditSaveMutation.graphql";
 import type { useCellEditReadingMutation } from "@/lib/relay/__generated__/useCellEditReadingMutation.graphql";
-import { READING_STATUS_INPUT, type EditableColumnKey } from "./edit-routing";
+import type { useCellEditLockMutation } from "@/lib/relay/__generated__/useCellEditLockMutation.graphql";
+import type { useCellEditUnlockMutation } from "@/lib/relay/__generated__/useCellEditUnlockMutation.graphql";
+import {
+  FIELD_PATHS,
+  READING_STATUS_INPUT,
+  type EditableColumnKey,
+  type LockableColumnKey,
+} from "./edit-routing";
 
 const batchRows = graphql`
   fragment useCellEdit_batchRows on Manifestation @relay(plural: true) @throwOnFieldError {
@@ -75,6 +82,44 @@ const readingMutation = graphql`
   }
 `;
 
+const lockMutation = graphql`
+  mutation useCellEditLockMutation($input: LockMetadataFieldInput!) {
+    lockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockAdded {
+        manifestation {
+          ...LibraryTable_cell
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
+    }
+  }
+`;
+
+const unlockMutation = graphql`
+  mutation useCellEditUnlockMutation($input: UnlockMetadataFieldInput!) {
+    unlockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockRemoved {
+        manifestation {
+          ...LibraryTable_cell
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
+    }
+  }
+`;
+
 const COLUMN_LABELS: Readonly<Record<EditableColumnKey, string>> = {
   title: "Title",
   subtitle: "Subtitle",
@@ -128,10 +173,18 @@ function metadataPatch(
 
 type StatusTarget = { id: string; baseline: string };
 
+export type LockReport = {
+  target: { id: string; title: string };
+  columnKey: LockableColumnKey;
+  locked: boolean;
+};
+
 export type UseCellEditResult = {
   pendingCells: ReadonlyMap<string, string>;
   savedCells: ReadonlySet<string>;
   onCellEdit: (report: CellEditReport) => void;
+  lockInFlight: boolean;
+  onLockChange: (report: LockReport) => void;
   statusTargets: (rows: readonly { id: string }[]) => StatusTarget[];
   saveStatus: (target: StatusTarget, status: ReadingStatus | null) => Promise<boolean | undefined>;
   error: string | null;
@@ -157,6 +210,8 @@ export function useCellEdit({
   const targets = useFragment(batchRows, rows);
   const [commitMetadata, metadataInFlight] = useMutation<useCellEditSaveMutation>(saveMutation);
   const [commitReading, readingInFlight] = useMutation<useCellEditReadingMutation>(readingMutation);
+  const [commitLock, lockPending] = useMutation<useCellEditLockMutation>(lockMutation);
+  const [commitUnlock, unlockPending] = useMutation<useCellEditUnlockMutation>(unlockMutation);
   const [submittedCells, setSubmittedCells] = useState<ReadonlyMap<string, string>>(new Map());
   const [savedCells, setSavedCells] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -269,6 +324,39 @@ export function useCellEdit({
     });
   }
 
+  function onLockChange({ target, columnKey, locked }: LockReport): void {
+    if (!enabled) return;
+    setError(null);
+    const input = { id: target.id, fieldName: FIELD_PATHS[columnKey] };
+    const fail = (message: string) => {
+      setError(`${COLUMN_LABELS[columnKey]} for “${target.title}”: ${message}`);
+    };
+    const onError = (error: Error) => {
+      fail(errorMessage(error));
+    };
+    if (locked) {
+      commitLock({
+        variables: { input },
+        onCompleted: (data: useCellEditLockMutation["response"] | undefined) => {
+          const result = data?.lockMetadataField;
+          if (result !== undefined && result.__typename !== "MetadataFieldLockAdded")
+            fail(refusalMessage(result));
+        },
+        onError,
+      });
+      return;
+    }
+    commitUnlock({
+      variables: { input },
+      onCompleted: (data: useCellEditUnlockMutation["response"] | undefined) => {
+        const result = data?.unlockMetadataField;
+        if (result !== undefined && result.__typename !== "MetadataFieldLockRemoved")
+          fail(refusalMessage(result));
+      },
+      onError,
+    });
+  }
+
   function statusTargets(rows: readonly { id: string }[]): StatusTarget[] {
     const ids = new Set(rows.map(({ id }) => id));
     return targets
@@ -312,6 +400,8 @@ export function useCellEdit({
     pendingCells: metadataInFlight || readingInFlight ? submittedCells : EMPTY_PENDING_CELLS,
     savedCells,
     onCellEdit,
+    lockInFlight: lockPending || unlockPending,
+    onLockChange,
     statusTargets,
     saveStatus,
     error,
