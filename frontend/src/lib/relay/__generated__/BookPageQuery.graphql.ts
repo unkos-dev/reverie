@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<71c460729ea47a5c220a6c80c8d38265>>
- * @relayHash 63bb1260dc310dab7aa1fc290bae9abe
+ * @generated SignedSource<<d26cf636515f72467170875073e27a89>>
+ * @relayHash 723b7d2a753271c7f328cf6ce97c987f
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 1ee1b651f18e317db5ddd55fe3b3904f826a9fddb52c6bfbcb5caacf386d12c9
+// @relayRequestID ea04173caf55494c7481ce1fc246255d965eec01cdc042f370b144af1826db93
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -254,6 +254,13 @@ const node: ConcreteRequest = (function () {
                   name: "language",
                   storageKey: null,
                 },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "subtitle",
+                  storageKey: null,
+                },
               ],
               storageKey: null,
             },
@@ -366,6 +373,13 @@ const node: ConcreteRequest = (function () {
             {
               alias: null,
               args: null,
+              kind: "ScalarField",
+              name: "pages",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
               concreteType: "MetadataVersions",
               kind: "LinkedField",
               name: "versions",
@@ -399,7 +413,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "1ee1b651f18e317db5ddd55fe3b3904f826a9fddb52c6bfbcb5caacf386d12c9",
+      id: "ea04173caf55494c7481ce1fc246255d965eec01cdc042f370b144af1826db93",
       metadata: {},
       name: "BookPageQuery",
       operationKind: "query",

@@ -54,13 +54,18 @@ import { EditMetadataDialog } from "./EditMetadataDialog";
 /** Operator-visible labels for the editable canonical fields. */
 const FIELD_LABEL: Record<string, string> = {
   title: "Title",
+  subtitle: "Subtitle",
+  "contributors.author": "Authors",
   description: "Description",
   language: "Language",
   publisher: "Publisher",
   pub_date: "Publication date",
   isbn_10: "ISBN-10",
   isbn_13: "ISBN-13",
+  pages: "Pages",
 };
+
+const UNCLEARABLE = new Set(["title", "contributors.author"]);
 
 const versionsQuery = graphql`
   query VersionsTabQuery($id: ID!, $count: Int = 20, $cursor: String) @throwOnFieldError {
@@ -80,8 +85,10 @@ const versionsBook = graphql`
     isbn13
     publisher
     publicationDate
+    pages
     work {
       title
+      subtitle
       description
       language
     }
@@ -247,11 +254,13 @@ type FieldActionState = {
 
 type VersionsTabProps = {
   book: VersionsTab_book$key;
+  authors: readonly string[];
   reference: PreloadedQuery<VersionsTabQuery>;
 };
 
 export function VersionsTab({
   book: bookKey,
+  authors,
   reference,
 }: Readonly<VersionsTabProps>): ReactElement {
   const book = useFragment(versionsBook, bookKey);
@@ -338,7 +347,7 @@ export function VersionsTab({
             key={field}
             manifestationId={book.id}
             field={field}
-            canonical={canonicalValue(book, field)}
+            canonical={canonicalValue(book, authors, field)}
             rows={grouped.get(field) ?? []}
             actionState={actions.findLast((action) => action.variables.field === field)}
             onAction={recordAction}
@@ -392,8 +401,7 @@ function FieldGroup({
   const anchor = `field-${field}`;
   const rendered = rows.length > 0;
   useEffect(() => {
-    if (rendered && decodeURIComponent(hash.slice(1)) === anchor)
-      sectionRef.current?.scrollIntoView({ block: "start" });
+    if (rendered && hash === `#${anchor}`) sectionRef.current?.scrollIntoView({ block: "start" });
   }, [hash, anchor, rendered]);
   const clearPending = clearing;
   function failed(variables: FieldActionVariables, message: string): void {
@@ -482,7 +490,7 @@ function FieldGroup({
         >
           {FIELD_LABEL[field] ?? field}
         </h3>
-        {(canonical !== null || clearPending) && field !== "title" ? (
+        {(canonical !== null || clearPending) && !UNCLEARABLE.has(field) ? (
           <Button
             size="sm"
             variant="ghost"
@@ -646,10 +654,20 @@ function PendingRow({
   );
 }
 
-function canonicalValue(book: VersionsTab_book$data, field: string): string | null {
+function canonicalValue(
+  book: VersionsTab_book$data,
+  authors: readonly string[],
+  field: string,
+): string | null {
   switch (field) {
     case "title":
       return book.work?.title ?? null;
+    case "subtitle":
+      return book.work?.subtitle ?? null;
+    case "contributors.author":
+      return authors.length === 0 ? null : authors.join(", ");
+    case "pages":
+      return book.pages === null || book.pages === undefined ? null : String(book.pages);
     case "description":
       return book.work?.description ?? null;
     case "language":

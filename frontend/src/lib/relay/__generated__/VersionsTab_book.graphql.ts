@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<6756da979b8c9552bb6cf5194b071ccf>>
+ * @generated SignedSource<<ab6edfed8f1f56623ea12f0762ea72b6>>
  * @lightSyntaxTransform
  */
 
@@ -13,12 +13,14 @@ export type VersionsTab_book$data = {
   readonly id: string;
   readonly isbn10: string | null | undefined;
   readonly isbn13: string | null | undefined;
+  readonly pages: number | null | undefined;
   readonly publicationDate: string | null | undefined;
   readonly publisher: string | null | undefined;
   readonly work:
     | {
         readonly description: string | null | undefined;
         readonly language: string | null | undefined;
+        readonly subtitle: string | null | undefined;
         readonly title: string;
       }
     | null
@@ -76,6 +78,13 @@ const node: ReaderFragment = {
     {
       alias: null,
       args: null,
+      kind: "ScalarField",
+      name: "pages",
+      storageKey: null,
+    },
+    {
+      alias: null,
+      args: null,
       concreteType: "Work",
       kind: "LinkedField",
       name: "work",
@@ -86,6 +95,13 @@ const node: ReaderFragment = {
           args: null,
           kind: "ScalarField",
           name: "title",
+          storageKey: null,
+        },
+        {
+          alias: null,
+          args: null,
+          kind: "ScalarField",
+          name: "subtitle",
           storageKey: null,
         },
         {
@@ -110,6 +126,6 @@ const node: ReaderFragment = {
   abstractKey: null,
 };
 
-(node as any).hash = "42e1aac4c8f4bd66c5098e4d55163ae3";
+(node as any).hash = "111d278f028b3b96f6a211e95e025cd3";
 
 export default node;

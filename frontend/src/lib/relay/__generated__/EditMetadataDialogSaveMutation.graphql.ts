@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<d5d3e6d55cb37f9d4e665e574d2641eb>>
- * @relayHash 82b78ee496c3cffe377469f59ae644a1
+ * @generated SignedSource<<90a0d0080bd0d4f09eda26165f265703>>
+ * @relayHash c69656ba9ddb0f8ea371413215793a5e
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 5b7207aa4cc5924eb56aae4e87aed991f30136f70771b4bfc017db859b208722
+// @relayRequestID abd5dd0aa4117b77e68ee0cec46fbe0566e33c2ab018fab005368f362d6f0bf1
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -261,33 +261,40 @@ const node: ConcreteRequest = (function () {
       alias: null,
       args: null,
       kind: "ScalarField",
+      name: "pages",
+      storageKey: null,
+    },
+    v21 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
       name: "name",
       storageKey: null,
     },
-    v21 = [v20 /*:: as any*/, v3 /*:: as any*/],
-    v22 = {
+    v22 = [v21 /*:: as any*/, v3 /*:: as any*/],
+    v23 = {
       alias: null,
       args: null,
       kind: "ScalarField",
       name: "position",
       storageKey: null,
     },
-    v23 = [
+    v24 = [
       {
         kind: "Literal",
         name: "first",
         value: 20,
       },
     ],
-    v24 = [v3 /*:: as any*/, v20 /*:: as any*/, v2 /*:: as any*/],
-    v25 = {
+    v25 = [v3 /*:: as any*/, v21 /*:: as any*/, v2 /*:: as any*/],
+    v26 = {
       alias: null,
       args: null,
       kind: "ScalarField",
       name: "cursor",
       storageKey: null,
     },
-    v26 = {
+    v27 = {
       alias: null,
       args: null,
       concreteType: "PageInfo",
@@ -312,7 +319,7 @@ const node: ConcreteRequest = (function () {
       ],
       storageKey: null,
     },
-    v27 = {
+    v28 = {
       alias: null,
       args: null,
       kind: "ScalarField",
@@ -452,13 +459,7 @@ const node: ConcreteRequest = (function () {
                         v18 /*:: as any*/,
                         v19 /*:: as any*/,
                         v3 /*:: as any*/,
-                        {
-                          alias: null,
-                          args: null,
-                          kind: "ScalarField",
-                          name: "pages",
-                          storageKey: null,
-                        },
+                        v20 /*:: as any*/,
                       ],
                       storageKey: null,
                     },
@@ -502,7 +503,7 @@ const node: ConcreteRequest = (function () {
                                   kind: "LinkedField",
                                   name: "node",
                                   plural: false,
-                                  selections: v21 /*:: as any*/,
+                                  selections: v22 /*:: as any*/,
                                   storageKey: null,
                                 },
                               ],
@@ -526,16 +527,16 @@ const node: ConcreteRequest = (function () {
                               kind: "LinkedField",
                               name: "node",
                               plural: false,
-                              selections: v21 /*:: as any*/,
+                              selections: v22 /*:: as any*/,
                               storageKey: null,
                             },
-                            v22 /*:: as any*/,
+                            v23 /*:: as any*/,
                           ],
                           storageKey: null,
                         },
                         {
                           alias: "detailAuthors",
-                          args: v23 /*:: as any*/,
+                          args: v24 /*:: as any*/,
                           concreteType: "AuthorConnection",
                           kind: "LinkedField",
                           name: "authors",
@@ -556,20 +557,20 @@ const node: ConcreteRequest = (function () {
                                   kind: "LinkedField",
                                   name: "node",
                                   plural: false,
-                                  selections: v24 /*:: as any*/,
+                                  selections: v25 /*:: as any*/,
                                   storageKey: null,
                                 },
-                                v25 /*:: as any*/,
+                                v26 /*:: as any*/,
                               ],
                               storageKey: null,
                             },
-                            v26 /*:: as any*/,
+                            v27 /*:: as any*/,
                           ],
                           storageKey: "authors(first:20)",
                         },
                         {
                           alias: "detailAuthors",
-                          args: v23 /*:: as any*/,
+                          args: v24 /*:: as any*/,
                           filters: null,
                           handle: "connection",
                           key: "BookPage_detailAuthors",
@@ -645,7 +646,7 @@ const node: ConcreteRequest = (function () {
                           name: "pendingFields",
                           plural: true,
                           selections: [
-                            v27 /*:: as any*/,
+                            v28 /*:: as any*/,
                             {
                               alias: null,
                               args: null,
@@ -677,7 +678,7 @@ const node: ConcreteRequest = (function () {
                         },
                         {
                           alias: null,
-                          args: v23 /*:: as any*/,
+                          args: v24 /*:: as any*/,
                           concreteType: "MetadataVersionConnection",
                           kind: "LinkedField",
                           name: "pending",
@@ -700,7 +701,7 @@ const node: ConcreteRequest = (function () {
                                   plural: false,
                                   selections: [
                                     v3 /*:: as any*/,
-                                    v27 /*:: as any*/,
+                                    v28 /*:: as any*/,
                                     {
                                       alias: null,
                                       args: null,
@@ -775,7 +776,7 @@ const node: ConcreteRequest = (function () {
                                         },
                                         {
                                           kind: "InlineFragment",
-                                          selections: [v20 /*:: as any*/, v22 /*:: as any*/],
+                                          selections: [v21 /*:: as any*/, v23 /*:: as any*/],
                                           type: "MetadataProposalSeries",
                                           abstractKey: null,
                                         },
@@ -790,7 +791,7 @@ const node: ConcreteRequest = (function () {
                                               name: "contributors",
                                               plural: true,
                                               selections: [
-                                                v20 /*:: as any*/,
+                                                v21 /*:: as any*/,
                                                 {
                                                   alias: null,
                                                   args: null,
@@ -812,17 +813,17 @@ const node: ConcreteRequest = (function () {
                                   ],
                                   storageKey: null,
                                 },
-                                v25 /*:: as any*/,
+                                v26 /*:: as any*/,
                               ],
                               storageKey: null,
                             },
-                            v26 /*:: as any*/,
+                            v27 /*:: as any*/,
                           ],
                           storageKey: "pending(first:20)",
                         },
                         {
                           alias: null,
-                          args: v23 /*:: as any*/,
+                          args: v24 /*:: as any*/,
                           filters: null,
                           handle: "connection",
                           key: "VersionsTab_proposals_pending",
@@ -858,7 +859,7 @@ const node: ConcreteRequest = (function () {
                     },
                     {
                       alias: null,
-                      args: v23 /*:: as any*/,
+                      args: v24 /*:: as any*/,
                       concreteType: "TagConnection",
                       kind: "LinkedField",
                       name: "tags",
@@ -879,20 +880,20 @@ const node: ConcreteRequest = (function () {
                               kind: "LinkedField",
                               name: "node",
                               plural: false,
-                              selections: v24 /*:: as any*/,
+                              selections: v25 /*:: as any*/,
                               storageKey: null,
                             },
-                            v25 /*:: as any*/,
+                            v26 /*:: as any*/,
                           ],
                           storageKey: null,
                         },
-                        v26 /*:: as any*/,
+                        v27 /*:: as any*/,
                       ],
                       storageKey: "tags(first:20)",
                     },
                     {
                       alias: null,
-                      args: v23 /*:: as any*/,
+                      args: v24 /*:: as any*/,
                       filters: null,
                       handle: "connection",
                       key: "BookPage_tags",
@@ -901,6 +902,7 @@ const node: ConcreteRequest = (function () {
                     },
                     v15 /*:: as any*/,
                     v16 /*:: as any*/,
+                    v20 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
@@ -918,7 +920,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "5b7207aa4cc5924eb56aae4e87aed991f30136f70771b4bfc017db859b208722",
+      id: "abd5dd0aa4117b77e68ee0cec46fbe0566e33c2ab018fab005368f362d6f0bf1",
       metadata: {},
       name: "EditMetadataDialogSaveMutation",
       operationKind: "mutation",

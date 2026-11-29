@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<a0899d27ba5c929d072c36cd3dbe017f>>
- * @relayHash 0b38acfad99ae508fc3c3e6ca4082f28
+ * @generated SignedSource<<dc356e496862730cae5bd598b2bc33f3>>
+ * @relayHash 04702ed0db9ac9904c003c2783ed655f
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID ade024b31f38640526d54bb81a45ed3bb63fa680c1e23eadf0db7138da489919
+// @relayRequestID 4583e5f28aa84cf5b08c5e9e7ab66327dbe8d76cae4035f5e7a52a76e249130e
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -172,6 +172,13 @@ const node: ConcreteRequest = (function () {
       storageKey: null,
     },
     v16 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "pages",
+      storageKey: null,
+    },
+    v17 = {
       alias: null,
       args: null,
       kind: "ScalarField",
@@ -420,13 +427,7 @@ const node: ConcreteRequest = (function () {
                         v5 /*:: as any*/,
                         v6 /*:: as any*/,
                         v15 /*:: as any*/,
-                        {
-                          alias: null,
-                          args: null,
-                          kind: "ScalarField",
-                          name: "pages",
-                          storageKey: null,
-                        },
+                        v16 /*:: as any*/,
                         v3 /*:: as any*/,
                       ],
                       storageKey: null,
@@ -481,7 +482,7 @@ const node: ConcreteRequest = (function () {
                           name: "pendingFields",
                           plural: true,
                           selections: [
-                            v16 /*:: as any*/,
+                            v17 /*:: as any*/,
                             {
                               alias: null,
                               args: null,
@@ -536,7 +537,7 @@ const node: ConcreteRequest = (function () {
                                   plural: false,
                                   selections: [
                                     v3 /*:: as any*/,
-                                    v16 /*:: as any*/,
+                                    v17 /*:: as any*/,
                                     {
                                       alias: null,
                                       args: null,
@@ -761,6 +762,7 @@ const node: ConcreteRequest = (function () {
                       name: "publicationDate",
                       storageKey: null,
                     },
+                    v16 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
@@ -775,7 +777,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "ade024b31f38640526d54bb81a45ed3bb63fa680c1e23eadf0db7138da489919",
+      id: "4583e5f28aa84cf5b08c5e9e7ab66327dbe8d76cae4035f5e7a52a76e249130e",
       metadata: {},
       name: "VersionsTabRejectMutation",
       operationKind: "mutation",

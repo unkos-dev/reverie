@@ -278,7 +278,9 @@ function BookInformation({
             </TabPanel>
             <TabPanel id="versions">
               <Suspense fallback={<Skeleton className="h-32 w-full" aria-busy="true" />}>
-                {versions != null && <VersionsTab book={data} reference={versions} />}
+                {versions != null && (
+                  <VersionsTab book={data} authors={authors} reference={versions} />
+                )}
               </Suspense>
             </TabPanel>
             <TabPanel id="activity">
