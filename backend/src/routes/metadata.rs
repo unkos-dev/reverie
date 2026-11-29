@@ -316,14 +316,14 @@ async fn revert_manifestation(
 /// - [`AppError::Forbidden`] when the caller is a child account.
 /// - [`AppError::NotFound`] when the manifestation is missing or hidden by
 ///   RLS for the current user.
-/// - [`AppError::Validation`] when `entity_type` is not `work` /
-///   `manifestation`.
+/// - [`AppError::Validation`] when the field cannot be locked or
+///   `entity_type` is not the field's scope.
 /// - [`AppError::Internal`] on database errors.
 #[utoipa::path(
     post,
     path = "/api/v1/manifestations/{id}/metadata/lock",
     summary = "Lock a metadata field",
-    description = "Locks an edition-specific metadata field against manual canonical and automated enrichment writes; locking an already-locked field is a no-op. Available to adult accounts only.",
+    description = "Locks a metadata field against manual canonical and automated enrichment writes; locking an already-locked field is a no-op. Available to adult accounts only.",
     tag = "metadata",
     security(("session_cookie" = ["write"]), ("device_token_bearer" = ["write"]), ("opds_basic" = ["write"])),
     params(("id" = Uuid, Path, max_length = 45, description = "Manifestation id")),
@@ -333,7 +333,7 @@ async fn revert_manifestation(
         (status = 401, description = "Authentication required", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
         (status = 403, description = "Caller is a child account", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
         (status = 404, description = "Manifestation missing or RLS-hidden (existence-not-leaked)", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
-        (status = 422, description = "Unknown entity_type", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
+        (status = 422, description = "Field cannot be locked, or entity_type is not its scope", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
     )
 )]
 async fn lock_field(
@@ -342,7 +342,15 @@ async fn lock_field(
     ApiPath(manifestation_id): ApiPath<Uuid>,
     ApiJson(payload): ApiJson<LockPayload>,
 ) -> Result<impl IntoResponse, AppError> {
-    editing::lock_field(&current_user, &state, manifestation_id, payload, None).await?;
+    editing::lock_field(
+        &current_user,
+        &state,
+        manifestation_id,
+        &payload.field_name,
+        Some(&payload.entity_type),
+        None,
+    )
+    .await?;
     Ok(StatusCode::CREATED)
 }
 
@@ -353,8 +361,8 @@ async fn lock_field(
 /// - [`AppError::Forbidden`] when the caller is a child account.
 /// - [`AppError::NotFound`] when the manifestation is missing or hidden by
 ///   RLS for the current user, or when no matching lock exists.
-/// - [`AppError::Validation`] when `entity_type` is not `work` /
-///   `manifestation`.
+/// - [`AppError::Validation`] when the field cannot be locked or
+///   `entity_type` is not the field's scope.
 /// - [`AppError::Internal`] on database errors.
 #[utoipa::path(
     post,
@@ -370,7 +378,7 @@ async fn lock_field(
         (status = 401, description = "Authentication required", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
         (status = 403, description = "Caller is a child account", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
         (status = 404, description = "Manifestation missing or RLS-hidden, or no matching lock", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
-        (status = 422, description = "Unknown entity_type", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
+        (status = 422, description = "Field cannot be locked, or entity_type is not its scope", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
     )
 )]
 async fn unlock_field(
@@ -379,7 +387,15 @@ async fn unlock_field(
     ApiPath(manifestation_id): ApiPath<Uuid>,
     ApiJson(payload): ApiJson<LockPayload>,
 ) -> Result<impl IntoResponse, AppError> {
-    editing::unlock_field(&current_user, &state, manifestation_id, payload, None).await?;
+    editing::unlock_field(
+        &current_user,
+        &state,
+        manifestation_id,
+        &payload.field_name,
+        Some(&payload.entity_type),
+        None,
+    )
+    .await?;
     Ok(StatusCode::OK)
 }
 
@@ -920,6 +936,12 @@ mod tests {
                 .await;
             assert_eq!(response.status_code(), StatusCode::CREATED);
         }
+        let wrong_scope = server
+            .post(&format!("/api/v1/manifestations/{edition}/metadata/lock"))
+            .add_header(AUTHORIZATION, basic.clone())
+            .json(&serde_json::json!({"entity_type": "manifestation", "field_name": "title"}))
+            .await;
+        assert_eq!(wrong_scope.status_code(), StatusCode::UNPROCESSABLE_ENTITY);
         let before = review_mutation_state(&pool, edition).await;
         let initial = server
             .get(&format!("/api/v1/books/{edition}/metadata"))

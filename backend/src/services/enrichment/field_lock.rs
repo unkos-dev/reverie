@@ -28,6 +28,22 @@ impl EntityType {
             Self::Manifestation => "manifestation",
         }
     }
+
+    /// The scope a lock on `field` is stored and enforced under.
+    ///
+    /// Work-level values, which every edition of the work shares, lock at work scope. Everything else,
+    /// including the `genres`, `moods` and `tags` junctions, locks per edition.
+    #[must_use]
+    pub fn of_field(field: &str) -> Self {
+        if matches!(field, "title" | "subtitle" | "description" | "language")
+            || field.starts_with("contributors.")
+            || field.starts_with("identifiers.work.")
+        {
+            Self::Work
+        } else {
+            Self::Manifestation
+        }
+    }
 }
 
 /// Check whether a specific `(manifestation_id, entity_type, field)` triple is locked.

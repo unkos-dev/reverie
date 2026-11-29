@@ -130,11 +130,7 @@ pub(crate) async fn preview_with_sources(
         let is_locked = crate::services::enrichment::field_lock::is_locked(
             pool,
             manifestation_id,
-            if matches!(field.as_str(), "title" | "description" | "language") {
-                crate::services::enrichment::field_lock::EntityType::Work
-            } else {
-                crate::services::enrichment::field_lock::EntityType::Manifestation
-            },
+            crate::services::enrichment::field_lock::EntityType::of_field(field),
             field,
         )
         .await?;
