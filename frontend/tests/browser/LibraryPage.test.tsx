@@ -184,6 +184,8 @@ function graphBook(book: BookFixture) {
     },
     metadata: metadata(book),
     readingState: reading(book),
+    lockedFields: [],
+    versions: { pendingFields: [] },
   };
 }
 const VIEWER_ID = "user-77777777-7777-4777-8777-777777777777";

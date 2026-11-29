@@ -9,6 +9,7 @@ import bookPageQuery, {
 } from "@/lib/relay/__generated__/BookPageQuery.graphql";
 import versionsTabQuery from "@/lib/relay/__generated__/VersionsTabQuery.graphql";
 import { BookPage } from "@/pages/book/BookPage";
+import { bookRoute } from "@/routes/production";
 
 afterEach(async () => {
   await cleanup();
@@ -94,6 +95,7 @@ describe("BookPage", () => {
         {
           path: "/b/:id",
           element: <BookPage />,
+          shouldRevalidate: bookRoute.shouldRevalidate,
           loader: () => {
             const reference = loadQuery<DetailQuery>(
               environment,
@@ -101,7 +103,7 @@ describe("BookPage", () => {
               { id },
               { fetchPolicy: "network-only" },
             );
-            return reference;
+            return { book: reference, versions: null };
           },
         },
       ],
