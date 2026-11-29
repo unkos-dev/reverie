@@ -34,7 +34,6 @@ out of this section.
 docs-only, or other non-UI changes. -->
 
 - [ ] Keyboard navigation reaches every interactive element.
-- [ ] Focus is visible on every interactive element (gold 3 px ring per DESIGN.md).
 - [ ] Non-text UI controls meet 1.4.11 (3:1) against the adjacent surface.
 - [ ] Body text meets 1.4.3 (4.5:1).
 - [ ] Motion respects `prefers-reduced-motion`.
