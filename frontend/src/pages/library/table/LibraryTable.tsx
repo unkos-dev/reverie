@@ -241,7 +241,6 @@ type TableEditContextValue = {
   isMobile: boolean;
   stateFor: (rowId: string, columnKey: string) => CellState;
   commit: (report: CellEditReport) => void;
-  lockInFlight: boolean;
   changeLock: (report: LockReport) => void;
 };
 
@@ -257,7 +256,7 @@ function BookCell({
   book: fragment,
   columnId,
 }: Readonly<{ book: LibraryTable_cell$key; columnId: ColumnId }>): ReactElement | null {
-  const { density, isMobile, stateFor, commit, lockInFlight, changeLock } = useTableEdit();
+  const { density, isMobile, stateFor, commit, changeLock } = useTableEdit();
   const book = useFragment(cellFragment, fragment);
   const state = stateFor(book.id, columnId);
   const { metadata, readingState, work } = book;
@@ -277,7 +276,6 @@ function BookCell({
       fieldPath,
       locked: book.lockedFields.includes(fieldPath),
       drafts: drafts.get(fieldPath) ?? 0,
-      lockDisabled: lockInFlight,
       onLockChange: (locked) => {
         changeLock({ target: { id: book.id, title }, columnKey, locked });
       },
@@ -737,7 +735,6 @@ export function LibraryTable({
       pending: edits.pendingCells.get(pendingKey(rowId, columnKey)),
     }),
     commit: edits.onCellEdit,
-    lockInFlight: edits.lockInFlight,
     changeLock: edits.onLockChange,
   };
 

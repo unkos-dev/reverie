@@ -183,7 +183,6 @@ export type UseCellEditResult = {
   pendingCells: ReadonlyMap<string, string>;
   savedCells: ReadonlySet<string>;
   onCellEdit: (report: CellEditReport) => void;
-  lockInFlight: boolean;
   onLockChange: (report: LockReport) => void;
   statusTargets: (rows: readonly { id: string }[]) => StatusTarget[];
   saveStatus: (target: StatusTarget, status: ReadingStatus | null) => Promise<boolean | undefined>;
@@ -325,7 +324,7 @@ export function useCellEdit({
   }
 
   function onLockChange({ target, columnKey, locked }: LockReport): void {
-    if (!enabled) return;
+    if (!enabled || lockPending || unlockPending) return;
     setError(null);
     const input = { id: target.id, fieldName: FIELD_PATHS[columnKey] };
     const fail = (message: string) => {
@@ -400,7 +399,6 @@ export function useCellEdit({
     pendingCells: metadataInFlight || readingInFlight ? submittedCells : EMPTY_PENDING_CELLS,
     savedCells,
     onCellEdit,
-    lockInFlight: lockPending || unlockPending,
     onLockChange,
     statusTargets,
     saveStatus,

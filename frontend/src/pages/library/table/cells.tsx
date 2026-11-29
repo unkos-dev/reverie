@@ -67,7 +67,6 @@ export type FieldMarks = {
   fieldPath: string;
   locked: boolean;
   drafts: number;
-  lockDisabled: boolean;
   onLockChange: (locked: boolean) => void;
 };
 
@@ -265,7 +264,6 @@ function FieldMarkers({ marks }: Readonly<{ marks: FieldMarks }>): ReactElement 
           aria-label={`Lock ${field}`}
           isSelected={locked}
           onChange={marks.onLockChange}
-          isDisabled={marks.lockDisabled}
           className={cn(
             "text-fg-faint data-hovered:text-fg data-hovered:bg-surface-3 dark:data-hovered:bg-surface-3 data-selected:text-fg-muted data-selected:bg-transparent dark:data-selected:bg-transparent size-6 rounded-[7px] border-0 px-0 [&_svg]:size-3.5",
             !locked &&
@@ -336,7 +334,6 @@ function Trigger({
       aria-label={label}
       aria-haspopup="dialog"
       aria-busy={pending || undefined}
-      isDisabled={marks?.locked === true}
       onPress={(event) => {
         if (pending || onPointerPress?.(event) === true) return;
         onOpen();
@@ -354,7 +351,7 @@ function Trigger({
         "before:absolute before:inset-1 before:-z-10 before:rounded-md before:transition-colors before:duration-150 data-pressed:before:bg-surface-3",
         marks === undefined
           ? "data-hovered:before:bg-surface-2"
-          : "group-hover/cell:before:bg-surface-2 col-start-1 row-start-1 data-disabled:cursor-default data-disabled:before:bg-transparent",
+          : "group-hover/cell:before:bg-surface-2 col-start-1 row-start-1",
         TRIGGER_MIN[density],
         align === "end" && "justify-end text-right",
         state.pending !== undefined && "rv-pending",
@@ -364,18 +361,23 @@ function Trigger({
     </AriaButton>
   );
   if (marks === undefined) return button;
+  const { locked } = marks;
   return (
     <div className="group/cell grid size-full">
-      {button}
+      {locked ? null : button}
       <div
         className={cn(
-          "pointer-events-none relative col-start-1 row-start-1 flex min-w-0 items-center gap-2 px-3 py-1 text-sm",
-          align === "end" && "justify-end",
+          "relative col-start-1 row-start-1 flex min-w-0 items-center gap-2 px-3 py-1 text-sm",
+          align === "end" && "justify-end text-right",
+          locked ? [TRIGGER_MIN[density], pending && "rv-pending"] : "pointer-events-none",
         )}
       >
         {align === "end" ? <FieldMarkers marks={marks} /> : null}
-        <span aria-hidden="true" className={cn(valueClass, align !== "end" && "flex-1")}>
-          {content}
+        <span
+          aria-hidden={!locked || undefined}
+          className={cn(valueClass, align !== "end" && "flex-1")}
+        >
+          {locked && valueText === "" && !pending ? null : content}
         </span>
         {align === "end" ? null : <FieldMarkers marks={marks} />}
       </div>
