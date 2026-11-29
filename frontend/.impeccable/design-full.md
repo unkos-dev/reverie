@@ -271,7 +271,8 @@ opacity. Fields have a control boundary and a transparent resting fill in light,
 fields pair the error boundary with their field message.
 
 The global focus indicator is a 1.5px accent-text outline with a 5px translucent halo. The table uses a 2px inset cell
-indicator, and links or buttons inside a cell show their own focus indicator.
+indicator, and links or buttons inside a cell show their own focus indicator. Filter chips and their remove buttons use
+a 2px accent ring with no outline.
 
 ### Navigation and selection
 
