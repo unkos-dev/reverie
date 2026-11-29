@@ -275,8 +275,8 @@ sidecar within the same library. Neither has a live production input. Staging do
   construction site): nothing in `run_once` or the dry-run ever consults a cache hit before dispatching a live provider
   call. The table is a write-only response log from the pipeline's own perspective, even though the `LookupCtx::cached`
   contract exists to let an adapter serve a cached payload.
-- The lock endpoints accept only fields with an editable canonical value. The pipeline also emits `subjects`, `series`
-  and `cover_url` observations, which no lock can suppress and no reviewer can accept.
+- The lock endpoints accept only fields with an editable canonical value. The pipeline also emits `subjects` and
+  `cover_url` observations, which no lock can suppress and no reviewer can accept.
 - `writeback_jobs.reason` is `'metadata'` or `'cover'`; this subject's `enqueue_writeback` picks `'cover'` only when the
   applied field name is `"cover"` or `"cover_url"`. No adapter emits `"cover"`. Open Library is the only adapter that
   emits `"cover_url"`, and its default policy is `Propose` (not in `default_policy`'s `AutoFill` list), so it always
