@@ -495,9 +495,22 @@ fn parse_identifier_field(field: &str) -> Result<(IdentifierLevel, &str), AppErr
 /// [`AppError::Validation`] when `field` has no editable value to lock.
 pub fn lockable_field_scope(field: &str) -> Result<EntityType, AppError> {
     match field {
-        "title" | "subtitle" | "description" | "language" | "pages" | "publisher" | "pub_date"
-        | "isbn_10" | "isbn_13" | "content_rating" | "genres" | "moods" | "tags"
-        | "contributors.author" | "contributors.editor" | "contributors.translator" => {}
+        "title"
+        | "subtitle"
+        | "description"
+        | "language"
+        | "pages"
+        | "publisher"
+        | "pub_date"
+        | "isbn_10"
+        | "isbn_13"
+        | "content_rating"
+        | "genres"
+        | "moods"
+        | "tags"
+        | "contributors.author"
+        | "contributors.editor"
+        | "contributors.translator" => {}
         _ if field.starts_with("identifiers.") => {
             parse_identifier_field(field)?;
         }
