@@ -23,6 +23,7 @@ RUN cargo install "cargo-chef@${CARGO_CHEF_VERSION}" --locked \
     && cargo install "cargo-auditable@${CARGO_AUDITABLE_VERSION}" --locked
 WORKDIR /build
 COPY backend/rust-toolchain.toml ./
+RUN rustup toolchain install --profile minimal --no-self-update
 
 # Stage 1b: planner — emits recipe.json describing the dependency tree.
 # Cheap stage (no compilation); recipe.json hash drives cooker cache key.
