@@ -183,6 +183,7 @@ const rejectVersionMutation = graphql`
       ... on MetadataVersionRejected {
         manifestation {
           id
+          ...LibraryTable_cell
           ...BookPage_book
           ...VersionsTab_proposals
         }
@@ -389,10 +390,11 @@ function FieldGroup({
   const sectionRef = useRef<HTMLElement>(null);
   const { hash } = useLocation();
   const anchor = `field-${field}`;
+  const rendered = rows.length > 0;
   useEffect(() => {
-    if (decodeURIComponent(hash.slice(1)) === anchor)
+    if (rendered && decodeURIComponent(hash.slice(1)) === anchor)
       sectionRef.current?.scrollIntoView({ block: "start" });
-  }, [hash, anchor]);
+  }, [hash, anchor, rendered]);
   const clearPending = clearing;
   function failed(variables: FieldActionVariables, message: string): void {
     commitLocalUpdate(environment, (store) => {
