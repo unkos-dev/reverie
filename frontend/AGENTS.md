@@ -31,6 +31,10 @@ workaround does not justify keeping it when the chosen tool meets the requiremen
   `cmdk`.
 - **No stand-in controls:** Never make a `<div>` or `<span>` act as a control, and never rebuild focus, keyboard or
   dismissal behaviour that a React Aria component already provides.
+- **Pending actions:** For actions that update the current view in place, preserve focus on the initiating control while
+  pending. Derive mutation pending state from the owning library, using Relay's `useMutation` for migrated workflows.
+  Use `Button.isPending` for pending Buttons. For controls without a pending API, prevent repeated activation when the
+  action requires it without disabling or remounting the focused control. Do not suppress unrelated actions.
 - **Feedback:** Start without a toast. Justify each proposed inclusion by a better reader experience than local feedback
   or the visible result. Keep action context, pending state, outcomes and recovery in the owning flow; a toast must not
   compensate for avoidable context loss. Omit a duplicate toast when the same error remains accessible inline.
