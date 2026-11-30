@@ -29,7 +29,8 @@ at `/api/v1/books/{id}/metadata` that an operator edits through, the field-dispa
 (`apply_version`, `clear_field`, `apply_contributors_patch`, `apply_vocabulary_patch`, `apply_identifier_patch(es)`,
 `insert_manual_version`), and the client surface that drives them: `frontend/src/api/metadata.ts`, the metadata- and
 identifier-editing exports of `frontend/src/api/books.ts`, and
-`frontend/src/pages/book/{EditMetadataDialog,VersionsTab}.tsx`. It owns the `metadata_versions` journal's promotion
+`frontend/src/pages/book/{EditMetadataDialog,VersionsTab}.tsx`, and the Library table's lock toggles and draft links
+(`frontend/src/pages/library/table/{cells.tsx,useCellEdit.ts}`). It owns the `metadata_versions` journal's promotion
 mechanism (canonical pointers, junction `source_version_id`s) and the manual-edit and resolution write paths onto it
 (`insert_manual_version`, `reject_manifestation`); it does not own every writer of the journal itself or of the
 canonical columns it promotes into (see the state-writer census).
@@ -141,13 +142,13 @@ cursors, with no universal snapshot ceiling.
 - `apply_version` and `clear_field` are the two field-dispatch cores every promotion or clear routes through: one
   `match` arm per supported canonical field, each doing the type-specific parse (ISBN checksum, `content_rating` enum,
   `pub_date` via `publication_date::normalise`), the `UPDATE` that swaps the pointer, and, for every field but an
-  `identifiers.*` one, a call to `enqueue_writeback`. `is_work_scoped_field` decides whether a version journaled under
-  one manifestation is a legitimate revert target for a sibling manifestation of the same work
-  (`title`/`subtitle`/`description`/`language`, every `contributors.*` role, and `identifiers.work.*`); the
-  per-manifestation fields (`genres`/`moods`/`tags`, `identifiers.manifestation.*`) are not. `accept_manifestation`
-  never extends this sibling allowance: its row lookup matches only `mv.manifestation_id = $2`, so accepting a
-  work-scoped draft is possible only from the exact manifestation that observed it, while reverting to the same version
-  id from a sibling manifestation of the same work succeeds.
+  `identifiers.*` one, a call to `enqueue_writeback`. `EntityType::of_field` in `field_lock.rs` names a field's scope.
+  Work scope decides whether a version journaled under one manifestation is a legitimate revert target for a sibling
+  manifestation of the same work (`title`/`subtitle`/`description`/`language`, every `contributors.*` role, and
+  `identifiers.work.*`); the per-manifestation fields (`genres`/`moods`/`tags`, `identifiers.manifestation.*`) are not.
+  `accept_manifestation` never extends this sibling allowance: its row lookup matches only `mv.manifestation_id = $2`,
+  so accepting a work-scoped draft is possible only from the exact manifestation that observed it, while reverting to
+  the same version id from a sibling manifestation of the same work succeeds.
 - `apply_contributors_patch` and `apply_vocabulary_patch` are the manual-`PATCH`-only counterparts of the
   `contributors.*` and vocabulary arms inside `apply_version`/`clear_field`: they additionally call
   `insert_manual_version` themselves (accept/revert apply a version that was already journaled) without returning
@@ -159,11 +160,16 @@ cursors, with no universal snapshot ceiling.
   response, pairing them with owner identities and revisions. A save compares its baseline under the parent locks
   against `metadata_revision(...).etag()`, which reads the same owner identities and revisions, so
   `MetadataRevision::etag` produces the same validator for GET, the locked comparison and the confirmed response.
-- The Book tab selection handler starts the pending connection with `useQueryLoader`. `VersionsTab.tsx` groups proposals
-  by field, retains each field's action outcome and supplies Accept, Reject and Clear through `useMutation`. Its Edit
-  metadata button starts the edit sheet's form read with `useQueryLoader`, and the sheet reads it with
-  `usePreloadedQuery` under Suspense and an error boundary. The manual edit sheet tracks touched fields and submits only
-  those keys with the baseline of the revision it opened with.
+- `lockable_field_scope` accepts the fields `apply_version` can write and returns their scope. Lock and unlock derive
+  the stored scope from it, and `reader::locked_fields` reports only rows whose stored scope matches.
+- The Book page reads its tab from `?tab=`; Overview has no parameter. Selecting a tab replaces the current history
+  entry, and selecting Versions starts the pending connection with `useQueryLoader`. When the URL already names
+  Versions, the route loader starts `VersionsTabQuery` and the page adopts it as the initial reference. The loader does
+  not run again when only the search or hash changes. `VersionsTab.tsx` groups proposals by field, retains each field's
+  action outcome and supplies Accept, Reject and Clear through `useMutation`. Its Edit metadata button starts the edit
+  sheet's form read with `useQueryLoader`, and the sheet reads it with `usePreloadedQuery` under Suspense and an error
+  boundary. The manual edit sheet tracks touched fields and submits only those keys with the baseline of the revision it
+  opened with.
 
 ### Three distinct review-queue reads
 
@@ -178,6 +184,11 @@ cursors, with no universal snapshot ceiling.
   review-status enum. Field names, source names and match types are strings. The shared reader service filters out
   rejected rows, current canonical pointers and null-valued audit rows. Basic detail reads select only the pending
   count. The HTTP book-detail representation uses `load_pending_versions` and its `MAX_PENDING_VERSIONS` bound of 200.
+- Each field group's section carries the id `field-<field path>`. A group whose id matches the location hash scrolls
+  itself into view once it renders, below the sticky application bar.
+- `MetadataVersions.pendingFields` counts the same eligible pending rows by field path, from the same batched query as
+  `pendingCount`. The Library table reads it with `Manifestation.lockedFields` through `LibraryTable_cell`. Both resolve
+  through request DataLoaders, so a page of rows costs one lock query and one pending query, never one per row.
 
 ## Interfaces and dependencies
 
@@ -186,7 +197,11 @@ cursors, with no universal snapshot ceiling.
 - `POST /api/v1/manifestations/{id}/metadata/accept` (`VersionPayload`), `.../reject` (`VersionPayload`), `.../revert`
   (`RevertPayload`): `write` scope, `require_not_child`.
 - `POST /api/v1/manifestations/{id}/metadata/lock`, `.../unlock` (`LockPayload`: `field_name`, `entity_type`): `write`
-  scope, `require_not_child`.
+  scope, `require_not_child`. `entity_type` must equal the field's scope. The GraphQL `lockMetadataField` and
+  `unlockMetadataField` inputs carry only `id` and `fieldName`.
+- `Manifestation.lockedFields` returns the field paths of a visible manifestation's enforced locks.
+  `MetadataVersions.pendingFields` returns `{ fieldName, count }` for each field with eligible pending drafts, in
+  field-path order, and is empty for a child account.
 - `GET /api/v1/books/{id}/metadata` (`read` scope) / `PATCH /api/v1/books/{id}/metadata` (`UpdateMetadataFields` in,
   `UpdateMetadataResponse` out, `write` scope): the matched editable-metadata pair; `PATCH` additionally requires an
   `If-Match` header whose grammar and status contract belong to "Conditional requests and optimistic concurrency".
@@ -212,9 +227,10 @@ clear the submission reference without recomputing the insertion key.
   id, never by the enum. Rows accumulate without limit; nothing in this subject deletes one. The table carries no
   row-level-security policy of its own (see Security and operations).
 - **`field_locks`.** One row per `(manifestation_id, entity_type, field_name)` (its primary key), recording the locking
-  user (`locked_by`, nullable) and timestamp. A duplicate lock is a no-op (`ON CONFLICT DO NOTHING`); an unlock of a
-  non-existent lock reports `false` back to the route, which the route turns into `404`. Also carries no
-  row-level-security policy.
+  user (`locked_by`, nullable) and timestamp. `entity_type` is `work` for `title`, `subtitle`, `description`,
+  `language`, every `contributors.*` role and `identifiers.work.*`, and `manifestation` for every other lockable field.
+  A duplicate lock is a no-op (`ON CONFLICT DO NOTHING`); an unlock of a non-existent lock reports `false` back to the
+  route, which the route turns into `404`. Also carries no row-level-security policy.
 - **Canonical pointers.** Each editable scalar field on `works` or `manifestations` has a matching nullable
   `*_version_id` column; `NULL` means the field has never been set through this journal (or has been cleared). Each
   vocabulary junction row and each `work_authors` row carries its own `source_version_id` instead of a shared column.
@@ -258,7 +274,7 @@ originating form. A stale refusal offers Reload, which replaces the draft and it
    same refusal to `412`.
 5. Once the precondition holds, the operation rejects an entirely-empty patch, which GraphQL returns as the
    `MetadataInvalid` member and HTTP as `422`. It collects every touched scalar, vocabulary, contributor-role and
-   identifier key and checks those keys against the target edition's locks in one query, using `is_work_scoped_field`
+   identifier key and checks those keys against the target edition's locks in one query, using `EntityType::of_field`
    for ownership. Any matching lock refuses the request before journal, canonical or writeback writes: GraphQL returns
    the `FieldsLocked` member with the refused `fields`, and HTTP returns `409` `field-locked` with `locked_fields`. It
    then dispatches each touched family in turn: scalars through `apply_scalar_patch_field` (ISBN fields normalise and
@@ -315,7 +331,7 @@ Both branches acquire a Read Committed RLS transaction, lock the target manifest
 against that edition's locks before any mutation. A matching lock refuses either branch with `409` `field-locked`.
 
 - **Revert-to-version** (`RevertPayload.version_id = Some(vid)`): the same-manifestation match is used unless
-  `is_work_scoped_field` says the field is work-scoped, in which case a version journaled under any sibling
+  `EntityType::of_field` says the field is work-scoped, in which case a version journaled under any sibling
   manifestation of the same work is also accepted; `apply_version` then runs exactly as the accept path's step 2-4.
 - **Revert-to-null** (`version_id: None`): `clear_field` nulls the canonical column and its pointer, returning what the
   pointer held before. `title` and `contributors.author` refuse this (`422`), a work's title and its author list are
@@ -355,9 +371,19 @@ in-flight run finishes, since that run's lookup keys, read once at the start, ma
 
 **Locking or unlocking a field** (`POST .../metadata/lock` or `POST .../metadata/unlock`) opens an
 `acquire_with_rls_read_committed` transaction, takes `SELECT id FROM manifestations WHERE id = $1 FOR UPDATE`, and
-returns `404` when the manifestation is missing or hidden by the caller's RLS policy. It then calls
-`field_lock::{lock_tx,unlock_tx}` on the same transaction before committing. Lock insertion is idempotent
-(`ON CONFLICT DO NOTHING`); unlock reports `404` when the visible manifestation has no matching lock.
+returns `404` when the manifestation is missing or hidden by the caller's RLS policy. Before opening it,
+`lockable_field_scope` refuses a field that has no editable value, and the HTTP adapter's `entity_type` must equal the
+field's scope. It then calls `field_lock::{lock_tx,unlock_tx}` with the derived scope on the same transaction before
+committing. Lock insertion is idempotent (`ON CONFLICT DO NOTHING`); unlock reports `404` when the visible manifestation
+has no matching lock.
+
+**Lock and draft state in the Library table.** Each Title, Subtitle, Authors, ISBN and Pages cell shows a lock toggle
+and, when its field has pending drafts, a link to that field's group on the Book page's Versions tab
+(`/b/:id?tab=versions#field-<field path>`). A locked cell always shows its toggle; an unlocked cell shows it while the
+cell is hovered or holds focus, and always on a coarse pointer. A locked cell's editor does not open. Each toggle
+commits `lockMetadataField` or `unlockMetadataField` from its own cell (`cells.tsx`), and both responses spread
+`LibraryTable_cell`. The toggle ignores presses while its own request is in flight, and a refusal or failure reaches the
+table's single inline notice through `useCellEdit`.
 
 ## Failure and recovery
 
@@ -374,8 +400,9 @@ returns `404` when the manifestation is missing or hidden by the caller's RLS po
 - `AppError::Validation` (`422`) covers: an entirely empty `PATCH` body; an attempt to clear `title` or
   `contributors.author`; an author-role rewrite that would leave a previously-authored work with zero authors; an
   over-cap or duplicate contributor/vocabulary/identifier list; an unknown vocabulary/role/scheme, or an identifier
-  whose scheme does not belong to its stated level; a malformed identifier value; and accepting a `null`-valued audit
-  row directly.
+  whose scheme does not belong to its stated level; a malformed identifier value; accepting a `null`-valued audit row
+  directly; and a lock or unlock of a field that cannot be locked, or whose `entity_type` is not the field's scope.
+  GraphQL returns the lock refusals as the `MetadataInvalid` member.
 - The zero-authors guard is not one rule but two, with different comparisons. `apply_version`'s `contributors.author`
   arm (accept and revert-to-version) rejects whenever the role's post-write count is zero, with no reference to what it
   was before, so it also blocks re-promoting an old author list onto a work that has no author by design.

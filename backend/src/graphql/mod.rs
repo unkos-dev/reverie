@@ -1119,13 +1119,13 @@ mod tests {
             (
                 "lockMetadataField",
                 format!(
-                    "lockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\",entityType:WORK}}) {{ __typename }}"
+                    "lockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
                 ),
             ),
             (
                 "unlockMetadataField",
                 format!(
-                    "unlockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\",entityType:WORK}}) {{ __typename }}"
+                    "unlockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
                 ),
             ),
         ]
@@ -1572,7 +1572,7 @@ mod tests {
         let shelf = db::create_shelf(&app, user, "Trusted shelf").await;
         let id = id::Manifestation::encode(edition);
         if text.contains("unlockMetadataField(") {
-            let locked = browser_graph(&server, &csrf, "mutation($id:ID!) { lockMetadataField(input:{id:$id,fieldName:\"description\",entityType:WORK}) { __typename } }", json!({"id":id})).await;
+            let locked = browser_graph(&server, &csrf, "mutation($id:ID!) { lockMetadataField(input:{id:$id,fieldName:\"description\"}) { __typename } }", json!({"id":id})).await;
             assert_graph_result(&locked, "lockMetadataField", "MetadataFieldLockAdded");
         }
         let version = sqlx::query_scalar!("INSERT INTO metadata_versions (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) VALUES ($1, 'opf', 'description', to_jsonb('Trusted proposal'::text), decode('00000001', 'hex'), 'title', 'pending'::metadata_review_status, 0.5) RETURNING id", edition).fetch_one(&ing).await.unwrap();
@@ -1601,7 +1601,7 @@ mod tests {
         } else if text.contains("revertMetadataField(") {
             json!({"id":id,"fieldName":"description","versionId":version_id})
         } else if text.contains("lockMetadataField(") {
-            json!({"id":id,"fieldName":"description","entityType":"WORK"})
+            json!({"id":id,"fieldName":"description"})
         } else if text.contains("createShelf(") {
             json!({"name":"Trusted shelf change"})
         } else if text.contains("renameShelf(") {
@@ -1618,7 +1618,7 @@ mod tests {
         let response=server.post("/api/graphql").add_header("x-csrf-token",csrf).json(&json!({"id":document_id,"variables":{
             "id":id,"shelfId":shelf_id,"name":"Trusted shelf change","input":input,"connections":[],
             "baseline":baseline,"patch":patch,
-            "versionId":version_id,"fieldName":"description","entityType":"work","first":20,"count":20
+            "versionId":version_id,"fieldName":"description","first":20,"count":20
         }})).await;
         response.assert_status_ok();
         let body: serde_json::Value = response.json();
@@ -2120,7 +2120,7 @@ mod tests {
         assert_eq!(response["data"]["search"].as_array().unwrap().len(), 1);
         assert_eq!(response["data"]["authorSuggestions"], json!([]));
         assert!(!response.to_string().contains("Other graph shelf"));
-        let versions_query = "query($id: ID!) { manifestation(id: $id) { versions { pendingCount pending(first: 20) { edges { node { newValue { ... on MetadataProposalText { text } } } } } } } }";
+        let versions_query = "query($id: ID!) { manifestation(id: $id) { versions { pendingCount pendingFields { fieldName count } pending(first: 20) { edges { node { newValue { ... on MetadataProposalText { text } } } } } } } }";
         let adult_versions = reader_query(
             &fixture,
             &fixture.admin,
@@ -2134,6 +2134,10 @@ mod tests {
             1
         );
         assert_eq!(
+            adult_versions["data"]["manifestation"]["versions"]["pendingFields"],
+            json!([{"fieldName": "description", "count": 1}])
+        );
+        assert_eq!(
             adult_versions["data"]["manifestation"]["versions"]["pending"]["edges"][0]["node"]["newValue"]
                 ["text"],
             "Unreviewed graph proposal"
@@ -2141,11 +2145,11 @@ mod tests {
         for (query, variables) in [
             (versions_query, json!({"id": visible.as_str()})),
             (
-                "query($id: ID!) { node(id: $id) { ... on Manifestation { versions { pendingCount pending(first: 20) { edges { node { newValue { ... on MetadataProposalText { text } } } } } } } } }",
+                "query($id: ID!) { node(id: $id) { ... on Manifestation { versions { pendingCount pendingFields { fieldName count } pending(first: 20) { edges { node { newValue { ... on MetadataProposalText { text } } } } } } } } }",
                 json!({"id": visible.as_str()}),
             ),
             (
-                "query($id: ID!) { work(id: $id) { manifestations(first: 2) { edges { node { versions { pendingCount pending(first: 20) { edges { node { newValue { ... on MetadataProposalText { text } } } } } } } } } } }",
+                "query($id: ID!) { work(id: $id) { manifestations(first: 2) { edges { node { versions { pendingCount pendingFields { fieldName count } pending(first: 20) { edges { node { newValue { ... on MetadataProposalText { text } } } } } } } } } } }",
                 json!({"id": id::Work::encode(fixture.visible_work).as_str()}),
             ),
         ] {
@@ -2153,6 +2157,7 @@ mod tests {
             assert!(response.get("errors").is_none(), "{response}");
             assert!(!response.to_string().contains("Unreviewed graph proposal"));
             assert!(response.to_string().contains("\"pendingCount\":0"));
+            assert!(response.to_string().contains("\"pendingFields\":[]"));
             assert!(response.to_string().contains("\"edges\":[]"));
         }
     }

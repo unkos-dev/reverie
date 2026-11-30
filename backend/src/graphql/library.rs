@@ -1,5 +1,5 @@
 use super::id::Kind as _;
-use super::loaders::{RequestLoader, SeriesKey, ShelfKey, WorkKey, batch_error};
+use super::loaders::{LockedFieldsKey, RequestLoader, SeriesKey, ShelfKey, WorkKey, batch_error};
 use super::{Viewer, id, safe_error};
 use crate::auth::middleware::CurrentUser;
 use crate::error::AppError;
@@ -309,6 +309,15 @@ impl Manifestation {
         ctx: &Context<'_>,
     ) -> async_graphql::Result<super::versions::MetadataVersions> {
         super::versions::resolve(ctx, self.record.detail.id).await
+    }
+    /// Fields whose lock blocks manual saves and automated enrichment, by metadata field path.
+    async fn locked_fields(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<String>> {
+        Ok(ctx
+            .data::<RequestLoader>()?
+            .load_one(LockedFieldsKey(self.record.detail.id))
+            .await
+            .map_err(|error| batch_error(&error))?
+            .map_or_else(Vec::new, |fields| fields.as_ref().clone()))
     }
     async fn work(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<Work>> {
         Ok(ctx

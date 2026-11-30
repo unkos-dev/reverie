@@ -55,7 +55,7 @@ pub struct RevertPayload {
 pub struct LockPayload {
     /// Field to lock or unlock (e.g. `title`).
     pub field_name: String,
-    /// Entity the lock applies to: `work` or `manifestation`.
+    /// Entity the lock applies to, which must be the field's scope.
     #[schema(schema_with = lock_entity_type_schema)]
     pub entity_type: String,
 }
@@ -64,7 +64,8 @@ fn lock_entity_type_schema() -> utoipa::openapi::schema::Object {
     utoipa::openapi::schema::ObjectBuilder::new()
         .schema_type(utoipa::openapi::schema::Type::String)
         .description(Some(
-            "Entity the lock applies to: `work` or `manifestation`.",
+            "Entity the lock applies to: `work` for `title`, `subtitle`, `description`, `language`, \
+             `contributors.*` and `identifiers.work.*`; `manifestation` for every other field.",
         ))
         .enum_values(Some(["work", "manifestation"]))
         .examples(["manifestation"])
@@ -287,9 +288,8 @@ pub async fn revert_manifestation(
     match payload.version_id {
         Some(vid) => {
             // Sibling manifestations of the same work may legitimately own
-            // the version being restored for work-scoped fields; see
-            // `is_work_scoped_field`.
-            let is_work_scoped = is_work_scoped_field(&payload.field_name);
+            // the version being restored for work-scoped fields.
+            let is_work_scoped = EntityType::of_field(&payload.field_name) == EntityType::Work;
             let new_value: Option<Value> = sqlx::query_scalar!(
                 "SELECT mv.new_value AS \"new_value!\" \
                  FROM metadata_versions mv \
@@ -347,19 +347,20 @@ pub async fn revert_manifestation(
 /// - [`AppError::Forbidden`] when the caller is a child account.
 /// - [`AppError::NotFound`] when the manifestation is missing or hidden by
 ///   RLS for the current user.
-/// - [`AppError::Validation`] when `entity_type` is not `work` /
-///   `manifestation`.
+/// - [`AppError::Validation`] when the field cannot be locked or `requested_scope` is not the
+///   field's scope.
 /// - [`AppError::Internal`] on database errors.
 pub async fn lock_field(
     current_user: &CurrentUser,
     state: &AppState,
     manifestation_id: Uuid,
-    payload: LockPayload,
+    field_name: &str,
+    requested_scope: Option<&str>,
     selection: Option<&SnapshotSelection>,
 ) -> Result<Option<MetadataSnapshot>, AppError> {
     current_user.require_scope(Scope::Write)?;
     current_user.require_not_child()?;
-    let entity = parse_entity(&payload.entity_type)?;
+    let entity = lock_scope(field_name, requested_scope)?;
     let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
@@ -368,7 +369,7 @@ pub async fn lock_field(
         &mut tx,
         manifestation_id,
         entity,
-        &payload.field_name,
+        field_name,
         current_user.user_id,
     )
     .await
@@ -392,24 +393,25 @@ pub async fn lock_field(
 /// - [`AppError::Forbidden`] when the caller is a child account.
 /// - [`AppError::NotFound`] when the manifestation is missing or hidden by
 ///   RLS for the current user, or when no matching lock exists.
-/// - [`AppError::Validation`] when `entity_type` is not `work` /
-///   `manifestation`.
+/// - [`AppError::Validation`] when the field cannot be locked or `requested_scope` is not the
+///   field's scope.
 /// - [`AppError::Internal`] on database errors.
 pub async fn unlock_field(
     current_user: &CurrentUser,
     state: &AppState,
     manifestation_id: Uuid,
-    payload: LockPayload,
+    field_name: &str,
+    requested_scope: Option<&str>,
     selection: Option<&SnapshotSelection>,
 ) -> Result<Option<MetadataSnapshot>, AppError> {
     current_user.require_scope(Scope::Write)?;
     current_user.require_not_child()?;
-    let entity = parse_entity(&payload.entity_type)?;
+    let entity = lock_scope(field_name, requested_scope)?;
     let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
     lock_visible_manifestation(&mut tx, manifestation_id).await?;
-    let removed = field_lock::unlock_tx(&mut tx, manifestation_id, entity, &payload.field_name)
+    let removed = field_lock::unlock_tx(&mut tx, manifestation_id, entity, field_name)
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
     if !removed {
@@ -443,26 +445,6 @@ pub async fn lock_visible_manifestation(
     visible.ok_or(AppError::NotFound).map(|_| ())
 }
 
-/// Whether `field_name`'s canonical pointer lives on the shared `works`
-/// row rather than on a specific `manifestations` row.
-///
-/// `title`/`subtitle`/`description`/`language` and every `contributors.*`
-/// role write through to `works` (see `apply_version`), so a version
-/// journaled under any manifestation of that work is a valid revert
-/// target. `genres`/`moods`/`tags` are per-manifestation vocabulary
-/// junctions despite also hanging off the work's editions, so they stay
-/// out of this set and use the strict same-manifestation match.
-/// `identifiers.work.*` values live in `work_external_identifiers`, keyed
-/// by the shared work, so they are work-scoped too;
-/// `identifiers.manifestation.*` values are per-edition and are not.
-fn is_work_scoped_field(field_name: &str) -> bool {
-    matches!(
-        field_name,
-        "title" | "subtitle" | "description" | "language"
-    ) || field_name.starts_with("contributors.")
-        || field_name.starts_with("identifiers.work.")
-}
-
 async fn require_unlocked_fields(
     tx: &mut Transaction<'_, Postgres>,
     manifestation_id: Uuid,
@@ -473,7 +455,7 @@ async fn require_unlocked_fields(
     let (work_fields, manifestation_fields): (Vec<_>, Vec<_>) = fields
         .iter()
         .cloned()
-        .partition(|field| is_work_scoped_field(field));
+        .partition(|field| EntityType::of_field(field) == EntityType::Work);
     let locked =
         field_lock::locked_fields_tx(tx, manifestation_id, &work_fields, &manifestation_fields)
             .await
@@ -505,6 +487,47 @@ fn parse_identifier_field(field: &str) -> Result<(IdentifierLevel, &str), AppErr
     })?;
     external_id::validate_scheme_level(level, scheme).map_err(AppError::Validation)?;
     Ok((level, scheme))
+}
+
+/// The scope a lock on `field` uses, for a field with an editable value.
+///
+/// # Errors
+/// [`AppError::Validation`] when `field` has no editable value to lock.
+pub fn lockable_field_scope(field: &str) -> Result<EntityType, AppError> {
+    match field {
+        "title"
+        | "subtitle"
+        | "description"
+        | "language"
+        | "pages"
+        | "publisher"
+        | "pub_date"
+        | "isbn_10"
+        | "isbn_13"
+        | "content_rating"
+        | "genres"
+        | "moods"
+        | "tags"
+        | "contributors.author"
+        | "contributors.editor"
+        | "contributors.translator" => {}
+        _ if field.starts_with("identifiers.") => {
+            parse_identifier_field(field)?;
+        }
+        other => return Err(AppError::Validation(format!("'{other}' cannot be locked"))),
+    }
+    Ok(EntityType::of_field(field))
+}
+
+fn lock_scope(field: &str, requested_scope: Option<&str>) -> Result<EntityType, AppError> {
+    let scope = lockable_field_scope(field)?;
+    match requested_scope {
+        Some(requested) if parse_entity(requested)? != scope => Err(AppError::Validation(format!(
+            "'{field}' locks at {} scope",
+            scope.as_str()
+        ))),
+        _ => Ok(scope),
+    }
 }
 
 fn parse_entity(s: &str) -> Result<EntityType, AppError> {

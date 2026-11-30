@@ -403,7 +403,7 @@ pub(super) async fn run_queued_with_sources(
                 outcome
                     .fields
                     .iter()
-                    .any(|field| is_work_field(&field.field_name))
+                    .any(|field| EntityType::of_field(&field.field_name) == EntityType::Work)
             })
         }) {
             sqlx::query_scalar!(
@@ -558,7 +558,10 @@ async fn load_scalar_canonical_under_lock(
         isbn_13: row.isbn_13,
         ..CanonicalState::default()
     };
-    if per_field.keys().any(|field| is_work_field(field)) {
+    if per_field
+        .keys()
+        .any(|field| EntityType::of_field(field) == EntityType::Work)
+    {
         let row = sqlx::query!(
             "SELECT title, subtitle, description, language FROM works WHERE id = $1 FOR UPDATE",
             snapshot.work_id,
@@ -611,12 +614,9 @@ async fn apply_canonical_batch(
     let canonical = load_scalar_canonical_under_lock(tx, snapshot, per_field).await?;
 
     for (field, rows) in per_field {
-        let entity = if is_work_field(field) {
-            EntityType::Work
-        } else {
-            EntityType::Manifestation
-        };
-        let locked = field_lock::is_locked_tx(tx, manifestation_id, entity, field).await?;
+        let locked =
+            field_lock::is_locked_tx(tx, manifestation_id, EntityType::of_field(field), field)
+                .await?;
 
         let canonical_empty = canonical_empty_under_lock(tx, snapshot, &canonical, field).await?;
 
@@ -1199,12 +1199,6 @@ async fn load_existing_pending(
             value_hash: r.value_hash,
         })
         .collect())
-}
-
-fn is_work_field(field: &str) -> bool {
-    matches!(field, "title" | "description" | "language" | "subtitle")
-        || field.starts_with("contributors.")
-        || field.starts_with("identifiers.work.")
 }
 
 fn is_cover_field(f: &str) -> bool {

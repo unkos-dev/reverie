@@ -3398,7 +3398,15 @@ struct VersionInput {
 #[derive(Clone)]
 pub struct VersionSet {
     pub pending_count: i32,
+    pub pending_fields: Vec<PendingFieldCount>,
     pub accepted: Option<i32>,
+}
+
+/// The number of pending drafts proposed for one metadata field.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct PendingFieldCount {
+    pub field_name: String,
+    pub count: i32,
 }
 
 async fn junction_pointer_ids_batch(
@@ -3515,6 +3523,7 @@ pub async fn versions(
                 key.parent,
                 VersionSet {
                     pending_count: page.total,
+                    pending_fields: page.fields,
                     accepted: page.accepted,
                 },
             ))
@@ -3540,6 +3549,47 @@ pub async fn canonical_counts(
         .collect())
 }
 
+/// The enforced field locks of each visible manifestation, by field name.
+///
+/// A stored lock counts only when its field is lockable and its scope is the one saves check.
+///
+/// # Errors
+/// Returns database errors from the lookup.
+pub async fn locked_fields(
+    user: &CurrentUser,
+    state: &AppState,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<String>>, AppError> {
+    let mut tx = db::acquire_with_rls_snapshot(&state.pool, user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    // THREAT: lock rows are read only for manifestations visible to the caller.
+    let rows = sqlx::query!(
+        "SELECT l.manifestation_id, l.entity_type, l.field_name FROM field_locks l \
+         JOIN manifestations m ON m.id = l.manifestation_id \
+         WHERE l.manifestation_id = ANY($1::uuid[]) ORDER BY l.manifestation_id, l.field_name",
+        ids,
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    let mut locks: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for row in rows {
+        if crate::services::metadata::editing::lockable_field_scope(&row.field_name)
+            .is_ok_and(|scope| scope.as_str() == row.entity_type)
+        {
+            locks
+                .entry(row.manifestation_id)
+                .or_default()
+                .push(row.field_name);
+        }
+    }
+    Ok(locks)
+}
+
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct PendingKey {
     pub parent: Uuid,
@@ -3550,6 +3600,7 @@ pub struct PendingKey {
 pub struct PendingPage {
     pub edges: Vec<(String, MetadataVersionRow)>,
     pub total: i32,
+    pub fields: Vec<PendingFieldCount>,
     pub accepted: Option<i32>,
     pub has_previous: bool,
     pub has_next: bool,
@@ -3559,6 +3610,7 @@ impl PendingPage {
         Self {
             edges: Vec::new(),
             total: 0,
+            fields: Vec::new(),
             accepted: None,
             has_previous: false,
             has_next: false,
@@ -3671,11 +3723,13 @@ pub async fn pending_pages(
         JOIN metadata_versions v ON v.manifestation_id=q.parent
         WHERE v.status='pending'::metadata_review_status AND v.new_value != 'null'::jsonb AND NOT(v.id=ANY(q.canonical))
       )
-      SELECT q.request AS "request!", totals.total AS "total!", previous.value AS "previous!",
+      SELECT q.request AS "request!", totals.total AS "total!", fields.value AS "fields!", previous.value AS "previous!",
         item.id AS "id?", item.last_seen_at AS "seen?", item.field_name AS "field_name?", item.source AS "source?", item.new_value AS "new_value?",
         item.status::text AS "status?",item.confidence_score AS "confidence_score?",item.match_type AS "match_type?",item.observation_count AS "observation_count?"
       FROM inputs q
       CROSS JOIN LATERAL (SELECT count(*) AS total FROM eligible e WHERE e.request=q.request) totals
+      CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('field_name',f.field_name,'count',f.count) ORDER BY f.field_name),'[]'::jsonb) AS value
+        FROM (SELECT e.field_name,count(*) AS count FROM eligible e WHERE e.request=q.request GROUP BY e.field_name) f) fields
       CROSS JOIN LATERAL (SELECT (q.seen IS NOT NULL AND EXISTS(SELECT 1 FROM eligible e WHERE e.request=q.request AND (e.last_seen_at,e.id)>=(q.seen,q.id) LIMIT 1)) AS value) previous
       LEFT JOIN LATERAL (SELECT e.* FROM eligible e WHERE e.request=q.request AND (q.seen IS NULL OR (e.last_seen_at,e.id)<(q.seen,q.id))
         ORDER BY e.last_seen_at DESC,e.id DESC LIMIT (q.first+1)) item ON TRUE
@@ -3689,6 +3743,7 @@ pub async fn pending_pages(
         let page = valid_pages.entry((*key).clone()).or_insert(PendingPage {
             edges: Vec::new(),
             total: i32::try_from(row.total).map_err(|e| AppError::Internal(e.into()))?,
+            fields: serde_json::from_value(row.fields).map_err(|e| AppError::Internal(e.into()))?,
             accepted: accepted.get(&key.parent).copied(),
             has_previous: row.previous,
             has_next: false,

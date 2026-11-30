@@ -27,6 +27,8 @@ export const libraryRoute: RouteObject = {
 /** `/b/:id` — detail for one manifestation. */
 export const bookRoute: RouteObject = {
   path: "b/:id",
+  shouldRevalidate: ({ currentParams, nextParams, defaultShouldRevalidate }) =>
+    currentParams.id !== nextParams.id && defaultShouldRevalidate,
   lazy: async () => {
     const mod = await import("./book");
     return { loader: mod.loader, Component: mod.Component };

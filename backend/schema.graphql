@@ -226,11 +226,6 @@ type FieldError {
   message: String!
 }
 
-enum FieldLockScope {
-  WORK
-  MANIFESTATION
-}
-
 type FieldsLocked {
   message: String!
   fields: [String!]!
@@ -357,14 +352,17 @@ enum LibraryView {
 input LockMetadataFieldInput {
   id: ID!
   fieldName: String!
-  entityType: FieldLockScope!
 }
 
-union LockMetadataFieldResult = MetadataFieldLockAdded | NotFound
+union LockMetadataFieldResult = MetadataFieldLockAdded | MetadataInvalid | NotFound
 
 type Manifestation implements Node @fetchable(field_name: "id") {
   id: ID!
   versions: MetadataVersions!
+  """
+  Fields whose lock blocks manual saves and automated enrichment, by metadata field path.
+  """
+  lockedFields: [String!]!
   work: Work
   isbn13: String
   isbn10: String
@@ -567,6 +565,10 @@ enum MetadataVersionStatus {
 
 type MetadataVersions {
   pendingCount: Int!
+  """
+  Pending drafts grouped by metadata field path, in field-path order.
+  """
+  pendingFields: [PendingField!]!
   acceptedCount: Int!
   pending(first: Int!, after: String): MetadataVersionConnection!
 }
@@ -657,6 +659,11 @@ type PageInfo {
   When paginating forwards, the cursor to continue.
   """
   endCursor: String
+}
+
+type PendingField {
+  fieldName: String!
+  count: Int!
 }
 
 type Query {
@@ -1072,10 +1079,9 @@ type TagEdge {
 input UnlockMetadataFieldInput {
   id: ID!
   fieldName: String!
-  entityType: FieldLockScope!
 }
 
-union UnlockMetadataFieldResult = MetadataFieldLockRemoved | NotFound
+union UnlockMetadataFieldResult = MetadataFieldLockRemoved | MetadataInvalid | NotFound
 
 input UpdateLibraryPreferencesInput {
   density: LibraryDensity

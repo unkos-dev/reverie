@@ -298,6 +298,13 @@ not. Enter submits and closes a cell editor. The cell shows progress while savin
 On failure, one dismissible notice above the table names the book, field and reason. A stale baseline refreshes the
 visit automatically. Reopening a cell begins a new edit with the values on screen.
 
+Title, Subtitle, Authors, ISBN and Pages cells carry a lock toggle and, when the field has pending drafts, an accent
+draft link that shows a count above one. A locked cell always shows its toggle, hides its edit affordance and Add
+prompt, and does not open an editor; the title link still navigates. An unlocked cell shows the toggle on hover or
+focus, and always on a coarse pointer. The toggle's tooltip reads `<Field> locked` or `Lock <field>`. The draft link's
+tooltip reads `Review <field> draft` or `Review <n> <field> drafts`, and it opens that field's group on the Book page's
+Versions tab.
+
 Covers show their selection checkbox on hover, focus, or selection. Selected artwork gains an accent outline. Reading
 progress occupies the bottom edge; status and rating sit below the author. Stored cover images take precedence over the
 generated binding artwork.

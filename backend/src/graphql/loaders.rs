@@ -61,6 +61,7 @@ macro_rules! domain_loader {
 domain_loader!(WorkKey, WorkRecord, work_records);
 domain_loader!(ShelfKey, ShelfRecord, shelf_records);
 domain_loader!(SeriesKey, SeriesRecord, series_records);
+domain_loader!(LockedFieldsKey, Vec<String>, locked_fields);
 
 impl Loader<RelationKey> for ReaderLoader {
     type Value = Result<RelationPage, InvalidCursor>;

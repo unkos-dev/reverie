@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n      WITH inputs AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS q(request integer,parent uuid,canonical uuid[],first integer,seen timestamptz,id uuid)),\n      eligible AS NOT MATERIALIZED (\n        SELECT q.request,q.parent,v.id,v.last_seen_at,v.field_name,v.source,v.new_value,v.status,v.confidence_score,v.match_type,v.observation_count\n        FROM inputs q JOIN manifestations visible ON visible.id=q.parent\n        JOIN metadata_versions v ON v.manifestation_id=q.parent\n        WHERE v.status='pending'::metadata_review_status AND v.new_value != 'null'::jsonb AND NOT(v.id=ANY(q.canonical))\n      )\n      SELECT q.request AS \"request!\", totals.total AS \"total!\", previous.value AS \"previous!\",\n        item.id AS \"id?\", item.last_seen_at AS \"seen?\", item.field_name AS \"field_name?\", item.source AS \"source?\", item.new_value AS \"new_value?\",\n        item.status::text AS \"status?\",item.confidence_score AS \"confidence_score?\",item.match_type AS \"match_type?\",item.observation_count AS \"observation_count?\"\n      FROM inputs q\n      CROSS JOIN LATERAL (SELECT count(*) AS total FROM eligible e WHERE e.request=q.request) totals\n      CROSS JOIN LATERAL (SELECT (q.seen IS NOT NULL AND EXISTS(SELECT 1 FROM eligible e WHERE e.request=q.request AND (e.last_seen_at,e.id)>=(q.seen,q.id) LIMIT 1)) AS value) previous\n      LEFT JOIN LATERAL (SELECT e.* FROM eligible e WHERE e.request=q.request AND (q.seen IS NULL OR (e.last_seen_at,e.id)<(q.seen,q.id))\n        ORDER BY e.last_seen_at DESC,e.id DESC LIMIT (q.first+1)) item ON TRUE\n      ORDER BY q.request,item.last_seen_at DESC,item.id DESC\n    ",
+  "query": "\n      WITH inputs AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS q(request integer,parent uuid,canonical uuid[],first integer,seen timestamptz,id uuid)),\n      eligible AS NOT MATERIALIZED (\n        SELECT q.request,q.parent,v.id,v.last_seen_at,v.field_name,v.source,v.new_value,v.status,v.confidence_score,v.match_type,v.observation_count\n        FROM inputs q JOIN manifestations visible ON visible.id=q.parent\n        JOIN metadata_versions v ON v.manifestation_id=q.parent\n        WHERE v.status='pending'::metadata_review_status AND v.new_value != 'null'::jsonb AND NOT(v.id=ANY(q.canonical))\n      )\n      SELECT q.request AS \"request!\", totals.total AS \"total!\", fields.value AS \"fields!\", previous.value AS \"previous!\",\n        item.id AS \"id?\", item.last_seen_at AS \"seen?\", item.field_name AS \"field_name?\", item.source AS \"source?\", item.new_value AS \"new_value?\",\n        item.status::text AS \"status?\",item.confidence_score AS \"confidence_score?\",item.match_type AS \"match_type?\",item.observation_count AS \"observation_count?\"\n      FROM inputs q\n      CROSS JOIN LATERAL (SELECT count(*) AS total FROM eligible e WHERE e.request=q.request) totals\n      CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('field_name',f.field_name,'count',f.count) ORDER BY f.field_name),'[]'::jsonb) AS value\n        FROM (SELECT e.field_name,count(*) AS count FROM eligible e WHERE e.request=q.request GROUP BY e.field_name) f) fields\n      CROSS JOIN LATERAL (SELECT (q.seen IS NOT NULL AND EXISTS(SELECT 1 FROM eligible e WHERE e.request=q.request AND (e.last_seen_at,e.id)>=(q.seen,q.id) LIMIT 1)) AS value) previous\n      LEFT JOIN LATERAL (SELECT e.* FROM eligible e WHERE e.request=q.request AND (q.seen IS NULL OR (e.last_seen_at,e.id)<(q.seen,q.id))\n        ORDER BY e.last_seen_at DESC,e.id DESC LIMIT (q.first+1)) item ON TRUE\n      ORDER BY q.request,item.last_seen_at DESC,item.id DESC\n    ",
   "describe": {
     "columns": [
       {
@@ -17,12 +17,18 @@
       },
       {
         "ordinal": 2,
+        "name": "fields!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
         "name": "previous!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "id?",
         "type_info": "Uuid",
         "origin": {
@@ -33,7 +39,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "seen?",
         "type_info": "Timestamptz",
         "origin": {
@@ -44,7 +50,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "field_name?",
         "type_info": "Text",
         "origin": {
@@ -55,7 +61,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "source?",
         "type_info": "Text",
         "origin": {
@@ -66,7 +72,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "new_value?",
         "type_info": "Jsonb",
         "origin": {
@@ -77,13 +83,13 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "status?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "confidence_score?",
         "type_info": "Float4",
         "origin": {
@@ -94,7 +100,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "match_type?",
         "type_info": "Text",
         "origin": {
@@ -105,7 +111,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "observation_count?",
         "type_info": "Int4",
         "origin": {
@@ -125,6 +131,7 @@
       null,
       null,
       null,
+      null,
       false,
       false,
       false,
@@ -136,5 +143,5 @@
       false
     ]
   },
-  "hash": "dd46bd2fe88c69e36d44665eb7f0fd0d0e562d753d160c01687645d3bfed11e7"
+  "hash": "1e4f426a8ef05ca430da3776a32b5ad9345657d1c7b21f273ed5421784081e07"
 }

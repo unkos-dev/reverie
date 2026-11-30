@@ -1,5 +1,6 @@
 import {
   graphql,
+  useMutation,
   usePaginationFragment,
   usePreloadedQuery,
   useQueryLoader,
@@ -7,9 +8,20 @@ import {
 } from "react-relay";
 import { GraphQLExecutionError } from "@/api/graphql";
 import type { cellsAuthorsQuery } from "@/lib/relay/__generated__/cellsAuthorsQuery.graphql";
+import type { cellsLockMutation } from "@/lib/relay/__generated__/cellsLockMutation.graphql";
+import type { cellsUnlockMutation } from "@/lib/relay/__generated__/cellsUnlockMutation.graphql";
 import type { cells_authorEditing$key } from "@/lib/relay/__generated__/cells_authorEditing.graphql";
 import type { cellsAuthorEditingPaginationQuery } from "@/lib/relay/__generated__/cellsAuthorEditingPaginationQuery.graphql";
-import { Check, GripVertical, PenLine, Star, X } from "lucide-react";
+import {
+  Check,
+  FileTextSparkles,
+  GripVertical,
+  Lock,
+  LockOpen,
+  PenLine,
+  Star,
+  X,
+} from "lucide-react";
 import {
   Suspense,
   useEffect,
@@ -50,6 +62,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export type CellState = {
   pending: string | undefined;
+};
+
+export type FieldMarks = {
+  bookId: string;
+  field: string;
+  fieldPath: string;
+  locked: boolean;
+  drafts: number;
+  onLockNotice: (message: string | null) => void;
 };
 
 const STATUS_OPTIONS: readonly { id: ReadingStatus; label: string }[] = [
@@ -221,6 +242,117 @@ function PendingValue({ text }: Readonly<{ text: string }>): ReactElement {
   return <span className="text-fg-muted italic">{text === "unset" ? "Clearing…" : text}</span>;
 }
 
+const lockMutation = graphql`
+  mutation cellsLockMutation($input: LockMetadataFieldInput!) {
+    lockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockAdded {
+        manifestation {
+          ...LibraryTable_cell
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
+    }
+  }
+`;
+
+const unlockMutation = graphql`
+  mutation cellsUnlockMutation($input: UnlockMetadataFieldInput!) {
+    unlockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockRemoved {
+        manifestation {
+          ...LibraryTable_cell
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
+    }
+  }
+`;
+
+function FieldMarkers({ marks }: Readonly<{ marks: FieldMarks }>): ReactElement {
+  const { bookId, field, fieldPath, locked, drafts, onLockNotice } = marks;
+  const [commitLock, locking] = useMutation<cellsLockMutation>(lockMutation);
+  const [commitUnlock, unlocking] = useMutation<cellsUnlockMutation>(unlockMutation);
+  const lockPending = locking || unlocking;
+  const changeLock = (next: boolean): void => {
+    if (lockPending) return;
+    onLockNotice(null);
+    const variables = { input: { id: bookId, fieldName: fieldPath } };
+    const onError = (error: Error): void => {
+      onLockNotice(error.message);
+    };
+    const refused = (
+      result: { __typename: string; message?: string } | undefined,
+      done: string,
+    ): void => {
+      if (result !== undefined && result.__typename !== done)
+        onLockNotice(result.message ?? "Request failed.");
+    };
+    if (next)
+      commitLock({
+        variables,
+        onCompleted: (data: cellsLockMutation["response"] | undefined) => {
+          refused(data?.lockMetadataField, "MetadataFieldLockAdded");
+        },
+        onError,
+      });
+    else
+      commitUnlock({
+        variables,
+        onCompleted: (data: cellsUnlockMutation["response"] | undefined) => {
+          refused(data?.unlockMetadataField, "MetadataFieldLockRemoved");
+        },
+        onError,
+      });
+  };
+  const draftLabel =
+    drafts > 1 ? `Review ${String(drafts)} ${field} drafts` : `Review ${field} draft`;
+  const fieldName = field.charAt(0).toUpperCase() + field.slice(1);
+  return (
+    <span className="pointer-events-auto flex shrink-0 items-center gap-0.5">
+      {drafts > 0 ? (
+        <Tooltip>
+          <Link
+            href={`/b/${bookId}?tab=versions#field-${fieldPath}`}
+            aria-label={draftLabel}
+            className="text-accent-text data-hovered:text-accent-text data-hovered:bg-surface-3 h-6 min-w-6 gap-[3px] rounded-[7px] px-1 text-xs font-semibold"
+          >
+            <FileTextSparkles className="size-3.5" aria-hidden="true" />
+            {drafts > 1 ? <span aria-hidden="true">{drafts}</span> : null}
+          </Link>
+          <TooltipContent>{draftLabel}</TooltipContent>
+        </Tooltip>
+      ) : null}
+      <Tooltip>
+        <ToggleButton
+          aria-label={`Lock ${field}`}
+          isSelected={locked}
+          onChange={changeLock}
+          className={cn(
+            "text-fg-faint data-hovered:text-fg data-hovered:bg-surface-3 dark:data-hovered:bg-surface-3 data-selected:text-fg-muted data-selected:bg-transparent dark:data-selected:bg-transparent size-6 rounded-[7px] border-0 px-0 [&_svg]:size-3.5",
+            !locked &&
+              "opacity-0 group-hover/cell:opacity-100 group-focus-within/cell:opacity-100 data-focus-visible:opacity-100 pointer-coarse:opacity-100",
+          )}
+        >
+          {locked ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
+        </ToggleButton>
+        <TooltipContent>{locked ? `${fieldName} locked` : `Lock ${field}`}</TooltipContent>
+      </Tooltip>
+    </span>
+  );
+}
+
 type TriggerProps = {
   density: Density;
   field: string;
@@ -236,6 +368,7 @@ type TriggerProps = {
   onPointerMove?: (offsetX: number) => void;
   onHoverEnd?: () => void;
   renderPending?: (text: string) => ReactNode;
+  marks?: FieldMarks;
   children: ReactNode;
 };
 
@@ -254,12 +387,23 @@ function Trigger({
   onPointerMove,
   onHoverEnd,
   renderPending,
+  marks,
   children,
 }: Readonly<TriggerProps>): ReactElement {
   const pending = state.pending !== undefined;
   let label = valueText === "" ? `Add ${field}` : `${valueText}, edit ${field}`;
   if (pending) label = `${field} saving`;
-  return (
+  const content =
+    state.pending === undefined
+      ? children
+      : (renderPending?.(state.pending) ?? <PendingValue text={state.pending} />);
+  const valueClass = cn(
+    "min-w-0",
+    wrap ? WRAP : "truncate",
+    valueText === "" && "overflow-hidden text-clip whitespace-nowrap",
+    align === "end" && "tabular-nums",
+  );
+  const button = (
     <AriaButton
       ref={triggerRef}
       aria-label={label}
@@ -279,25 +423,40 @@ function Trigger({
       }}
       className={cn(
         "group/trigger relative isolate flex h-full w-full cursor-text items-center gap-2 px-3 py-1 text-left text-sm outline-none",
-        "before:absolute before:inset-1 before:-z-10 before:rounded-md before:transition-colors before:duration-150 data-hovered:before:bg-surface-2 data-pressed:before:bg-surface-3",
+        "before:absolute before:inset-1 before:-z-10 before:rounded-md before:transition-colors before:duration-150 data-pressed:before:bg-surface-3",
+        marks === undefined
+          ? "data-hovered:before:bg-surface-2"
+          : "group-hover/cell:before:bg-surface-2 col-start-1 row-start-1",
         TRIGGER_MIN[density],
         align === "end" && "justify-end text-right",
         state.pending !== undefined && "rv-pending",
       )}
     >
-      <span
+      {marks === undefined ? <span className={valueClass}>{content}</span> : null}
+    </AriaButton>
+  );
+  if (marks === undefined) return button;
+  const { locked } = marks;
+  return (
+    <div className="group/cell grid size-full">
+      {locked ? null : button}
+      <div
         className={cn(
-          "min-w-0",
-          wrap ? WRAP : "truncate",
-          valueText === "" && "overflow-hidden text-clip whitespace-nowrap",
-          align === "end" && "tabular-nums",
+          "relative col-start-1 row-start-1 flex min-w-0 items-center gap-2 px-3 py-1 text-sm",
+          align === "end" && "justify-end text-right",
+          locked ? [TRIGGER_MIN[density], pending && "rv-pending"] : "pointer-events-none",
         )}
       >
-        {state.pending === undefined
-          ? children
-          : (renderPending?.(state.pending) ?? <PendingValue text={state.pending} />)}
-      </span>
-    </AriaButton>
+        {align === "end" ? <FieldMarkers marks={marks} /> : null}
+        <span
+          aria-hidden={!locked || undefined}
+          className={cn(valueClass, align !== "end" && "flex-1")}
+        >
+          {locked && valueText === "" && !pending ? null : content}
+        </span>
+        {align === "end" ? null : <FieldMarkers marks={marks} />}
+      </div>
+    </div>
   );
 }
 
@@ -385,6 +544,7 @@ type TextCellProps = {
   align?: "end";
   mono?: boolean;
   state: CellState;
+  marks?: FieldMarks;
   onCommit: (value: string | null) => void;
 };
 
@@ -399,6 +559,7 @@ export function TextCell({
   align,
   mono = false,
   state,
+  marks,
   onCommit,
 }: Readonly<TextCellProps>): ReactElement {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -415,6 +576,7 @@ export function TextCell({
         triggerRef={triggerRef}
         onOpen={editor.open}
         allowTyping
+        marks={marks}
       >
         {value === null ? (
           <EmptyValue field={field} />
@@ -487,6 +649,7 @@ type TitleCellProps = {
   density: Density;
   showAuthors: boolean;
   state: CellState;
+  marks?: FieldMarks;
   onCommit: (value: string) => void;
 };
 
@@ -496,6 +659,7 @@ export function TitleCell({
   density,
   showAuthors,
   state,
+  marks,
   onCommit,
 }: Readonly<TitleCellProps>): ReactElement {
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -505,7 +669,7 @@ export function TitleCell({
     <div
       ref={anchorRef}
       className={cn(
-        "flex h-full min-w-0 w-full items-center gap-3 px-3 py-1",
+        "group/cell flex h-full min-w-0 w-full items-center gap-3 px-3 py-1",
         ROW_MIN[density],
         state.pending !== undefined && "rv-pending",
       )}
@@ -530,7 +694,7 @@ export function TitleCell({
         {state.pending === undefined ? (
           <Link
             href={`/b/${book.id}`}
-            onKeyDown={editKeys(editor.open, true)}
+            onKeyDown={marks?.locked === true ? undefined : editKeys(editor.open, true)}
             className="text-fg decoration-accent-text/60 data-hovered:underline flex min-h-6 w-full min-w-0 items-center justify-start text-left text-sm leading-5 font-medium underline-offset-[3px] outline-none"
           >
             <span className="min-w-0 truncate">{book.title}</span>
@@ -547,18 +711,21 @@ export function TitleCell({
           <div className={cn("text-fg-muted text-xs leading-5", WRAP)}>{authors}</div>
         ) : null}
       </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-slot="edit-pencil"
-        aria-label={`Edit title of ${book.title}`}
-        onPress={() => {
-          if (state.pending === undefined) editor.open();
-        }}
-        className="text-fg-muted data-hovered:text-fg -my-1 shrink-0 opacity-0 transition-opacity duration-150 group-data-hovered/row:opacity-100 group-data-focus-visible-within/row:opacity-100 data-focus-visible:opacity-100 pointer-coarse:opacity-100"
-      >
-        <PenLine aria-hidden="true" />
-      </Button>
+      {marks?.locked === true ? null : (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          data-slot="edit-pencil"
+          aria-label={`Edit title of ${book.title}`}
+          onPress={() => {
+            if (state.pending === undefined) editor.open();
+          }}
+          className="text-fg-muted data-hovered:text-fg -my-1 shrink-0 opacity-0 transition-opacity duration-150 group-data-hovered/row:opacity-100 group-data-focus-visible-within/row:opacity-100 data-focus-visible:opacity-100 pointer-coarse:opacity-100"
+        >
+          <PenLine aria-hidden="true" />
+        </Button>
+      )}
+      {marks === undefined ? null : <FieldMarkers marks={marks} />}
       <CellPopover
         anchor={anchorRef}
         opening={editor.opening}
@@ -757,6 +924,7 @@ type AuthorsCellProps = {
   authors: readonly string[];
   density: Density;
   state: CellState;
+  marks?: FieldMarks;
   onCommit: (authors: string[], baseline: string, previousAuthors: readonly string[]) => void;
 };
 
@@ -817,6 +985,7 @@ export function AuthorsCell({
   authors,
   density,
   state,
+  marks,
   onCommit,
 }: Readonly<AuthorsCellProps>): ReactElement {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -866,6 +1035,7 @@ export function AuthorsCell({
           editor.open(seed);
         }}
         allowTyping
+        marks={marks}
       >
         {text === "" ? <EmptyValue field="authors" /> : text}
       </Trigger>

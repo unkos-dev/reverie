@@ -472,11 +472,13 @@ impl From<Refusal> for async_graphql::Result<RevertMetadataFieldResult> {
 #[derive(Union)]
 pub(super) enum LockMetadataFieldResult {
     MetadataFieldLockAdded(MetadataFieldLockAdded),
+    MetadataInvalid(MetadataInvalid),
     NotFound(NotFound),
 }
 impl From<Refusal> for async_graphql::Result<LockMetadataFieldResult> {
     fn from(refusal: Refusal) -> Self {
         match refusal {
+            Refusal::Invalid(value) => Ok(value.into()),
             Refusal::NotFound(value) => Ok(value.into()),
             _ => Err(Refusal::unexpected()),
         }
@@ -485,11 +487,13 @@ impl From<Refusal> for async_graphql::Result<LockMetadataFieldResult> {
 #[derive(Union)]
 pub(super) enum UnlockMetadataFieldResult {
     MetadataFieldLockRemoved(MetadataFieldLockRemoved),
+    MetadataInvalid(MetadataInvalid),
     NotFound(NotFound),
 }
 impl From<Refusal> for async_graphql::Result<UnlockMetadataFieldResult> {
     fn from(refusal: Refusal) -> Self {
         match refusal {
+            Refusal::Invalid(value) => Ok(value.into()),
             Refusal::NotFound(value) => Ok(value.into()),
             _ => Err(Refusal::unexpected()),
         }
@@ -501,16 +505,6 @@ where
     async_graphql::Result<T>: From<Refusal>,
 {
     Refusal::classify(error)?.into()
-}
-
-input_enum!(FieldLockScope { Work => "WORK", Manifestation => "MANIFESTATION" });
-impl FieldLockScope {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Work => "work",
-            Self::Manifestation => "manifestation",
-        }
-    }
 }
 
 #[derive(InputObject)]
@@ -539,13 +533,11 @@ pub(super) struct RevertMetadataFieldInput {
 pub(super) struct LockMetadataFieldInput {
     id: ID,
     field_name: String,
-    entity_type: FieldLockScope,
 }
 #[derive(InputObject)]
 pub(super) struct UnlockMetadataFieldInput {
     id: ID,
     field_name: String,
-    entity_type: FieldLockScope,
 }
 
 fn acknowledgement_selection(
@@ -1094,10 +1086,8 @@ impl Mutation {
             ctx.data()?,
             ctx.data()?,
             edition,
-            editing::LockPayload {
-                field_name: input.field_name,
-                entity_type: input.entity_type.as_str().to_owned(),
-            },
+            &input.field_name,
+            None,
             selection.as_ref(),
         )
         .await
@@ -1125,10 +1115,8 @@ impl Mutation {
             ctx.data()?,
             ctx.data()?,
             edition,
-            editing::LockPayload {
-                field_name: input.field_name,
-                entity_type: input.entity_type.as_str().to_owned(),
-            },
+            &input.field_name,
+            None,
             selection.as_ref(),
         )
         .await

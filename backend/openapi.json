@@ -3305,7 +3305,7 @@
           "metadata"
         ],
         "summary": "Lock a metadata field",
-        "description": "Locks an edition-specific metadata field against manual canonical and automated enrichment writes; locking an already-locked field is a no-op. Available to adult accounts only.",
+        "description": "Locks a metadata field against manual canonical and automated enrichment writes; locking an already-locked field is a no-op. Available to adult accounts only.",
         "operationId": "lock_field",
         "parameters": [
           {
@@ -3395,7 +3395,7 @@
             }
           },
           "422": {
-            "description": "Unknown entity_type",
+            "description": "Field cannot be locked, or entity_type is not its scope",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3780,7 +3780,7 @@
             }
           },
           "422": {
-            "description": "Unknown entity_type",
+            "description": "Field cannot be locked, or entity_type is not its scope",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -11331,7 +11331,7 @@
         "properties": {
           "entity_type": {
             "type": "string",
-            "description": "Entity the lock applies to: `work` or `manifestation`.",
+            "description": "Entity the lock applies to: `work` for `title`, `subtitle`, `description`, `language`, `contributors.*` and `identifiers.work.*`; `manifestation` for every other field.",
             "enum": [
               "work",
               "manifestation"

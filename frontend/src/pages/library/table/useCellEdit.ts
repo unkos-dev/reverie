@@ -7,7 +7,11 @@ import { invalidateAfterMetadataEdit, invalidateLibraryVisits } from "@/lib/rela
 import type { useCellEdit_batchRows$key } from "@/lib/relay/__generated__/useCellEdit_batchRows.graphql";
 import type { useCellEditSaveMutation } from "@/lib/relay/__generated__/useCellEditSaveMutation.graphql";
 import type { useCellEditReadingMutation } from "@/lib/relay/__generated__/useCellEditReadingMutation.graphql";
-import { READING_STATUS_INPUT, type EditableColumnKey } from "./edit-routing";
+import {
+  READING_STATUS_INPUT,
+  type EditableColumnKey,
+  type LockableColumnKey,
+} from "./edit-routing";
 
 const batchRows = graphql`
   fragment useCellEdit_batchRows on Manifestation @relay(plural: true) @throwOnFieldError {
@@ -128,10 +132,17 @@ function metadataPatch(
 
 type StatusTarget = { id: string; baseline: string };
 
+export type LockNotice = {
+  target: { id: string; title: string };
+  columnKey: LockableColumnKey;
+  message: string | null;
+};
+
 export type UseCellEditResult = {
   pendingCells: ReadonlyMap<string, string>;
   savedCells: ReadonlySet<string>;
   onCellEdit: (report: CellEditReport) => void;
+  onLockNotice: (notice: LockNotice) => void;
   statusTargets: (rows: readonly { id: string }[]) => StatusTarget[];
   saveStatus: (target: StatusTarget, status: ReadingStatus | null) => Promise<boolean | undefined>;
   error: string | null;
@@ -269,6 +280,12 @@ export function useCellEdit({
     });
   }
 
+  function onLockNotice({ target, columnKey, message }: LockNotice): void {
+    setError(
+      message === null ? null : `${COLUMN_LABELS[columnKey]} for “${target.title}”: ${message}`,
+    );
+  }
+
   function statusTargets(rows: readonly { id: string }[]): StatusTarget[] {
     const ids = new Set(rows.map(({ id }) => id));
     return targets
@@ -312,6 +329,7 @@ export function useCellEdit({
     pendingCells: metadataInFlight || readingInFlight ? submittedCells : EMPTY_PENDING_CELLS,
     savedCells,
     onCellEdit,
+    onLockNotice,
     statusTargets,
     saveStatus,
     error,

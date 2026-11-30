@@ -58,6 +58,7 @@ import {
   TextCell,
   TitleCell,
   type CellState,
+  type FieldMarks,
 } from "./cells";
 import "./library-table.css";
 import { CellSaveState } from "../CellSaveState";
@@ -65,9 +66,15 @@ import {
   pendingKey,
   type EditValue,
   type CellEditReport,
+  type LockNotice,
   type UseCellEditResult,
 } from "./useCellEdit";
-import { readingStatus, type EditableColumnKey } from "./edit-routing";
+import {
+  FIELD_PATHS,
+  readingStatus,
+  type EditableColumnKey,
+  type LockableColumnKey,
+} from "./edit-routing";
 
 type ColumnId =
   | "select"
@@ -182,6 +189,13 @@ const cellFragment = graphql`
       status
       rating
     }
+    lockedFields
+    versions {
+      pendingFields {
+        fieldName
+        count
+      }
+    }
   }
 `;
 
@@ -227,6 +241,7 @@ type TableEditContextValue = {
   isMobile: boolean;
   stateFor: (rowId: string, columnKey: string) => CellState;
   commit: (report: CellEditReport) => void;
+  lockNotice: (notice: LockNotice) => void;
 };
 
 const TableEditContext = createContext<TableEditContextValue | null>(null);
@@ -241,7 +256,7 @@ function BookCell({
   book: fragment,
   columnId,
 }: Readonly<{ book: LibraryTable_cell$key; columnId: ColumnId }>): ReactElement | null {
-  const { density, isMobile, stateFor, commit } = useTableEdit();
+  const { density, isMobile, stateFor, commit, lockNotice } = useTableEdit();
   const book = useFragment(cellFragment, fragment);
   const state = stateFor(book.id, columnId);
   const { metadata, readingState, work } = book;
@@ -250,6 +265,22 @@ function BookCell({
   const series = work?.selectedSeries;
   const status = readingStatus(readingState.status);
   const target = { id: book.id, workId: work?.id, title };
+  const drafts = new Map(
+    book.versions.pendingFields.map((entry) => [entry.fieldName, entry.count] as const),
+  );
+  const marks = (columnKey: LockableColumnKey, field: string): FieldMarks => {
+    const fieldPath = FIELD_PATHS[columnKey];
+    return {
+      bookId: book.id,
+      field,
+      fieldPath,
+      locked: book.lockedFields.includes(fieldPath),
+      drafts: drafts.get(fieldPath) ?? 0,
+      onLockNotice: (message) => {
+        lockNotice({ target: { id: book.id, title }, columnKey, message });
+      },
+    };
+  };
   const submit = (
     columnKey: EditableColumnKey,
     previous: EditValue,
@@ -291,6 +322,7 @@ function BookCell({
           density={density}
           showAuthors={isMobile && density === "comfortable"}
           state={state}
+          marks={marks("title", "title")}
           onCommit={(value) => {
             submit("title", metadata.title, value);
           }}
@@ -305,6 +337,7 @@ function BookCell({
           editValue={metadata.subtitle ?? null}
           kind="text"
           state={state}
+          marks={marks("subtitle", "subtitle")}
           onCommit={(subtitle) => {
             submit("subtitle", metadata.subtitle ?? null, subtitle);
           }}
@@ -317,6 +350,7 @@ function BookCell({
           authors={authors}
           density={density}
           state={state}
+          marks={marks("authors", "authors")}
           onCommit={(value, baseline, previous) => {
             submit("authors", previous, value, baseline);
           }}
@@ -346,6 +380,7 @@ function BookCell({
           kind="text"
           mono
           state={state}
+          marks={marks("isbn_13", "ISBN")}
           onCommit={(isbn) => {
             submit("isbn_13", metadata.isbn13 ?? null, isbn);
           }}
@@ -360,6 +395,7 @@ function BookCell({
           kind="pages"
           align="end"
           state={state}
+          marks={marks("pages", "pages")}
           onCommit={(pages) => {
             submit(
               "pages",
@@ -699,6 +735,7 @@ export function LibraryTable({
       pending: edits.pendingCells.get(pendingKey(rowId, columnKey)),
     }),
     commit: edits.onCellEdit,
+    lockNotice: edits.onLockNotice,
   };
 
   const primary = sort.at(0);

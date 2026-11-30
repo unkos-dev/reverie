@@ -74,6 +74,17 @@ pub(super) struct MetadataVersions {
 }
 #[ComplexObject]
 impl MetadataVersions {
+    /// Pending drafts grouped by metadata field path, in field-path order.
+    async fn pending_fields(&self) -> Vec<PendingField> {
+        self.record
+            .pending_fields
+            .iter()
+            .map(|field| PendingField {
+                field_name: field.field_name.clone(),
+                count: field.count,
+            })
+            .collect()
+    }
     async fn accepted_count(&self, ctx: &Context<'_>) -> async_graphql::Result<i32> {
         if let Some(count) = self.record.accepted {
             return Ok(count);
@@ -124,6 +135,11 @@ impl MetadataVersions {
         }
         Ok(connection)
     }
+}
+#[derive(SimpleObject)]
+struct PendingField {
+    field_name: String,
+    count: i32,
 }
 #[derive(SimpleObject)]
 struct MetadataVersion {

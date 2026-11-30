@@ -9,6 +9,7 @@ import bookPageQuery, {
 } from "@/lib/relay/__generated__/BookPageQuery.graphql";
 import versionsTabQuery from "@/lib/relay/__generated__/VersionsTabQuery.graphql";
 import { BookPage } from "@/pages/book/BookPage";
+import { bookRoute } from "@/routes/production";
 
 afterEach(async () => {
   await cleanup();
@@ -33,6 +34,7 @@ describe("BookPage", () => {
       isbnMismatch: false,
       publisher: null,
       publicationDate: null,
+      pages: null,
       ingestionStatus: "COMPLETE",
       validationStatus: "CLEAN",
       enrichmentStatus: "COMPLETE",
@@ -41,6 +43,7 @@ describe("BookPage", () => {
         id: "work",
         __typename: "Work",
         title: "The Brothers Karamazov",
+        subtitle: null,
         description: "Existing prose",
         language: "en",
         selectedSeries: null,
@@ -94,6 +97,7 @@ describe("BookPage", () => {
         {
           path: "/b/:id",
           element: <BookPage />,
+          shouldRevalidate: bookRoute.shouldRevalidate,
           loader: () => {
             const reference = loadQuery<DetailQuery>(
               environment,
@@ -101,7 +105,7 @@ describe("BookPage", () => {
               { id },
               { fetchPolicy: "network-only" },
             );
-            return reference;
+            return { book: reference, versions: null };
           },
         },
       ],

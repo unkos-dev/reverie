@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<cdc4dc7afe2c0c4c5a6ffc39a75896b6>>
+ * @generated SignedSource<<a059cb27aeab5608a553596027249aa9>>
  * @lightSyntaxTransform
  */
 
@@ -20,6 +20,7 @@ export type LibraryTable_cell$data = {
   readonly coverUrl: string;
   readonly createdAt: string;
   readonly id: string;
+  readonly lockedFields: ReadonlyArray<string>;
   readonly metadata: {
     readonly etag: string;
     readonly isbn13: string | null | undefined;
@@ -31,6 +32,12 @@ export type LibraryTable_cell$data = {
     readonly etag: string;
     readonly rating: number | null | undefined;
     readonly status: ReadingStatus | null | undefined;
+  };
+  readonly versions: {
+    readonly pendingFields: ReadonlyArray<{
+      readonly count: number;
+      readonly fieldName: string;
+    }>;
   };
   readonly work:
     | {
@@ -258,12 +265,55 @@ const node: ReaderFragment = (function () {
         ],
         storageKey: null,
       },
+      {
+        alias: null,
+        args: null,
+        kind: "ScalarField",
+        name: "lockedFields",
+        storageKey: null,
+      },
+      {
+        alias: null,
+        args: null,
+        concreteType: "MetadataVersions",
+        kind: "LinkedField",
+        name: "versions",
+        plural: false,
+        selections: [
+          {
+            alias: null,
+            args: null,
+            concreteType: "PendingField",
+            kind: "LinkedField",
+            name: "pendingFields",
+            plural: true,
+            selections: [
+              {
+                alias: null,
+                args: null,
+                kind: "ScalarField",
+                name: "fieldName",
+                storageKey: null,
+              },
+              {
+                alias: null,
+                args: null,
+                kind: "ScalarField",
+                name: "count",
+                storageKey: null,
+              },
+            ],
+            storageKey: null,
+          },
+        ],
+        storageKey: null,
+      },
     ],
     type: "Manifestation",
     abstractKey: null,
   };
 })();
 
-(node as any).hash = "f693017b4b57c67ec388bdfb74e8faf5";
+(node as any).hash = "25237aca4a0b363b25f23df231469f7b";
 
 export default node;
