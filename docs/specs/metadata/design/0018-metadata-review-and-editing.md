@@ -380,9 +380,10 @@ has no matching lock.
 **Lock and draft state in the Library table.** Each Title, Subtitle, Authors, ISBN and Pages cell shows a lock toggle
 and, when its field has pending drafts, a link to that field's group on the Book page's Versions tab
 (`/b/:id?tab=versions#field-<field path>`). A locked cell always shows its toggle; an unlocked cell shows it while the
-cell is hovered or holds focus, and always on a coarse pointer. A locked cell's editor does not open. The toggle commits
-`lockMetadataField` or `unlockMetadataField` through `useCellEdit`, whose responses spread `LibraryTable_cell`, and a
-refusal reaches the table's single inline notice.
+cell is hovered or holds focus, and always on a coarse pointer. A locked cell's editor does not open. Each toggle
+commits `lockMetadataField` or `unlockMetadataField` from its own cell (`cells.tsx`), and both responses spread
+`LibraryTable_cell`. The toggle ignores presses while its own request is in flight, and a refusal or failure reaches the
+table's single inline notice through `useCellEdit`.
 
 ## Failure and recovery
 

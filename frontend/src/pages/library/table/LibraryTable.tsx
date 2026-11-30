@@ -66,7 +66,7 @@ import {
   pendingKey,
   type EditValue,
   type CellEditReport,
-  type LockReport,
+  type LockNotice,
   type UseCellEditResult,
 } from "./useCellEdit";
 import {
@@ -241,7 +241,7 @@ type TableEditContextValue = {
   isMobile: boolean;
   stateFor: (rowId: string, columnKey: string) => CellState;
   commit: (report: CellEditReport) => void;
-  changeLock: (report: LockReport) => void;
+  lockNotice: (notice: LockNotice) => void;
 };
 
 const TableEditContext = createContext<TableEditContextValue | null>(null);
@@ -256,7 +256,7 @@ function BookCell({
   book: fragment,
   columnId,
 }: Readonly<{ book: LibraryTable_cell$key; columnId: ColumnId }>): ReactElement | null {
-  const { density, isMobile, stateFor, commit, changeLock } = useTableEdit();
+  const { density, isMobile, stateFor, commit, lockNotice } = useTableEdit();
   const book = useFragment(cellFragment, fragment);
   const state = stateFor(book.id, columnId);
   const { metadata, readingState, work } = book;
@@ -276,8 +276,8 @@ function BookCell({
       fieldPath,
       locked: book.lockedFields.includes(fieldPath),
       drafts: drafts.get(fieldPath) ?? 0,
-      onLockChange: (locked) => {
-        changeLock({ target: { id: book.id, title }, columnKey, locked });
+      onLockNotice: (message) => {
+        lockNotice({ target: { id: book.id, title }, columnKey, message });
       },
     };
   };
@@ -735,7 +735,7 @@ export function LibraryTable({
       pending: edits.pendingCells.get(pendingKey(rowId, columnKey)),
     }),
     commit: edits.onCellEdit,
-    changeLock: edits.onLockChange,
+    lockNotice: edits.onLockNotice,
   };
 
   const primary = sort.at(0);

@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<cf77318c1d8b969211882147c7a0f5e0>>
- * @relayHash 0f83931603a8fc9271670866983b140b
+ * @generated SignedSource<<a0feadb64979a6c1611d3eb51dddf827>>
+ * @relayHash c1cf81841e268e760204f8912f78fbc6
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID ed07e629c14f75218f0cd84f1909f5ca4114b169eb914d0c6ce6e62211fe27e2
+// @relayRequestID ff39f607093b36765f509203241f84555cd55515b0eff7b82c3773857d4ff488
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -16,10 +16,10 @@ export type UnlockMetadataFieldInput = {
   fieldName: string;
   id: string;
 };
-export type useCellEditUnlockMutation$variables = {
+export type cellsUnlockMutation$variables = {
   input: UnlockMetadataFieldInput;
 };
-export type useCellEditUnlockMutation$data = {
+export type cellsUnlockMutation$data = {
   readonly unlockMetadataField:
     | {
         readonly __typename: "MetadataFieldLockRemoved";
@@ -41,9 +41,9 @@ export type useCellEditUnlockMutation$data = {
         readonly __typename: "%other";
       };
 };
-export type useCellEditUnlockMutation = {
-  response: useCellEditUnlockMutation$data;
-  variables: useCellEditUnlockMutation$variables;
+export type cellsUnlockMutation = {
+  response: cellsUnlockMutation$data;
+  variables: cellsUnlockMutation$variables;
 };
 
 const node: ConcreteRequest = (function () {
@@ -132,7 +132,7 @@ const node: ConcreteRequest = (function () {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Fragment",
       metadata: null,
-      name: "useCellEditUnlockMutation",
+      name: "cellsUnlockMutation",
       selections: [
         {
           alias: null,
@@ -179,7 +179,7 @@ const node: ConcreteRequest = (function () {
     operation: {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Operation",
-      name: "useCellEditUnlockMutation",
+      name: "cellsUnlockMutation",
       selections: [
         {
           alias: null,
@@ -410,15 +410,15 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "ed07e629c14f75218f0cd84f1909f5ca4114b169eb914d0c6ce6e62211fe27e2",
+      id: "ff39f607093b36765f509203241f84555cd55515b0eff7b82c3773857d4ff488",
       metadata: {},
-      name: "useCellEditUnlockMutation",
+      name: "cellsUnlockMutation",
       operationKind: "mutation",
       text: null,
     },
   };
 })();
 
-(node as any).hash = "628efe6031f1a021cfb1599487d5b064";
+(node as any).hash = "b1d8bba11a5eab458a90efba34a83344";
 
 export default node;

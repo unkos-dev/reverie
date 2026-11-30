@@ -1,5 +1,6 @@
 import {
   graphql,
+  useMutation,
   usePaginationFragment,
   usePreloadedQuery,
   useQueryLoader,
@@ -7,6 +8,8 @@ import {
 } from "react-relay";
 import { GraphQLExecutionError } from "@/api/graphql";
 import type { cellsAuthorsQuery } from "@/lib/relay/__generated__/cellsAuthorsQuery.graphql";
+import type { cellsLockMutation } from "@/lib/relay/__generated__/cellsLockMutation.graphql";
+import type { cellsUnlockMutation } from "@/lib/relay/__generated__/cellsUnlockMutation.graphql";
 import type { cells_authorEditing$key } from "@/lib/relay/__generated__/cells_authorEditing.graphql";
 import type { cellsAuthorEditingPaginationQuery } from "@/lib/relay/__generated__/cellsAuthorEditingPaginationQuery.graphql";
 import {
@@ -67,7 +70,7 @@ export type FieldMarks = {
   fieldPath: string;
   locked: boolean;
   drafts: number;
-  onLockChange: (locked: boolean) => void;
+  onLockNotice: (message: string | null) => void;
 };
 
 const STATUS_OPTIONS: readonly { id: ReadingStatus; label: string }[] = [
@@ -239,8 +242,80 @@ function PendingValue({ text }: Readonly<{ text: string }>): ReactElement {
   return <span className="text-fg-muted italic">{text === "unset" ? "Clearing…" : text}</span>;
 }
 
+const lockMutation = graphql`
+  mutation cellsLockMutation($input: LockMetadataFieldInput!) {
+    lockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockAdded {
+        manifestation {
+          ...LibraryTable_cell
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
+    }
+  }
+`;
+
+const unlockMutation = graphql`
+  mutation cellsUnlockMutation($input: UnlockMetadataFieldInput!) {
+    unlockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockRemoved {
+        manifestation {
+          ...LibraryTable_cell
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
+    }
+  }
+`;
+
 function FieldMarkers({ marks }: Readonly<{ marks: FieldMarks }>): ReactElement {
-  const { bookId, field, fieldPath, locked, drafts } = marks;
+  const { bookId, field, fieldPath, locked, drafts, onLockNotice } = marks;
+  const [commitLock, locking] = useMutation<cellsLockMutation>(lockMutation);
+  const [commitUnlock, unlocking] = useMutation<cellsUnlockMutation>(unlockMutation);
+  const lockPending = locking || unlocking;
+  const changeLock = (next: boolean): void => {
+    if (lockPending) return;
+    onLockNotice(null);
+    const variables = { input: { id: bookId, fieldName: fieldPath } };
+    const onError = (error: Error): void => {
+      onLockNotice(error.message);
+    };
+    const refused = (
+      result: { __typename: string; message?: string } | undefined,
+      done: string,
+    ): void => {
+      if (result !== undefined && result.__typename !== done)
+        onLockNotice(result.message ?? "Request failed.");
+    };
+    if (next)
+      commitLock({
+        variables,
+        onCompleted: (data: cellsLockMutation["response"] | undefined) => {
+          refused(data?.lockMetadataField, "MetadataFieldLockAdded");
+        },
+        onError,
+      });
+    else
+      commitUnlock({
+        variables,
+        onCompleted: (data: cellsUnlockMutation["response"] | undefined) => {
+          refused(data?.unlockMetadataField, "MetadataFieldLockRemoved");
+        },
+        onError,
+      });
+  };
   const draftLabel =
     drafts > 1 ? `Review ${String(drafts)} ${field} drafts` : `Review ${field} draft`;
   const fieldName = field.charAt(0).toUpperCase() + field.slice(1);
@@ -263,7 +338,7 @@ function FieldMarkers({ marks }: Readonly<{ marks: FieldMarks }>): ReactElement 
         <ToggleButton
           aria-label={`Lock ${field}`}
           isSelected={locked}
-          onChange={marks.onLockChange}
+          onChange={changeLock}
           className={cn(
             "text-fg-faint data-hovered:text-fg data-hovered:bg-surface-3 dark:data-hovered:bg-surface-3 data-selected:text-fg-muted data-selected:bg-transparent dark:data-selected:bg-transparent size-6 rounded-[7px] border-0 px-0 [&_svg]:size-3.5",
             !locked &&

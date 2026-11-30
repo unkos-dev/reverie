@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<5a3d18bc23993fbda6f3f9f2b3c65c20>>
- * @relayHash ea50c59a20bb6373d42b53fc32bfbd41
+ * @generated SignedSource<<1b48adc75ec97f3cef05cb09020a1963>>
+ * @relayHash 0e44a71c100966816165f5af20ca0ef9
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 87de45db58d869b47b75a1e3d0fb67b636bd5aa6077cdbf6d289340b1c042ee9
+// @relayRequestID 7d0c3eb3b92e4ce832f4dab449c477b9c4f8e995097cb6d57b4ce1930ef5afb6
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -16,10 +16,10 @@ export type LockMetadataFieldInput = {
   fieldName: string;
   id: string;
 };
-export type useCellEditLockMutation$variables = {
+export type cellsLockMutation$variables = {
   input: LockMetadataFieldInput;
 };
-export type useCellEditLockMutation$data = {
+export type cellsLockMutation$data = {
   readonly lockMetadataField:
     | {
         readonly __typename: "MetadataFieldLockAdded";
@@ -41,9 +41,9 @@ export type useCellEditLockMutation$data = {
         readonly __typename: "%other";
       };
 };
-export type useCellEditLockMutation = {
-  response: useCellEditLockMutation$data;
-  variables: useCellEditLockMutation$variables;
+export type cellsLockMutation = {
+  response: cellsLockMutation$data;
+  variables: cellsLockMutation$variables;
 };
 
 const node: ConcreteRequest = (function () {
@@ -132,7 +132,7 @@ const node: ConcreteRequest = (function () {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Fragment",
       metadata: null,
-      name: "useCellEditLockMutation",
+      name: "cellsLockMutation",
       selections: [
         {
           alias: null,
@@ -179,7 +179,7 @@ const node: ConcreteRequest = (function () {
     operation: {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Operation",
-      name: "useCellEditLockMutation",
+      name: "cellsLockMutation",
       selections: [
         {
           alias: null,
@@ -410,15 +410,15 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "87de45db58d869b47b75a1e3d0fb67b636bd5aa6077cdbf6d289340b1c042ee9",
+      id: "7d0c3eb3b92e4ce832f4dab449c477b9c4f8e995097cb6d57b4ce1930ef5afb6",
       metadata: {},
-      name: "useCellEditLockMutation",
+      name: "cellsLockMutation",
       operationKind: "mutation",
       text: null,
     },
   };
 })();
 
-(node as any).hash = "0992eee53be8ce7a441346072cc71c04";
+(node as any).hash = "02d9d108cf158e3768b0069936a2f07d";
 
 export default node;
