@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<91b65514a44e7311f7c1a102175da553>>
+ * @generated SignedSource<<3049c94363304e721127392506a6d923>>
  * @lightSyntaxTransform
  */
 
@@ -16,6 +16,7 @@ export type VersionsTab_proposals$data = {
     readonly pending: {
       readonly edges: ReadonlyArray<{
         readonly node: {
+          readonly fieldLockable: boolean;
           readonly fieldName: string;
           readonly id: string;
           readonly " $fragmentSpreads": FragmentRefs<"VersionsTab_proposal">;
@@ -133,6 +134,13 @@ const node: ReaderFragment = (function () {
                         storageKey: null,
                       },
                       {
+                        alias: null,
+                        args: null,
+                        kind: "ScalarField",
+                        name: "fieldLockable",
+                        storageKey: null,
+                      },
+                      {
                         args: null,
                         kind: "FragmentSpread",
                         name: "VersionsTab_proposal",
@@ -207,6 +215,6 @@ const node: ReaderFragment = (function () {
   };
 })();
 
-(node as any).hash = "de638bcb620ced14b906fe4343de9079";
+(node as any).hash = "2752dbedba37e328dbed71b6fc3aa5b6";
 
 export default node;

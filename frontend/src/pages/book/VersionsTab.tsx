@@ -53,7 +53,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 /** Operator-visible labels for the editable canonical fields. */
-const FIELD_LABEL: Record<string, string> = {
+const FIELD_LABEL: Partial<Record<string, string>> = {
   title: "Title",
   subtitle: "Subtitle",
   "contributors.author": "Authors",
@@ -64,6 +64,14 @@ const FIELD_LABEL: Record<string, string> = {
   isbn_13: "ISBN-13",
   isbn_10: "ISBN-10",
   pages: "Pages",
+};
+
+const ADDITIONAL_FIELD_LABEL: Partial<Record<string, string>> = {
+  subjects: "Subjects",
+  "contributors.editor": "Editors",
+  "contributors.translator": "Translators",
+  "contributors.narrator": "Narrators",
+  "contributors.other": "Other contributors",
 };
 
 const UNCLEARABLE = new Set(["title", "contributors.author"]);
@@ -183,6 +191,7 @@ const proposalsFragment = graphql`
           node {
             id
             fieldName
+            fieldLockable
             ...VersionsTab_proposal
           }
         }
@@ -379,14 +388,19 @@ export function VersionsTab({
     action.status === "submitted" || action.status === "error" ? [action.variables.field] : [],
   );
   const fieldNames = [
-    ...new Set([...grouped.keys(), ...Object.keys(FIELD_LABEL), ...retainedFields]),
+    ...new Set([
+      ...grouped.keys(),
+      ...Object.keys(FIELD_LABEL),
+      ...book.lockedFields,
+      ...retainedFields,
+    ]),
   ];
 
   const pendingCount = data?.versions.pendingCount ?? 0;
   const pendingText =
     pendingCount === 0
       ? "No pending enrichment drafts. Lock any field below to protect it from automated updates."
-      : `${String(pendingCount)} pending enrichment draft${pendingCount === 1 ? "" : "s"} awaiting review. Lock any field to protect it from automated updates.`;
+      : `${String(pendingCount)} pending enrichment draft${pendingCount === 1 ? "" : "s"} awaiting review. Lock a field to protect it from automated updates.`;
   const title = book.work?.title ?? "";
   const [cover, setCover] = useState<{ path: string; dimensions: string | null }>();
   const coverPath = book.coverUrl.replace(/\/thumb$/, "");
@@ -632,7 +646,8 @@ function FieldGroup({
   const { hash } = useLocation();
   const anchor = `field-${field}`;
   const highlighted = hash === `#${anchor}`;
-  const label = FIELD_LABEL[field] ?? field;
+  const label = FIELD_LABEL[field] ?? ADDITIONAL_FIELD_LABEL[field] ?? field;
+  const canLock = rows.at(0)?.fieldLockable ?? (locked || canonical !== undefined);
   useEffect(() => {
     if (highlighted) sectionRef.current?.scrollIntoView({ block: "start" });
   }, [highlighted]);
@@ -761,7 +776,7 @@ function FieldGroup({
           </p>
         )}
         <div className="col-start-2 row-start-1 grid grid-cols-[auto_48px] items-center justify-items-end gap-1 min-[641px]:col-start-3">
-          {canonical === undefined ? null : (
+          {canLock ? (
             <ToggleButton
               aria-label={`Lock ${label}`}
               aria-busy={locking || unlocking}
@@ -776,7 +791,7 @@ function FieldGroup({
               )}
               {locked ? "Locked" : "Lock"}
             </ToggleButton>
-          )}
+          ) : null}
           {(canonical != null || clearPending) && !UNCLEARABLE.has(field) && !locked ? (
             <Button
               size="xs"

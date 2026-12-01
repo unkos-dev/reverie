@@ -166,10 +166,11 @@ cursors, with no universal snapshot ceiling.
   tab replaces the current history entry. The route loader starts `VersionsTabQuery` for a direct Metadata URL.
   Otherwise the tab selection handler starts it with `useQueryLoader`. The loader does not run again when only the
   search or hash changes. Child accounts see Overview without the Metadata tab.
-- `VersionsTab.tsx` lists canonical fields and places fields with pending proposals first. Each row owns its Lock,
-  Accept, Reject, and Clear outcomes. Clear asks for confirmation. A lock disables Accept and Clear, and the proposal
-  names the field to unlock. The file record shows file format, size, and the library-relative managed path. Other
-  visible editions link to their own Book pages.
+- `VersionsTab.tsx` lists canonical and locked fields alongside fields with pending proposals. It puts pending proposals
+  first and preserves their Accept and Reject actions. `MetadataVersion.fieldLockable` reports whether the draft's field
+  supports Lock. Each row owns its Lock, Accept, Reject, and Clear outcomes. Clear asks for confirmation. A lock
+  disables Accept and Clear, and the proposal names the field to unlock. The file record shows file format, size, and
+  the library-relative managed path. Other visible editions link to their own Book pages.
 - Edit metadata starts `EditMetadataDialogQuery`. The sheet reads the result with `usePreloadedQuery` under Suspense and
   a local error boundary. The Book page owns the sheet's lifetime, so closing it and changing tabs preserve its draft.
   The sheet saves only touched fields with its opening revision. Discard or a successful save releases the draft. A lock

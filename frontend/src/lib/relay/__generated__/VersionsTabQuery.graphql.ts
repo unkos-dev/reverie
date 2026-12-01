@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<6b986860da86f249fbdbb5420b7c2238>>
- * @relayHash 7093efedd265eb77a200b7db502f371b
+ * @generated SignedSource<<666477eea16deca4a59f11dbda167c1f>>
+ * @relayHash 2115347f05d62df29574ef2016dfd95f
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID e104e4634bca2b42ab3aaafb76165202bb7fd5a71b5c1ff7e128be08d5b2fc16
+// @relayRequestID c5e8f3999047f406960883ed96d8967ecc4276bf5e38c404ed81d0a7ed9798ad
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -382,6 +382,13 @@ const node: ConcreteRequest = (function () {
                               alias: null,
                               args: null,
                               kind: "ScalarField",
+                              name: "fieldLockable",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
                               name: "source",
                               storageKey: null,
                             },
@@ -537,7 +544,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "e104e4634bca2b42ab3aaafb76165202bb7fd5a71b5c1ff7e128be08d5b2fc16",
+      id: "c5e8f3999047f406960883ed96d8967ecc4276bf5e38c404ed81d0a7ed9798ad",
       metadata: {},
       name: "VersionsTabQuery",
       operationKind: "query",

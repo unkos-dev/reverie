@@ -86,6 +86,7 @@ describe("BookPage", () => {
                 id: "pending",
                 __typename: "MetadataVersion",
                 fieldName: "description",
+                fieldLockable: true,
                 source: "openlibrary",
                 newValue: { __typename: "MetadataProposalText", text: "Alt description" },
                 status: "PENDING",

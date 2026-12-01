@@ -521,6 +521,10 @@ type MetadataSaved {
 type MetadataVersion {
   id: ID!
   fieldName: String!
+  """
+  Whether the proposal's field supports locks.
+  """
+  fieldLockable: Boolean!
   source: String!
   newValue: MetadataProposalValue!
   status: MetadataVersionStatus!

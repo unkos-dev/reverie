@@ -1,6 +1,7 @@
 use super::id::Kind as _;
 use super::loaders::{ReaderLoader, RequestLoader, batch_error};
 use crate::error::AppError;
+use crate::services::metadata::editing::lockable_field_scope;
 use crate::services::reader::{self, VersionSet};
 use async_graphql::dataloader::Loader;
 use async_graphql::{ComplexObject, Context, ID, SimpleObject, Union};
@@ -123,6 +124,7 @@ impl MetadataVersions {
                     id: super::id::MetadataVersion::encode(row.id),
                     new_value: MetadataProposalValue::from_json(&row.field_name, row.new_value)
                         .map_err(super::safe_error)?,
+                    field_lockable: lockable_field_scope(&row.field_name).is_ok(),
                     field_name: row.field_name,
                     source: row.source,
                     status: MetadataVersionStatus::try_from(row.status.as_str())
@@ -145,6 +147,8 @@ struct PendingField {
 struct MetadataVersion {
     id: ID,
     field_name: String,
+    /// Whether the proposal's field supports locks.
+    field_lockable: bool,
     source: String,
     new_value: MetadataProposalValue,
     status: MetadataVersionStatus,

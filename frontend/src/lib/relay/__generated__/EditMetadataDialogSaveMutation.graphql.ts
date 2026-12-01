@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<bac0cb0b67df220325ef3c306ecd2372>>
- * @relayHash 7bfeb48d4ec431aae5b493364cc30f12
+ * @generated SignedSource<<fa21304fd99c1e842958db2551445ee0>>
+ * @relayHash c63df0cee51571f1a66ca4d4cee8ae8b
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 120818c2c5703a890a192a478131917158474b6f012cb4767a35083a4b17d707
+// @relayRequestID 3b8600b3e5d11769bc4775ef80555203f12bef636d55f9d2e7435cada94486da
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -744,6 +744,13 @@ const node: ConcreteRequest = (function () {
                                       alias: null,
                                       args: null,
                                       kind: "ScalarField",
+                                      name: "fieldLockable",
+                                      storageKey: null,
+                                    },
+                                    {
+                                      alias: null,
+                                      args: null,
+                                      kind: "ScalarField",
                                       name: "source",
                                       storageKey: null,
                                     },
@@ -965,7 +972,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "120818c2c5703a890a192a478131917158474b6f012cb4767a35083a4b17d707",
+      id: "3b8600b3e5d11769bc4775ef80555203f12bef636d55f9d2e7435cada94486da",
       metadata: {},
       name: "EditMetadataDialogSaveMutation",
       operationKind: "mutation",
