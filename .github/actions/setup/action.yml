@@ -39,7 +39,7 @@ runs:
       uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
       with:
         # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
-        version: "2026.11.14"
+        version: "2026.11.15"
         install_args: ${{ inputs.mise-install-args }}
         add_shims_to_path: ${{ inputs.add-shims-to-path }}
 
