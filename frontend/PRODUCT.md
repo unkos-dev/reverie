@@ -73,9 +73,8 @@ instance as exposed.
 ## Brand Commitments
 
 - The name is Reverie.
-- Interface structure is conventional. Navigation, controls and layouts follow the standard patterns for the category,
-  and a departure needs a stated benefit to the person using it. The finish aims above the best products in the
-  category.
+- Navigation and controls stay predictable and learnable. Page layouts fit the task of each view rather than following
+  other ebook managers by default, and the finish aims above the best products in the category.
 - Logo, wordmark, colour, type and motion are open. The brand files in the repository do not bind future design work.
 - Interface copy uses Australian English. Localisation is a possible future consideration and is not in current scope.
 
@@ -97,3 +96,6 @@ no users, testimonials, benchmarks or release history to cite, and future work m
 [REV-REQ-0004](../docs/specs/accessibility/requirements/0004-web-surfaces-meet-wcag-2-2-level-aa.md) is the required
 standard. Every web surface Reverie ships conforms to WCAG 2.2 Level AA, except where that Requirement's approved
 exceptions register covers a success criterion on a surface.
+
+Reverie respects system reduced-motion preferences. System reduced-transparency and contrast-preference handling, and
+direct in-app user control over motion, are intended additions.
