@@ -152,8 +152,9 @@ components:
 
 Creative North Star: "The book collection".
 
-The collection supplies the imagery and colour. A floating navigation bar sits above one rounded catalogue sheet, with
-compact controls and ruled table rows. Covers retain their own artwork rather than adopting the interface palette.
+The collection supplies the imagery and colour. A floating translucent navigation bar sits above flat resting views,
+with compact controls where catalogue density helps and open editorial space where reading and study lead. Covers retain
+their own artwork rather than adopting the interface palette.
 
 Mona Sans carries the interface. Periwinkle marks primary actions, selection, focus, and reading progress. The dark
 palette places a near-black sheet inside an ink-navy shell; light uses cool pale grounds, and Monochrome uses graphite.
@@ -161,10 +162,10 @@ The interface has no decorative texture. Existing generated covers retain their 
 
 **Key Characteristics:**
 
-- One catalogue sheet beneath a translucent navigation bar.
-- Compact controls, quiet rows, and visible book covers.
+- Flat resting content beneath single-depth translucent floating chrome.
+- Tonal steps, spacing, and typographic scale rather than nested bordered cards.
 - Theme-following semantic colours with separate, fixed cover artwork.
-- Local edit feedback and reduced-motion alternatives.
+- Local edit feedback, purposeful motion, and reduced-motion alternatives.
 
 Functional behaviour is governed by the [specification index](../../docs/specs/index.md). This guide records the built
 visual system.
@@ -213,11 +214,15 @@ Generated-cover titles use 14, 17, or 22 SVG units according to line length, wit
 
 Text fields use 16px below the 768px breakpoint and 14px above it. Long table values truncate within their columns.
 
+**The fluid heading rule.** Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
+
 ## Layout
 
 The desktop shell has a 12px outer inset and a sticky 52px top bar. Its three columns place navigation on the left,
 search in a centre column up to 560px wide, and account controls on the right. The catalogue sheet fills the remaining
 width, without a desktop maximum width.
+
+**The ultrawide measure rule.** Let collection grids and tables use wide displays; cap reading prose at 65 to 75ch and bound study and form layouts to a maximum content width so 3440px viewports stay composed.
 
 Below 1024px, the top bar keeps the mark, search button, and account control. Primary navigation moves into a floating
 bottom bar. The sheet remains rounded, and shell padding reserves room for the bottom bar. Admin destinations appear in
@@ -239,18 +244,24 @@ bar takes real space beneath the collection, keeping pagination clear when its c
 
 ## Elevation & Depth
 
-Cards rest flat with hairline borders. Floating navigation, batch bars, menus, dialogs, and `TooltipContent` use the
-raised shadow. The default raised shadow is `0 20px 60px rgb(0 0 0 / 35%)`; light uses `0 4px 16px rgb(0 0 0 / 10%)`.
-Navigation, batch bars, and the detached filter panel use a 22px backdrop blur. `TooltipContent` uses an opaque surface
-rather than blurred bar material.
+Resting content stays flat, separated by spacing, tonal steps, and typographic scale rather than nested bordered cards.
+Existing cards keep hairline borders on resting grounds; floating navigation, batch bars, menus, dialogs, and
+`TooltipContent` use the raised shadow. The default raised shadow is `0 20px 60px rgb(0 0 0 / 35%)`; light uses
+`0 4px 16px rgb(0 0 0 / 10%)`. Navigation, batch bars, and the detached filter panel use a 22px backdrop blur.
+`TooltipContent` uses an opaque surface rather than blurred bar material.
 
 The normal modal scrim uses navy at 88% opacity. Monochrome derives the same opacity from its sheet ground. Cover
-artwork has its own light-theme shadow and no dark-theme shadow.
+artwork currently uses a light-theme shadow and no dark-theme shadow; new views may apply restrained shadow to media
+objects when it separates artwork from the sheet.
 
 Panels and bars enter with a short slide and fade. The Library panel transition lasts 180ms with the emphasised ease.
 Reduced motion removes these transitions and the ingestion sweep, pending sweep, and saved fade.
 
-**The floating depth rule.** Resting cards stay flat; floating controls carry the raised shadow.
+**The floating depth rule.** Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
+
+**The single-depth glass rule.** Keep translucent floating chrome single-depth with AA Regular or heavier text, falling back to an opaque surface token under `prefers-reduced-transparency`.
+
+**The purposeful motion rule.** Animate only for state or spatial origin, and honour reduced motion.
 
 ## Shapes
 
@@ -329,10 +340,14 @@ controls its visibility.
 
 - Do keep interface colours on semantic roles so all palettes use the same components.
 - Do keep book artwork and its generated-cover texture separate from interface styling.
-- Do use the raised shadow for floating controls and flat borders for resting cards.
-- Do keep edit feedback in its owning context and preserve reduced-motion alternatives.
+- Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.
+- Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.
+- Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
+- Do cap reading prose at 65 to 75ch and bound study and form views on ultrawide displays while letting collection grids use the width.
+- Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.
 
 ### Don't
 
 - Don't apply the generated covers' decorative texture or metallic detail to interface controls.
 - Don't use the error hue as a general attention accent.
+- Don't stack translucent layers on one another or wrap resting sections in nested bordered cards.

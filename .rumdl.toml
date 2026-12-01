@@ -11,6 +11,8 @@ exclude = [
   "**/CLAUDE.md",
   "docs/specs/**/index.md",
   "docs/specs/index.md",
+  "frontend/DESIGN.md",
+  "frontend/.impeccable/**",
 ]
 
 [MD004]

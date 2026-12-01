@@ -569,6 +569,7 @@ typecheck
 typechecker
 UAs
 ubuntu
+ultrawide
 unaccent
 unapplied
 unbuilt
@@ -621,6 +622,7 @@ Vercel
 verifier
 viewBox
 viewport
+viewports
 virtualised
 virtualiser
 Vite
