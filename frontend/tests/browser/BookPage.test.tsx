@@ -29,6 +29,19 @@ describe("BookPage", () => {
       id,
       __typename: "Manifestation",
       coverUrl: "",
+      fileFormat: "epub",
+      fileRecord: { sizeBytes: 1024, managedPath: "karamazov.epub" },
+      lockedFields: [],
+      readingState: {
+        id: "reading-revision",
+        etag: '"reading"',
+        status: null,
+        rating: null,
+        progressPct: null,
+        startedAt: null,
+        lastReadAt: null,
+        finishedAt: null,
+      },
       isbn10: "0374528373",
       isbn13: "9780374528379",
       isbnMismatch: false,
@@ -47,6 +60,7 @@ describe("BookPage", () => {
         description: "Existing prose",
         language: "en",
         selectedSeries: null,
+        manifestations: { edges: [], pageInfo },
         detailAuthors: {
           edges: [
             {
@@ -105,7 +119,7 @@ describe("BookPage", () => {
               { id },
               { fetchPolicy: "network-only" },
             );
-            return { book: reference, versions: null };
+            return { book: reference, versions: null, shelves: null, isChild: false };
           },
         },
       ],
@@ -117,10 +131,12 @@ describe("BookPage", () => {
       </RelayEnvironmentProvider>,
     );
     await resolveRead(bookPageQuery);
-    await userEvent.click(page.getByRole("tab", { name: /versions/i }));
+    await userEvent.click(page.getByRole("tab", { name: /metadata/i }));
     await resolveRead(versionsTabQuery);
     await userEvent.click(
-      page.getByRole("tabpanel", { name: /versions/i }).getByRole("button", { name: /^clear$/i }),
+      page
+        .getByRole("region", { name: "Description", exact: true })
+        .getByRole("button", { name: /^clear$/i }),
     );
     const confirmation = page.getByRole("alertdialog", { name: /clear description/i });
     await expect.element(confirmation).toBeInTheDocument();

@@ -368,6 +368,9 @@ type Manifestation implements Node @fetchable(field_name: "id") {
   isbn10: String
   isbnMismatch: Boolean!
   pages: Int
+  fileFormat: String!
+  fileRecord: ManifestationFileRecord!
+  manualShelfIds: [ID!]!
   publisher: String
   publicationDate: String
   createdAt: DateTime!
@@ -413,6 +416,11 @@ type ManifestationEdge {
   A cursor for use in pagination
   """
   cursor: String!
+}
+
+type ManifestationFileRecord {
+  sizeBytes: Float!
+  managedPath: String!
 }
 
 type MetadataFieldLockAdded {
@@ -1001,6 +1009,7 @@ type ShelfItemAdded {
 type ShelfItemRemoved {
   shelf: Shelf!
   deletedManifestationId: ID!
+  manifestation: Manifestation
 }
 
 type ShelfNameInvalid {

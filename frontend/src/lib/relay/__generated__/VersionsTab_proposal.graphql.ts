@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<b465ea26fa9614f0067ad96f81b78ad2>>
+ * @generated SignedSource<<02690d7c73800970aa4dd7dec59ecef9>>
  * @lightSyntaxTransform
  */
 
@@ -17,7 +17,6 @@ export type VersionsTab_proposal$data = {
     | {
         readonly __typename: "MetadataProposalContributors";
         readonly contributors: ReadonlyArray<{
-          readonly code: string | null | undefined;
           readonly name: string;
         }>;
       }
@@ -177,16 +176,7 @@ const node: ReaderFragment = (function () {
                 kind: "LinkedField",
                 name: "contributors",
                 plural: true,
-                selections: [
-                  v0 /*:: as any*/,
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "code",
-                    storageKey: null,
-                  },
-                ],
+                selections: [v0 /*:: as any*/],
                 storageKey: null,
               },
             ],
@@ -202,6 +192,6 @@ const node: ReaderFragment = (function () {
   };
 })();
 
-(node as any).hash = "bf5c0ed4d7c05afe1aaf50c8fe25ee40";
+(node as any).hash = "ae608189dd7c4023f99fc98a21abfa7d";
 
 export default node;

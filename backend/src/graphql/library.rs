@@ -339,6 +339,28 @@ impl Manifestation {
     async fn pages(&self) -> Option<i32> {
         self.record.detail.pages
     }
+    async fn file_format(&self) -> &str {
+        &self.record.detail.file_format
+    }
+    #[graphql(guard = "FileRecordAccess")]
+    async fn file_record(&self) -> ManifestationFileRecord {
+        ManifestationFileRecord {
+            size_bytes: self.record.detail.file_size_bytes,
+            managed_path: self.record.detail.managed_path.clone(),
+        }
+    }
+    async fn manual_shelf_ids(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<ID>> {
+        Ok(crate::services::shelves::manual_shelf_ids(
+            ctx.data()?,
+            ctx.data()?,
+            self.record.detail.id,
+        )
+        .await
+        .map_err(safe_error)?
+        .into_iter()
+        .map(id::Shelf::encode)
+        .collect())
+    }
     async fn publisher(&self) -> Option<&str> {
         self.record.detail.publisher.as_deref()
     }
@@ -556,6 +578,27 @@ impl Manifestation {
                     fetched_at: row.created_at.map(|value| DateTime(value.to_jiff())),
                 })
             },
+        )
+    }
+}
+
+#[derive(SimpleObject)]
+struct ManifestationFileRecord {
+    size_bytes: f64,
+    managed_path: String,
+}
+
+struct FileRecordAccess;
+
+impl async_graphql::Guard for FileRecordAccess {
+    fn check(
+        &self,
+        ctx: &Context<'_>,
+    ) -> impl std::future::Future<Output = async_graphql::Result<()>> {
+        // THREAT: child accounts must not receive a managed file path.
+        std::future::ready(
+            ctx.data::<CurrentUser>()
+                .and_then(|user| user.require_not_child().map_err(safe_error)),
         )
     }
 }

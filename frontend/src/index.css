@@ -1,3 +1,46 @@
 @import "./styles/themes/index.css";
 @import "./styles/fonts.css";
 @import "./styles/motion.css";
+
+html:has([data-slot="book-page"]) {
+  scroll-padding-top: 84px;
+}
+
+[data-slot="book-page"] {
+  --book-cover-shadow: 0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%);
+  --book-cover-print-shadow: 0 6px 18px rgb(0 0 0 / 42%);
+  --book-cover-rim: inset 0 0 0 1px rgb(255 255 255 / 11%);
+  --book-chrome-specular: inset 0 1px 0 rgb(255 255 255 / 7%);
+  --book-track-inset: inset 0 1px 2px rgb(0 0 0 / 42%);
+}
+
+[data-theme="light"] [data-slot="book-page"] {
+  --book-cover-shadow: 0 12px 30px rgb(18 24 49 / 13%), 0 2px 7px rgb(18 24 49 / 8%);
+  --book-cover-print-shadow: 0 4px 14px rgb(18 24 49 / 12%);
+  --book-cover-rim: inset 0 0 0 1px rgb(18 24 49 / 15%);
+  --book-chrome-specular: inset 0 1px 0 rgb(255 255 255 / 85%);
+  --book-track-inset: inset 0 1px 2px rgb(18 24 49 / 9%);
+}
+
+[data-palette="monochrome"] [data-slot="book-page"] {
+  --book-cover-rim: inset 0 0 0 1px rgb(255 255 255 / 13%);
+}
+
+[data-slot="book-cover"]:not([data-matted])::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--book-cover-rim);
+  pointer-events: none;
+  content: "";
+}
+
+[data-slot="book-reader-strip"] {
+  box-shadow: var(--shadow-raised), var(--book-chrome-specular);
+}
+
+@media (width >= 1024px) and (height >= 600px) {
+  html:has([data-slot="book-page"]) {
+    scroll-padding-top: 156px;
+  }
+}

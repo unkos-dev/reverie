@@ -149,6 +149,7 @@ function graphBook(book: typeof BOOK) {
       rating: null,
       progressPct: null,
       startedAt: null,
+      lastReadAt: null,
       finishedAt: null,
     },
     tags: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } },
@@ -157,6 +158,7 @@ function graphBook(book: typeof BOOK) {
     isbn10: null,
     isbnMismatch: false,
     publisher: null,
+    fileFormat: "epub",
     publicationDate: null,
     ingestionStatus: "COMPLETE",
     validationStatus: "CLEAN",
@@ -306,6 +308,11 @@ async function intercept(
             },
           };
         }
+      } else if (operation === "BookPageShelvesQuery") {
+        data = {
+          manifestation: { id: body.variables.id, manualShelfIds: [] },
+          shelves: shelves(),
+        };
       } else if (
         operation === "ShelvesListPageQuery" ||
         operation === "ShelvesListPagePaginationQuery"

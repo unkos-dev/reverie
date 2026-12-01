@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.id                   AS \"id!\",\n               m.work_id              AS \"work_id!\",\n               w.metadata_revision AS \"work_revision!\",\n               m.metadata_revision AS \"manifestation_revision!\",\n               w.title                AS \"title!\",\n               w.subtitle             AS subtitle,\n               w.description          AS description,\n               w.language             AS language,\n               m.isbn_13              AS isbn_13,\n               m.isbn_10              AS isbn_10,\n               m.publisher            AS publisher,\n               m.pub_date             AS pub_date,\n               m.pages                AS pages,\n               m.created_at           AS \"created_at!\",\n               m.updated_at           AS \"updated_at!\",\n               m.ingestion_status::text  AS \"ingestion_status!\",\n               m.validation_status       AS \"validation_status!: ValidationStatus\",\n               m.enrichment_status::text AS \"enrichment_status!\",\n               m.content_rating          AS \"content_rating: ContentRating\",\n               w.title_version_id        AS w_title_v,\n               w.subtitle_version_id     AS w_subtitle_v,\n               w.description_version_id  AS w_desc_v,\n               w.language_version_id     AS w_lang_v,\n               m.publisher_version_id    AS m_publisher_v,\n               m.pub_date_version_id     AS m_pubdate_v,\n               m.isbn_10_version_id      AS m_isbn10_v,\n               m.isbn_13_version_id      AS m_isbn13_v,\n               m.cover_version_id        AS m_cover_v,\n               m.pages_version_id        AS m_pages_v,\n               m.content_rating_version_id AS m_content_rating_v,\n               series_one.series_id      AS \"series_id?\",\n               series_one.series_name    AS \"series_name?\",\n               series_one.series_position AS \"series_position?: f64\"\n          FROM manifestations m\n          JOIN works w ON w.id = m.work_id\n          LEFT JOIN LATERAL (\n              SELECT s.id    AS series_id,\n                     s.name  AS series_name,\n                     sw.position::float8 AS series_position\n              FROM series_works sw\n              JOIN series s ON s.id = sw.series_id\n              WHERE sw.work_id = w.id\n              ORDER BY sw.position ASC NULLS LAST, s.id ASC\n              LIMIT 1\n          ) series_one ON TRUE\n         WHERE m.id = ANY($1::uuid[])\n        ",
+  "query": "\n        SELECT m.id                   AS \"id!\",\n               m.work_id              AS \"work_id!\",\n               w.metadata_revision AS \"work_revision!\",\n               m.metadata_revision AS \"manifestation_revision!\",\n               w.title                AS \"title!\",\n               w.subtitle             AS subtitle,\n               w.description          AS description,\n               w.language             AS language,\n               m.isbn_13              AS isbn_13,\n               m.isbn_10              AS isbn_10,\n               m.publisher            AS publisher,\n               m.pub_date             AS pub_date,\n               m.pages                AS pages,\n               m.format::text          AS \"file_format!\",\n               m.file_size_bytes::float8 AS \"file_size_bytes!\",\n               m.file_path             AS \"managed_path!\",\n               m.created_at           AS \"created_at!\",\n               m.updated_at           AS \"updated_at!\",\n               m.ingestion_status::text  AS \"ingestion_status!\",\n               m.validation_status       AS \"validation_status!: ValidationStatus\",\n               m.enrichment_status::text AS \"enrichment_status!\",\n               m.content_rating          AS \"content_rating: ContentRating\",\n               w.title_version_id        AS w_title_v,\n               w.subtitle_version_id     AS w_subtitle_v,\n               w.description_version_id  AS w_desc_v,\n               w.language_version_id     AS w_lang_v,\n               m.publisher_version_id    AS m_publisher_v,\n               m.pub_date_version_id     AS m_pubdate_v,\n               m.isbn_10_version_id      AS m_isbn10_v,\n               m.isbn_13_version_id      AS m_isbn13_v,\n               m.cover_version_id        AS m_cover_v,\n               m.pages_version_id        AS m_pages_v,\n               m.content_rating_version_id AS m_content_rating_v,\n               series_one.series_id      AS \"series_id?\",\n               series_one.series_name    AS \"series_name?\",\n               series_one.series_position AS \"series_position?: f64\"\n          FROM manifestations m\n          JOIN works w ON w.id = m.work_id\n          LEFT JOIN LATERAL (\n              SELECT s.id    AS series_id,\n                     s.name  AS series_name,\n                     sw.position::float8 AS series_position\n              FROM series_works sw\n              JOIN series s ON s.id = sw.series_id\n              WHERE sw.work_id = w.id\n              ORDER BY sw.position ASC NULLS LAST, s.id ASC\n              LIMIT 1\n          ) series_one ON TRUE\n         WHERE m.id = ANY($1::uuid[])\n        ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,29 @@
       },
       {
         "ordinal": 13,
+        "name": "file_format!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "file_size_bytes!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "managed_path!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "manifestations",
+            "name": "file_path"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
         "name": "created_at!",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +181,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 17,
         "name": "updated_at!",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,13 +192,13 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 18,
         "name": "ingestion_status!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 19,
         "name": "validation_status!: ValidationStatus",
         "type_info": {
           "Custom": {
@@ -199,13 +222,13 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 20,
         "name": "enrichment_status!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 18,
+        "ordinal": 21,
         "name": "content_rating: ContentRating",
         "type_info": {
           "Custom": {
@@ -229,7 +252,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 22,
         "name": "w_title_v",
         "type_info": "Uuid",
         "origin": {
@@ -240,7 +263,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 23,
         "name": "w_subtitle_v",
         "type_info": "Uuid",
         "origin": {
@@ -251,7 +274,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 24,
         "name": "w_desc_v",
         "type_info": "Uuid",
         "origin": {
@@ -262,7 +285,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 25,
         "name": "w_lang_v",
         "type_info": "Uuid",
         "origin": {
@@ -273,7 +296,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 26,
         "name": "m_publisher_v",
         "type_info": "Uuid",
         "origin": {
@@ -284,7 +307,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 27,
         "name": "m_pubdate_v",
         "type_info": "Uuid",
         "origin": {
@@ -295,7 +318,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 28,
         "name": "m_isbn10_v",
         "type_info": "Uuid",
         "origin": {
@@ -306,7 +329,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 29,
         "name": "m_isbn13_v",
         "type_info": "Uuid",
         "origin": {
@@ -317,7 +340,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 30,
         "name": "m_cover_v",
         "type_info": "Uuid",
         "origin": {
@@ -328,7 +351,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 31,
         "name": "m_pages_v",
         "type_info": "Uuid",
         "origin": {
@@ -339,7 +362,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 32,
         "name": "m_content_rating_v",
         "type_info": "Uuid",
         "origin": {
@@ -350,7 +373,7 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 33,
         "name": "series_id?",
         "type_info": "Uuid",
         "origin": {
@@ -361,7 +384,7 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 34,
         "name": "series_name?",
         "type_info": "Text",
         "origin": {
@@ -372,7 +395,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 35,
         "name": "series_position?: f64",
         "type_info": "Float8",
         "origin": {
@@ -402,6 +425,9 @@
       true,
       true,
       true,
+      null,
+      null,
+      false,
       false,
       false,
       null,
@@ -424,5 +450,5 @@
       true
     ]
   },
-  "hash": "7ad889de2aee171ee62c20310e07cbdb2eb6ec5ea40006032d160c16f1a9ee85"
+  "hash": "03a109bee5af406424b16dfc3361b3079ae10c0ad52eeca1a6183296b3a85177"
 }

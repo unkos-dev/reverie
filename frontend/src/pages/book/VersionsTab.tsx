@@ -1,22 +1,24 @@
 /** Pending metadata proposals and field-owned review outcomes. */
-import { useEffect, useRef, useState, useTransition, type ReactElement } from "react";
-import { useLocation } from "react-router";
+import { useEffect, useId, useRef, useState, useTransition, type ReactElement } from "react";
+import { Link, useLocation } from "react-router";
+import { ArrowUpRight, Lock, LockOpen, Pencil } from "lucide-react";
+import { ToggleButton } from "react-aria-components";
 import {
   graphql,
   useFragment,
   useMutation,
   usePaginationFragment,
   usePreloadedQuery,
-  useQueryLoader,
   useRelayEnvironment,
   useSubscribeToInvalidationState,
   type PreloadedQuery,
 } from "react-relay";
 import { commitLocalUpdate } from "relay-runtime";
 import { invalidateAfterMetadataEdit, invalidateLibraryVisits } from "@/lib/relay/library-visit";
-import editMetadataDialogQuery, {
-  type EditMetadataDialogQuery,
-} from "@/lib/relay/__generated__/EditMetadataDialogQuery.graphql";
+import type { VersionsTabEditionsPaginationQuery } from "@/lib/relay/__generated__/VersionsTabEditionsPaginationQuery.graphql";
+import type { VersionsTab_editions$key } from "@/lib/relay/__generated__/VersionsTab_editions.graphql";
+import type { VersionsTabLockMutation } from "@/lib/relay/__generated__/VersionsTabLockMutation.graphql";
+import type { VersionsTabUnlockMutation } from "@/lib/relay/__generated__/VersionsTabUnlockMutation.graphql";
 import type { VersionsTabQuery } from "@/lib/relay/__generated__/VersionsTabQuery.graphql";
 import type {
   VersionsTab_book$data,
@@ -46,10 +48,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
+import { CoverArtwork } from "@/components/CoverArtwork";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-
-import { EditMetadataDialog } from "./EditMetadataDialog";
 
 /** Operator-visible labels for the editable canonical fields. */
 const FIELD_LABEL: Record<string, string> = {
@@ -60,8 +61,8 @@ const FIELD_LABEL: Record<string, string> = {
   language: "Language",
   publisher: "Publisher",
   pub_date: "Publication date",
-  isbn_10: "ISBN-10",
   isbn_13: "ISBN-13",
+  isbn_10: "ISBN-10",
   pages: "Pages",
 };
 
@@ -70,8 +71,13 @@ const UNCLEARABLE = new Set(["title", "contributors.author"]);
 const versionsQuery = graphql`
   query VersionsTabQuery($id: ID!, $count: Int = 20, $cursor: String) @throwOnFieldError {
     manifestation(id: $id) {
+      fileRecord {
+        sizeBytes
+        managedPath
+      }
       work {
         id
+        ...VersionsTab_editions
       }
       ...VersionsTab_proposals @arguments(count: $count, cursor: $cursor)
     }
@@ -81,6 +87,13 @@ const versionsQuery = graphql`
 const versionsBook = graphql`
   fragment VersionsTab_book on Manifestation @throwOnFieldError {
     id
+    coverUrl
+    fileFormat
+    isbnMismatch
+    lockedFields
+    ingestionStatus
+    enrichmentStatus
+    validationStatus
     isbn10
     isbn13
     publisher
@@ -91,6 +104,68 @@ const versionsBook = graphql`
       subtitle
       description
       language
+    }
+  }
+`;
+
+const editionsFragment = graphql`
+  fragment VersionsTab_editions on Work
+  @throwOnFieldError
+  @argumentDefinitions(count: { type: "Int", defaultValue: 20 }, cursor: { type: "String" })
+  @refetchable(queryName: "VersionsTabEditionsPaginationQuery", preferFetchable: true) {
+    manifestations(first: $count, after: $cursor) @connection(key: "VersionsTab_manifestations") {
+      edges {
+        node {
+          id
+          fileFormat
+          fileRecord {
+            sizeBytes
+          }
+          isbn13
+          publicationDate
+          publisher
+        }
+      }
+    }
+  }
+`;
+
+const lockMutation = graphql`
+  mutation VersionsTabLockMutation($input: LockMetadataFieldInput!) {
+    lockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockAdded {
+        manifestation {
+          id
+          lockedFields
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
+    }
+  }
+`;
+
+const unlockMutation = graphql`
+  mutation VersionsTabUnlockMutation($input: UnlockMetadataFieldInput!) {
+    unlockMetadataField(input: $input) {
+      __typename
+      ... on MetadataFieldLockRemoved {
+        manifestation {
+          id
+          lockedFields
+        }
+      }
+      ... on MetadataInvalid {
+        message
+      }
+      ... on NotFound {
+        message
+      }
     }
   }
 `;
@@ -140,7 +215,6 @@ const proposalFragment = graphql`
       ... on MetadataProposalContributors {
         contributors {
           name
-          code
         }
       }
     }
@@ -256,17 +330,18 @@ type VersionsTabProps = {
   book: VersionsTab_book$key;
   authors: readonly string[];
   reference: PreloadedQuery<VersionsTabQuery>;
+  onEdit: () => void;
+  draftRetained: boolean;
 };
 
 export function VersionsTab({
   book: bookKey,
   authors,
   reference,
+  onEdit,
+  draftRetained,
 }: Readonly<VersionsTabProps>): ReactElement {
   const book = useFragment(versionsBook, bookKey);
-  const [editOpen, setEditOpen] = useState(false);
-  const [formRef, loadForm, disposeForm] =
-    useQueryLoader<EditMetadataDialogQuery>(editMetadataDialogQuery);
   const query = usePreloadedQuery<VersionsTabQuery>(versionsQuery, reference);
   const { data, hasNext, isLoadingNext, loadNext, refetch } = usePaginationFragment<
     VersionsTabPaginationQuery,
@@ -302,21 +377,19 @@ export function VersionsTab({
   const retainedFields = actions.flatMap((action) =>
     action.status === "submitted" || action.status === "error" ? [action.variables.field] : [],
   );
-  const editableFields = (
-    ["title", "description", "language", "publisher", "pub_date", "isbn_10", "isbn_13"] as const
-  ).map((name) => ({
-    name,
-    label: FIELD_LABEL[name] ?? name,
-  }));
   const fieldNames = [
-    ...new Set([...editableFields.map(({ name }) => name), ...grouped.keys(), ...retainedFields]),
-  ].sort((a, b) => a.localeCompare(b));
+    ...new Set([...grouped.keys(), ...Object.keys(FIELD_LABEL), ...retainedFields]),
+  ];
 
   const pendingCount = data?.versions.pendingCount ?? 0;
-  const plural = pendingCount === 1 ? "" : "s";
-  let pendingText = "No pending drafts. Manually edit any field below.";
-  if (pendingCount !== 0)
-    pendingText = `${String(pendingCount)} pending draft${plural} await review.`;
+  const pendingText =
+    pendingCount === 0
+      ? "No pending enrichment drafts. Lock any field below to protect it from automated updates."
+      : `${String(pendingCount)} pending enrichment draft${pendingCount === 1 ? "" : "s"} awaiting review. Lock any field to protect it from automated updates.`;
+  const title = book.work?.title ?? "";
+  const [cover, setCover] = useState<{ path: string; dimensions: string | null }>();
+  const coverPath = book.coverUrl.replace(/\/thumb$/, "");
+  const noCover = coverPath === "" || (cover?.path === coverPath && cover.dimensions === null);
 
   function recordAction(action: FieldActionState): void {
     const replaceAction = (current: FieldActionState[]): FieldActionState[] => [
@@ -326,55 +399,209 @@ export function VersionsTab({
     setActions(replaceAction);
   }
 
+  const facts = [
+    { label: "Format", value: book.fileFormat.toUpperCase(), mono: true },
+    {
+      label: "File size",
+      value: formatFileSize(query.manifestation?.fileRecord.sizeBytes),
+      mono: true,
+    },
+    {
+      label: "Cover artwork",
+      value: noCover ? "Generated cloth fallback (image unavailable)" : cover?.dimensions,
+      mono: true,
+    },
+    { label: "Ingestion", value: catalogueStatus(book.ingestionStatus) },
+    { label: "Enrichment", value: catalogueStatus(book.enrichmentStatus) },
+    { label: "Validation", value: catalogueStatus(book.validationStatus) },
+  ];
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-fg-muted text-sm">{pendingText}</p>
+    <div className="space-y-8">
+      <header className="border-hairline flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b pb-[22px]">
+        <div className="flex min-w-0 flex-[1_1_300px] gap-4">
+          <div className="bg-canvas-2 aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-md">
+            {noCover ? (
+              <CoverArtwork bookId={book.id} title={title} authors={[...authors]} />
+            ) : (
+              <img
+                src={coverPath}
+                alt=""
+                className="size-full object-contain"
+                onLoad={({ currentTarget }) => {
+                  setCover({
+                    path: coverPath,
+                    dimensions: `${String(currentTarget.naturalWidth)} × ${String(currentTarget.naturalHeight)} px${currentTarget.naturalWidth < 280 ? " (native, unscaled)" : ""}`,
+                  });
+                }}
+                onError={() => {
+                  setCover({ path: coverPath, dimensions: null });
+                }}
+              />
+            )}
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-display text-fg text-[clamp(1.35rem,1.05rem+1vw,1.85rem)] leading-[1.06] font-[780] tracking-[-0.032em] text-balance wrap-break-word">
+              {title}
+            </h1>
+            <p className="text-fg-muted mt-1 text-sm text-balance wrap-break-word">
+              {authors.join(", ")}
+            </p>
+          </div>
+        </div>
+        <Button onPress={onEdit}>
+          <Pencil aria-hidden="true" className="size-3.5" />
+          {draftRetained ? "Resume metadata draft" : "Edit metadata"}
+        </Button>
+      </header>
+
+      <div className="grid items-start gap-9 min-[960px]:grid-cols-[minmax(0,1.35fr)_minmax(0,0.75fr)] min-[960px]:gap-12">
+        <section aria-labelledby="book-field-ledger">
+          <h2 id="book-field-ledger" className="text-fg text-lg font-semibold">
+            Fields, locks &amp; pending drafts
+          </h2>
+          <p className="text-fg-muted mt-3.5 mb-5 text-[0.84375rem]">{pendingText}</p>
+          <div>
+            {fieldNames.map((field) => (
+              <FieldGroup
+                key={field}
+                manifestationId={book.id}
+                field={field}
+                locked={book.lockedFields.includes(field)}
+                canonical={
+                  Object.hasOwn(FIELD_LABEL, field)
+                    ? canonicalValue(book, authors, field)
+                    : undefined
+                }
+                rows={grouped.get(field) ?? []}
+                actionState={actions.findLast((action) => action.variables.field === field)}
+                onAction={recordAction}
+              />
+            ))}
+          </div>
+        </section>
+        <section aria-labelledby="book-file-record">
+          <h2 id="book-file-record" className="text-fg text-lg font-semibold">
+            File &amp; catalogue record
+          </h2>
+          {book.isbnMismatch ? (
+            <p role="status" className="bg-danger-soft text-danger-text mt-3.5 rounded-md p-3">
+              <strong>ISBN mismatch.</strong> These ISBN-10 and ISBN-13 values do not correspond.
+              Check both values in Edit metadata.
+            </p>
+          ) : null}
+          <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-3.5">
+            {facts.map(({ label, value, mono }) =>
+              value == null ? null : (
+                <div key={label} className="min-w-0">
+                  <dt className="text-fg-muted mb-1 text-xs font-medium">{label}</dt>
+                  <dd className={cn("text-fg wrap-break-word", mono && "font-mono text-xs")}>
+                    {value}
+                  </dd>
+                </div>
+              ),
+            )}
+            {query.manifestation?.fileRecord.managedPath ? (
+              <div className="col-span-2">
+                <dt className="text-fg-muted mb-1 text-xs font-medium">Managed path</dt>
+                <dd className="text-fg font-mono text-xs wrap-break-word">
+                  {query.manifestation.fileRecord.managedPath}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+          {query.manifestation?.work != null ? (
+            <OtherEditions work={query.manifestation.work} current={book.id} />
+          ) : null}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function catalogueStatus(status: string): string {
+  const label = status.toLowerCase().replaceAll("_", " ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+const fileSizeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+function formatFileSize(bytes: number | undefined): string | undefined {
+  if (bytes === undefined) return undefined;
+  if (bytes >= 1_000_000) return `${fileSizeFormat.format(bytes / 1_000_000)} MB`;
+  if (bytes >= 1_000) return `${fileSizeFormat.format(bytes / 1_000)} kB`;
+  return `${fileSizeFormat.format(bytes)} B`;
+}
+
+function OtherEditions({
+  work,
+  current,
+}: Readonly<{ work: VersionsTab_editions$key; current: string }>): ReactElement | null {
+  const { data, hasNext, isLoadingNext, loadNext } = usePaginationFragment<
+    VersionsTabEditionsPaginationQuery,
+    VersionsTab_editions$key
+  >(editionsFragment, work);
+  const [error, setError] = useState<Error | null>(null);
+  const editions = data.manifestations.edges
+    .map(({ node }) => node)
+    .filter(({ id }) => id !== current);
+  if (editions.length === 0 && !hasNext) return null;
+  return (
+    <section className="border-hairline mt-5 space-y-3.5 border-t pt-4">
+      <h2 className="text-fg text-lg font-semibold">Other editions of this work</h2>
+      <ul className="space-y-2">
+        {editions.map((edition) => {
+          const year = edition.publicationDate?.slice(0, 4);
+          const format = edition.fileFormat.toUpperCase();
+          const label = [edition.publisher, year == null ? format : `${format} (${year})`]
+            .filter(Boolean)
+            .join(" · ");
+          const details = [formatFileSize(edition.fileRecord.sizeBytes), edition.isbn13]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <li key={edition.id}>
+              <Link
+                to={`/b/${edition.id}`}
+                className="bg-canvas-2 hover:bg-surface-2 flex items-center justify-between gap-2 rounded-lg p-3"
+              >
+                <span className="min-w-0">
+                  <span className="text-fg block text-[0.8125rem] font-semibold wrap-break-word">
+                    {label}
+                  </span>
+                  <span className="text-fg-muted block font-mono text-xs wrap-break-word">
+                    {details}
+                  </span>
+                </span>
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {error !== null ? (
+        <FieldError>Couldn&apos;t load more editions. Try again.</FieldError>
+      ) : null}
+      {hasNext ? (
         <Button
           variant="outline"
+          size="sm"
+          isPending={isLoadingNext}
           onPress={() => {
-            loadForm({ id: book.id });
-            setEditOpen(true);
+            loadNext(20, { onComplete: setError });
           }}
         >
-          Edit metadata
+          Load more editions
         </Button>
-      </div>
-
-      <div className="space-y-6">
-        {fieldNames.map((field) => (
-          <FieldGroup
-            key={field}
-            manifestationId={book.id}
-            field={field}
-            canonical={canonicalValue(book, authors, field)}
-            rows={grouped.get(field) ?? []}
-            actionState={actions.findLast((action) => action.variables.field === field)}
-            onAction={recordAction}
-          />
-        ))}
-      </div>
-
-      <EditMetadataDialog
-        queryRef={formRef}
-        load={(fetchPolicy) => {
-          loadForm({ id: book.id }, { fetchPolicy });
-        }}
-        open={editOpen}
-        onOpenChange={(open) => {
-          if (!open) disposeForm();
-          setEditOpen(open);
-        }}
-        fields={editableFields}
-      />
-    </div>
+      ) : null}
+    </section>
   );
 }
 
 type FieldGroupProps = {
   manifestationId: string;
   field: string;
-  canonical: string | null;
+  canonical: string | null | undefined;
+  locked: boolean;
   rows: readonly Proposal[];
   actionState: FieldActionState | undefined;
   onAction: (action: FieldActionState) => void;
@@ -385,6 +612,7 @@ function FieldGroup({
   manifestationId,
   field,
   canonical,
+  locked,
   rows,
   actionState,
   onAction,
@@ -393,16 +621,50 @@ function FieldGroup({
   const [commitAccept, accepting] = useMutation<VersionsTabAcceptMutation>(acceptVersionMutation);
   const [commitReject, rejecting] = useMutation<VersionsTabRejectMutation>(rejectVersionMutation);
   const [commitRevert, clearing] = useMutation<VersionsTabClearMutation>(clearVersionMutation);
+  const [commitLock, locking] = useMutation<VersionsTabLockMutation>(lockMutation);
+  const [commitUnlock, unlocking] = useMutation<VersionsTabUnlockMutation>(unlockMutation);
+  const [lockError, setLockError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const pending = accepting || rejecting || clearing;
   const submitted = actionState?.variables;
   const sectionRef = useRef<HTMLElement>(null);
   const { hash } = useLocation();
   const anchor = `field-${field}`;
-  const rendered = rows.length > 0;
+  const highlighted = hash === `#${anchor}`;
+  const label = FIELD_LABEL[field] ?? field;
   useEffect(() => {
-    if (rendered && hash === `#${anchor}`) sectionRef.current?.scrollIntoView({ block: "start" });
-  }, [hash, anchor, rendered]);
+    if (highlighted) sectionRef.current?.scrollIntoView({ block: "start" });
+  }, [highlighted]);
+
+  function changeLock(next: boolean): void {
+    if (locking || unlocking || pending) return;
+    setLockError(null);
+    const variables = { input: { id: manifestationId, fieldName: field } };
+    const onError = (): void => {
+      setLockError("Couldn't change the lock. Check your connection and try again.");
+    };
+    function finish(outcome: { __typename: string; message?: string }, success: string): void {
+      if (outcome.__typename !== success)
+        setLockError(outcome.message ?? "Couldn't change the lock.");
+    }
+    if (next) {
+      commitLock({
+        variables,
+        onCompleted: ({ lockMetadataField }) => {
+          finish(lockMetadataField, "MetadataFieldLockAdded");
+        },
+        onError,
+      });
+    } else {
+      commitUnlock({
+        variables,
+        onCompleted: ({ unlockMetadataField }) => {
+          finish(unlockMetadataField, "MetadataFieldLockRemoved");
+        },
+        onError,
+      });
+    }
+  }
   const clearPending = clearing;
   function failed(variables: FieldActionVariables, message: string): void {
     commitLocalUpdate(environment, (store) => {
@@ -411,7 +673,7 @@ function FieldGroup({
     onAction({ status: "error", variables, message });
   }
   function mutate(variables: FieldActionVariables): void {
-    if (pending) return;
+    if (pending || locking || unlocking || (locked && variables.action !== "reject")) return;
     onAction({ status: "submitted", variables });
     const completed = (
       result:
@@ -475,37 +737,62 @@ function FieldGroup({
         onError,
       });
   }
-  if (rows.length === 0 && actionState?.status !== "error" && !pending) return null;
   return (
     <section
       ref={sectionRef}
       id={anchor}
-      className="border-border space-y-3 scroll-mt-22 rounded-md border p-4"
+      className={cn(
+        "border-hairline scroll-mt-24 space-y-2 border-t py-[11px] first:border-t-0 first:pt-0",
+        highlighted && "bg-accent-soft rounded-lg px-3",
+      )}
       aria-labelledby={`versions-${field}-heading`}
     >
-      <header className="flex items-center justify-between gap-3">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1.5 min-[641px]:grid-cols-[140px_minmax(0,1fr)_auto]">
         <h3
           id={`versions-${field}-heading`}
-          className="text-fg text-sm font-medium uppercase tracking-wide"
+          className="text-fg-muted font-mono text-xs font-medium wrap-break-word"
         >
-          {FIELD_LABEL[field] ?? field}
+          {label}
         </h3>
-        {(canonical !== null || clearPending) && !UNCLEARABLE.has(field) ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onPress={() => {
-              setConfirmOpen(true);
-            }}
-            isPending={clearPending}
-            isDisabled={pending && !clearPending}
-          >
-            Clear
-          </Button>
-        ) : null}
+        {canonical === undefined ? null : (
+          <p className="text-fg col-span-2 row-start-2 text-[0.84375rem] leading-[1.45] wrap-break-word min-[641px]:col-span-1 min-[641px]:row-start-auto">
+            {canonical ?? <em className="text-fg-muted">Unset</em>}
+          </p>
+        )}
+        <div className="col-start-2 row-start-1 grid grid-cols-[auto_48px] items-center justify-items-end gap-1 min-[641px]:col-start-3">
+          {canonical === undefined ? null : (
+            <ToggleButton
+              aria-label={`Lock ${label}`}
+              aria-busy={locking || unlocking}
+              className="border-hairline text-fg-muted data-hovered:bg-surface-2 data-selected:bg-accent-soft data-selected:text-accent-text data-selected:border-border-control inline-flex h-[26px] items-center gap-1 rounded-[7px] border px-2 text-xs"
+              isSelected={locked}
+              onChange={changeLock}
+            >
+              {locked ? (
+                <Lock aria-hidden="true" className="size-3.5" />
+              ) : (
+                <LockOpen aria-hidden="true" className="size-3.5" />
+              )}
+              {locked ? "Locked" : "Lock"}
+            </ToggleButton>
+          )}
+          {(canonical != null || clearPending) && !UNCLEARABLE.has(field) && !locked ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              onPress={() => {
+                setConfirmOpen(true);
+              }}
+              isPending={clearPending}
+              isDisabled={(pending && !clearPending) || locking || unlocking}
+            >
+              Clear
+            </Button>
+          ) : null}
+        </div>
       </header>
-      <ul className="space-y-2 text-sm">
-        <CanonicalRow canonical={canonical} />
+      {lockError !== null ? <FieldError>{lockError}</FieldError> : null}
+      <ul className="space-y-1.5 empty:hidden min-[641px]:ml-[152px]">
         {rows.map((row) => (
           <PendingRow
             key={row.id}
@@ -516,7 +803,9 @@ function FieldGroup({
             rejecting={
               rejecting && submitted?.action === "reject" && submitted.version.id === row.id
             }
-            busy={pending}
+            busy={pending || locking || unlocking}
+            locked={locked}
+            fieldLabel={label}
             onAccept={(version) => {
               mutate({ field, version, action: "accept" });
             }}
@@ -530,9 +819,10 @@ function FieldGroup({
       <FieldOutcome actionState={actionState} pending={pending} rows={rows} />
       <AlertDialogContent isOpen={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogHeader>
-          <AlertDialogTitle>Clear {FIELD_LABEL[field] ?? field}?</AlertDialogTitle>
+          <AlertDialogTitle>Clear {label}?</AlertDialogTitle>
           <AlertDialogDescription>
-            The canonical value will be set to NULL and an audit row recorded. Continue?
+            This removes its current value. While the field is unlocked, enrichment can fill it
+            again.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -543,7 +833,7 @@ function FieldGroup({
               setConfirmOpen(false);
             }}
           >
-            Clear
+            Clear value
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -581,31 +871,30 @@ function FieldOutcome({
   return null;
 }
 
-type CanonicalRowProps = {
-  canonical: string | null;
-};
-
-function CanonicalRow({ canonical }: Readonly<CanonicalRowProps>): ReactElement {
-  return (
-    <li className="border-border bg-surface flex items-start justify-between gap-4 rounded-sm border p-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-fg-muted text-xs uppercase tracking-wide">Current</p>
-        <p className="text-fg mt-1 break-words">
-          {canonical ?? <span className="italic">unset</span>}
-        </p>
-      </div>
-      <Badge variant="default">canonical</Badge>
-    </li>
-  );
-}
-
 type PendingRowProps = {
   row: VersionsTab_proposal$key;
   accepting: boolean;
   rejecting: boolean;
   busy: boolean;
+  locked: boolean;
+  fieldLabel: string;
   onAccept: (version: VersionIdentity) => void;
   onReject: (version: VersionIdentity) => void;
+};
+
+const PROPOSAL_SOURCES: Readonly<Record<string, string>> = {
+  openlibrary: "Open Library",
+  googlebooks: "Google Books",
+  hardcover: "Hardcover",
+  opf: "OPF",
+};
+
+const PROPOSAL_MATCHES: Readonly<Record<string, string>> = {
+  isbn: "ISBN",
+  external_id: "External ID",
+  title: "Title",
+  title_author_exact: "Title + Author",
+  title_author_fuzzy: "Approximate title + author",
 };
 
 function PendingRow({
@@ -613,43 +902,69 @@ function PendingRow({
   accepting,
   rejecting,
   busy,
+  locked,
+  fieldLabel,
   onAccept,
   onReject,
 }: Readonly<PendingRowProps>): ReactElement {
   const { id, source, matchType, confidenceScore, newValue } = useFragment(proposalFragment, row);
   const value = renderProposalValue(newValue);
+  const reasonId = useId();
 
+  const segments = [
+    "Proposed",
+    PROPOSAL_SOURCES[source] ?? source,
+    PROPOSAL_MATCHES[matchType] ?? matchType,
+    `${String(Math.round(confidenceScore * 100))}%`,
+  ];
   return (
-    <li className="border-border flex items-start justify-between gap-4 rounded-sm border p-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-fg-muted text-xs uppercase tracking-wide">
-          {source} · {matchType} · {Math.round(confidenceScore * 100).toString()}%
+    <li className="border-hairline bg-canvas-2 space-y-1.5 rounded-[10px] border p-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 basis-full min-[641px]:flex-1">
+          <p className="text-fg-muted flex flex-wrap font-mono text-[0.6875rem]">
+            {segments.map((part, index) => (
+              <span key={`${String(index)}:${part}`} className="whitespace-nowrap">
+                {part}
+                {index === segments.length - 1 ? null : (
+                  <span aria-hidden="true" className="mx-1.5">
+                    ·
+                  </span>
+                )}
+              </span>
+            ))}
+          </p>
+          <p className="text-fg mt-1 text-[0.84375rem] wrap-break-word">{value}</p>
+        </div>
+        <div className="flex shrink-0 gap-1.5">
+          <Button
+            size="xs"
+            onPress={() => {
+              onAccept({ id, source });
+            }}
+            isPending={accepting}
+            isDisabled={locked || (busy && !accepting)}
+            aria-describedby={locked ? reasonId : undefined}
+          >
+            Accept
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            onPress={() => {
+              onReject({ id, source });
+            }}
+            isPending={rejecting}
+            isDisabled={busy && !rejecting}
+          >
+            Reject
+          </Button>
+        </div>
+      </div>
+      {locked ? (
+        <p id={reasonId} className="text-fg-muted flex items-center gap-1.5 text-xs">
+          <Lock aria-hidden="true" className="size-3" /> Unlock {fieldLabel} to accept this draft.
         </p>
-        <p className="text-fg mt-1 break-words">{value}</p>
-      </div>
-      <div className="flex shrink-0 gap-2">
-        <Button
-          size="sm"
-          onPress={() => {
-            onAccept({ id, source });
-          }}
-          isPending={accepting}
-          isDisabled={busy && !accepting}
-        >
-          Accept
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onPress={() => {
-            onReject({ id, source });
-          }}
-          isPending={rejecting}
-          isDisabled={busy && !rejecting}
-        >
-          Reject
-        </Button>
-      </div>
+      ) : null}
     </li>
   );
 }
@@ -692,11 +1007,11 @@ function renderProposalValue(value: VersionsTab_proposal$data["newValue"]): stri
     case "MetadataProposalInteger":
       return String(value.integer);
     case "MetadataProposalStringList":
-      return JSON.stringify(value.strings);
+      return value.strings.join(", ");
     case "MetadataProposalSeries":
-      return JSON.stringify({ name: value.name, position: value.position });
+      return value.position == null ? value.name : `${value.name} · Book ${String(value.position)}`;
     case "MetadataProposalContributors":
-      return JSON.stringify(value.contributors.map(({ code, name }) => ({ code, name })));
+      return value.contributors.map(({ name }) => name).join(", ");
     default:
       return "(null)";
   }

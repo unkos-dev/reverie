@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<dc356e496862730cae5bd598b2bc33f3>>
- * @relayHash 04702ed0db9ac9904c003c2783ed655f
+ * @generated SignedSource<<2c59cdb69bb2ad327331ba376aaaaae5>>
+ * @relayHash cc779ebd842a6b9d5c967c36e85187aa
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 4583e5f28aa84cf5b08c5e9e7ab66327dbe8d76cae4035f5e7a52a76e249130e
+// @relayRequestID b64488f5393a2285f8c6afd3d828b46f5d61047ae392e8764e3841c68e7d28f7
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -456,6 +456,34 @@ const node: ConcreteRequest = (function () {
                           storageKey: null,
                         },
                         v3 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "progressPct",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "startedAt",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "lastReadAt",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "finishedAt",
+                          storageKey: null,
+                        },
                       ],
                       storageKey: null,
                     },
@@ -626,16 +654,7 @@ const node: ConcreteRequest = (function () {
                                               kind: "LinkedField",
                                               name: "contributors",
                                               plural: true,
-                                              selections: [
-                                                v7 /*:: as any*/,
-                                                {
-                                                  alias: null,
-                                                  args: null,
-                                                  kind: "ScalarField",
-                                                  name: "code",
-                                                  storageKey: null,
-                                                },
-                                              ],
+                                              selections: [v7 /*:: as any*/],
                                               storageKey: null,
                                             },
                                           ],
@@ -669,42 +688,28 @@ const node: ConcreteRequest = (function () {
                       ],
                       storageKey: null,
                     },
-                    v15 /*:: as any*/,
                     {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "isbn10",
+                      name: "fileFormat",
                       storageKey: null,
                     },
                     {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "isbnMismatch",
+                      name: "publisher",
                       storageKey: null,
                     },
                     {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "ingestionStatus",
+                      name: "publicationDate",
                       storageKey: null,
                     },
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "validationStatus",
-                      storageKey: null,
-                    },
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "enrichmentStatus",
-                      storageKey: null,
-                    },
+                    v16 /*:: as any*/,
                     {
                       alias: null,
                       args: v10 /*:: as any*/,
@@ -752,17 +757,38 @@ const node: ConcreteRequest = (function () {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "publisher",
+                      name: "isbnMismatch",
                       storageKey: null,
                     },
                     {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "publicationDate",
+                      name: "ingestionStatus",
                       storageKey: null,
                     },
-                    v16 /*:: as any*/,
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "enrichmentStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "validationStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "isbn10",
+                      storageKey: null,
+                    },
+                    v15 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
@@ -777,7 +803,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "4583e5f28aa84cf5b08c5e9e7ab66327dbe8d76cae4035f5e7a52a76e249130e",
+      id: "b64488f5393a2285f8c6afd3d828b46f5d61047ae392e8764e3841c68e7d28f7",
       metadata: {},
       name: "VersionsTabRejectMutation",
       operationKind: "mutation",

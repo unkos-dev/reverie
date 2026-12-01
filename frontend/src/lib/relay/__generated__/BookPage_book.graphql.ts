@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<e537bee72b2ffc27c729b38f8948caf8>>
+ * @generated SignedSource<<94c7356a6697eb381aefcc2b68394d66>>
  * @lightSyntaxTransform
  */
 
@@ -11,6 +11,7 @@ import { ReaderFragment } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
 export type BookPage_book$data = {
   readonly id: string;
+  readonly lockedFields: ReadonlyArray<string>;
   readonly versions: {
     readonly __id: string;
     readonly pendingCount: number;
@@ -28,13 +29,14 @@ export type BookPage_book$data = {
             }
           | null
           | undefined;
+        readonly subtitle: string | null | undefined;
         readonly title: string;
         readonly " $fragmentSpreads": FragmentRefs<"BookPage_authors">;
       }
     | null
     | undefined;
   readonly " $fragmentSpreads": FragmentRefs<
-    "BookPage_cover" | "BookPage_overview" | "VersionsTab_book"
+    "BookPage_cover" | "BookPage_overview" | "BookPage_reading" | "VersionsTab_book"
   >;
   readonly " $fragmentType": "BookPage_book";
 };
@@ -74,6 +76,13 @@ const node: ReaderFragment = (function () {
             args: null,
             kind: "ScalarField",
             name: "title",
+            storageKey: null,
+          },
+          {
+            alias: null,
+            args: null,
+            kind: "ScalarField",
+            name: "subtitle",
             storageKey: null,
           },
           {
@@ -134,7 +143,19 @@ const node: ReaderFragment = (function () {
       {
         args: null,
         kind: "FragmentSpread",
+        name: "BookPage_reading",
+      },
+      {
+        args: null,
+        kind: "FragmentSpread",
         name: "VersionsTab_book",
+      },
+      {
+        alias: null,
+        args: null,
+        kind: "ScalarField",
+        name: "lockedFields",
+        storageKey: null,
       },
       {
         alias: null,
@@ -172,6 +193,6 @@ const node: ReaderFragment = (function () {
   };
 })();
 
-(node as any).hash = "569e6e6fe7eb9eff84babc754edda00e";
+(node as any).hash = "a0959bed6bb6676c04086c68dad289f6";
 
 export default node;

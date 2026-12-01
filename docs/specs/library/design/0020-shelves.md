@@ -51,10 +51,10 @@ Design "Books list query contract", or that Design's library filter grammar's `s
 scope a books-list query to owned shelf membership and are referenced as a dependent below.
 
 Depends on: `CurrentUser` (`backend/src/auth/middleware.rs`) for identity and its `require_scope`/`require_not_child`
-assertions; `crate::db::acquire_with_rls` for the `add_shelf_item` visibility probe only; `ShelfCursor` and
-`ShelfItemCursor` (`backend/src/routes/cursor.rs`), `build_next_url` (`backend/src/routes/library/mod.rs`) and
-`split_page` (`backend/src/services/reader.rs`) for keyset pagination; the `manifestations` table, read-only, for the
-visibility probe and the item foreign key.
+assertions; `crate::db::acquire_with_rls` for the `add_shelf_item` visibility probe and the Book membership read;
+`ShelfCursor` and `ShelfItemCursor` (`backend/src/routes/cursor.rs`), `build_next_url`
+(`backend/src/routes/library/mod.rs`) and `split_page` (`backend/src/services/reader.rs`) for keyset pagination; the
+`manifestations` table, read-only, for the visibility probe and the item foreign key.
 
 Depended on by: the OPDS shelf-scoped feed routes (`backend/src/routes/opds/shelves.rs` and neighbours), which read the
 same two tables directly by SQL rather than through this module's Rust functions, and are described by the OPDS
@@ -102,6 +102,12 @@ selection to shelf" action — all described below only as consumers, since none
   shelf list with `network-only`, never replaying the write. Library batch adds run serially and retain per-target
   outcomes. Each publishes the shelf's count and invalidates the shelf. The next detail read fetches membership. An
   active Library visit filtered by that shelf refreshes its results.
+- `BookPageShelvesQuery` spreads the same shelf list fragment and reads `Manifestation.manualShelfIds`. The Book page
+  joins those IDs to the caller's manual shelves for the chooser and shelf links. An unavailable shelf read leaves the
+  rest of Overview usable and offers a local retry. Child accounts omit the shelf chooser and its read.
+- Checking or clearing a shelf calls `addShelfItem` or `removeShelfItem`. Each success publishes the shelf count and the
+  manifestation's confirmed memberships into Relay. The Book page invalidates the affected shelf detail and Library
+  visits that depend on it. Failed saves reload membership and leave any retry to the reader.
 
 ### State-writer census
 
@@ -112,6 +118,7 @@ selection to shelf" action — all described below only as consumers, since none
 | `shelves.is_system` | `shelves` row | The column default (`false`); no handler ever sets it |
 | `shelf_items` row existence | `shelf_items` table | `add_shelf_item` (insert), `remove_shelf_item` (delete), `delete_shelf` through the `shelves` cascade, and a manifestation delete through the `manifestations` cascade |
 | Browser shelf list | `ShelvesListPage_shelves` connection in the Relay store | Its page loads, `createShelf` through `@appendEdge`, `deleteShelf` through `@deleteEdge`, and a recovery refetch |
+| Book shelf membership | `Manifestation.manualShelfIds` in the Relay store | Book shelf reads and shelf mutation acknowledgements |
 
 No state item above has competing owners: the handlers named are its only application writers, a cascade is the database
 acting on its own, and Relay applies each browser write to the one connection both pages read.
@@ -142,6 +149,8 @@ migration step sets it either, so only a direct SQL write creates a system shelf
   (`added_at ASC, manifestation_id ASC`), `read` scope, available to a child.
 - `POST /api/v1/shelves/{id}/items` — add a manifestation, `write` scope, available to a child.
 - `DELETE /api/v1/shelves/{id}/items/{manifestation_id}` — remove an item, `write` scope, available to a child.
+- `Manifestation.manualShelfIds` returns the adult caller's manual shelf IDs for a visible manifestation. The resolver
+  requires read scope. The membership query constrains shelf ownership and joins the RLS-scoped manifestation.
 
 Every operation's `security(...)` annotation lists the same scope across all three credential transports
 (`session_cookie`, `device_token_bearer`, `opds_basic`); the Design "Authorization axes" covers why that array is one

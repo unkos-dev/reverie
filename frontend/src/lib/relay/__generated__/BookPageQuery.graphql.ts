@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<d26cf636515f72467170875073e27a89>>
- * @relayHash 723b7d2a753271c7f328cf6ce97c987f
+ * @generated SignedSource<<f3afd8f5202d50b922f01a25da961d97>>
+ * @relayHash f32174fc1ddf78be373fc77f50e9e21f
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID ea04173caf55494c7481ce1fc246255d965eec01cdc042f370b144af1826db93
+// @relayRequestID 1f64c8d60c23ecbca67d9119f6712c913e1f871b62ef45492e9b8607c159db33
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -170,6 +170,13 @@ const node: ConcreteRequest = (function () {
                   storageKey: null,
                 },
                 {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "subtitle",
+                  storageKey: null,
+                },
+                {
                   alias: "detailAuthors",
                   args: v3 /*:: as any*/,
                   concreteType: "AuthorConnection",
@@ -254,13 +261,6 @@ const node: ConcreteRequest = (function () {
                   name: "language",
                   storageKey: null,
                 },
-                {
-                  alias: null,
-                  args: null,
-                  kind: "ScalarField",
-                  name: "subtitle",
-                  storageKey: null,
-                },
               ],
               storageKey: null,
             },
@@ -268,42 +268,28 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "isbn13",
+              name: "fileFormat",
               storageKey: null,
             },
             {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "isbn10",
+              name: "publisher",
               storageKey: null,
             },
             {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "isbnMismatch",
+              name: "publicationDate",
               storageKey: null,
             },
             {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "ingestionStatus",
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
-              name: "validationStatus",
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
-              name: "enrichmentStatus",
+              name: "pages",
               storageKey: null,
             },
             {
@@ -359,22 +345,111 @@ const node: ConcreteRequest = (function () {
             {
               alias: null,
               args: null,
-              kind: "ScalarField",
-              name: "publisher",
+              concreteType: "ReadingRevision",
+              kind: "LinkedField",
+              name: "readingState",
+              plural: false,
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "etag",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "status",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "rating",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "progressPct",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "startedAt",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "lastReadAt",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "finishedAt",
+                  storageKey: null,
+                },
+                v2 /*:: as any*/,
+              ],
               storageKey: null,
             },
             {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "publicationDate",
+              name: "isbnMismatch",
               storageKey: null,
             },
             {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "pages",
+              name: "lockedFields",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "ingestionStatus",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "enrichmentStatus",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "validationStatus",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "isbn10",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "isbn13",
               storageKey: null,
             },
             {
@@ -413,7 +488,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "ea04173caf55494c7481ce1fc246255d965eec01cdc042f370b144af1826db93",
+      id: "1f64c8d60c23ecbca67d9119f6712c913e1f871b62ef45492e9b8607c159db33",
       metadata: {},
       name: "BookPageQuery",
       operationKind: "query",
