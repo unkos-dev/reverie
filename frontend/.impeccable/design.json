@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-27T07:51:25+00:00",
+  "generatedAt": "2026-12-01T03:33:00+00:00",
   "title": "Design System: Reverie",
   "extensions": {
     "colorMeta": {
@@ -427,12 +427,12 @@
   ],
   "narrative": {
     "northStar": "The book collection",
-    "overview": "The collection supplies the imagery and colour. A floating navigation bar sits above one rounded catalogue sheet, with\ncompact controls and ruled table rows. Covers retain their own artwork rather than adopting the interface palette.\n\nMona Sans carries the interface. Periwinkle marks primary actions, selection, focus, and reading progress. The dark\npalette places a near-black sheet inside an ink-navy shell; light uses cool pale grounds, and Monochrome uses graphite.\nThe interface has no decorative texture. Existing generated covers retain their cloth textures and metallic detail.",
+    "overview": "The collection supplies the imagery and colour. A floating translucent navigation bar sits above flat resting views,\nwith compact controls where catalogue density helps and open editorial space where reading and study lead. Covers retain\ntheir own artwork rather than adopting the interface palette.\n\nMona Sans carries the interface. Periwinkle marks primary actions, selection, focus, and reading progress. The dark\npalette places a near-black sheet inside an ink-navy shell; light uses cool pale grounds, and Monochrome uses graphite.\nThe interface has no decorative texture. Existing generated covers retain their cloth textures and metallic detail.",
     "keyCharacteristics": [
-      "One catalogue sheet beneath a translucent navigation bar.",
-      "Compact controls, quiet rows, and visible book covers.",
+      "Flat resting content beneath single-depth translucent floating chrome.",
+      "Tonal steps, spacing, and typographic scale rather than nested bordered cards.",
       "Theme-following semantic colours with separate, fixed cover artwork.",
-      "Local edit feedback and reduced-motion alternatives."
+      "Local edit feedback, purposeful motion, and reduced-motion alternatives."
     ],
     "rules": [
       {
@@ -441,20 +441,38 @@
         "section": "colors"
       },
       {
+        "name": "The fluid heading rule",
+        "body": "Scale new headings with `clamp()` using `rem` with `vw` or `cqi` for 200% zoom.",
+        "section": "typography"
+      },
+      {
         "name": "The floating depth rule",
-        "body": "Resting cards stay flat; floating controls carry the raised shadow.",
+        "body": "Keep resting content flat via spacing and tone; reserve shadows for chrome and media.",
+        "section": "elevation"
+      },
+      {
+        "name": "The single-depth glass rule",
+        "body": "Keep translucent floating chrome single-depth with AA text in Regular weight or up.",
+        "section": "elevation"
+      },
+      {
+        "name": "The purposeful motion rule",
+        "body": "Animate only for state or spatial origin, and honour reduced motion.",
         "section": "elevation"
       }
     ],
     "dos": [
       "Do keep interface colours on semantic roles so all palettes use the same components.",
       "Do keep book artwork and its generated-cover texture separate from interface styling.",
-      "Do use the raised shadow for floating controls and flat borders for resting cards.",
-      "Do keep edit feedback in its owning context and preserve reduced-motion alternatives."
+      "Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.",
+      "Do keep translucent chrome single-depth above flat content, using Regular or heavier text at WCAG 2.2 AA contrast.",
+      "Do scale display and section headings on new or redesigned views with `clamp()` combining `rem` with `vw` or `cqi`.",
+      "Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion."
     ],
     "donts": [
       "Don't apply the generated covers' decorative texture or metallic detail to interface controls.",
-      "Don't use the error hue as a general attention accent."
+      "Don't use the error hue as a general attention accent.",
+      "Don't stack translucent layers on one another or wrap resting sections in nested bordered cards."
     ]
   }
 }

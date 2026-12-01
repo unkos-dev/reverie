@@ -145,16 +145,6 @@ workaround does not justify keeping it when the chosen tool meets the requiremen
 - **Verification matrix:** Judge every UI design candidate as live HTML and CSS across sparse and overflowing data,
   missing and low-resolution user media, pending and failed states, Dark, Light and Monochrome themes, Compact, Medium
   and Expanded viewports, and reduced-motion and reduced-transparency modes.
-- **Layering and contrast:** Keep translucent layers strictly on floating chrome above flat resting content, keeping
-  floating layers single-depth rather than stacked. Set text over translucent chrome in Regular weight or heavier at
-  WCAG 2.2 AA contrast over any underlying content.
-- **Resting hierarchy:** Separate resting groups with spacing, tonal elevation steps and typographic scale rather than
-  nested bordered cards, reserving shadows for floating layers and media objects.
-- **Fluid typography:** For new and redesigned views, scale display and section headings with `clamp()` combining `rem`
-  with `vw` or `cqi` so type scales smoothly across viewports and stays readable at 200% zoom, and record the scale in
-  `DESIGN.md` when Impeccable updates it.
-- **Purposeful motion:** Animate only to show state changes or spatial origin, and collapse motion cleanly when reduced
-  motion is active.
 - **Rendered verification:** Inspect and screenshot the rendered page with the `playwright-cli` skill and compare it
   with the artifact. It is inspection tooling: Browser Mode tests, the Playwright journeys and the accessibility gate
   remain the automated test surfaces.

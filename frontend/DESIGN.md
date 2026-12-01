@@ -149,18 +149,27 @@ components:
 # Design System: Reverie
 
 <!-- impeccable:design-map -->
-Name: Reverie Colors: primary: accent var(--accent); neutral: shell var(--shell-ground); error: danger var(--danger);
-primary: accent-soft var(--accent-soft); primary: accent-strong var(--accent-strong) (+25 more in the sidecar) Fonts:
-Mona Sans (display, title, body, table-cell, label); JetBrains Mono (metadata); Satoshi Variable (wordmark); Author
-Variable (cover-title) Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 20px, 6 24px Radius: sm 9px, md 12px, lg 16px, xl 18px
-North Star: "The book collection". Rules:
-
+Name: Reverie
+Colors: primary: accent var(--accent); neutral: shell var(--shell-ground); error: danger var(--danger); primary: accent-soft var(--accent-soft); primary: accent-strong var(--accent-strong) (+25 more in the sidecar)
+Fonts: Mona Sans (display, title, body, table-cell, label); JetBrains Mono (metadata); Satoshi Variable (wordmark); Author Variable (cover-title)
+Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 20px, 6 24px
+Radius: sm 9px, md 12px, lg 16px, xl 18px
+North Star: "The book collection".
+Rules:
 - The semantic colour rule. Interface elements use semantic roles; fixed artwork keeps its own palette.
-- The floating depth rule. Resting cards stay flat; floating controls carry the raised shadow. Don't:
+- The fluid heading rule. Scale new headings with `clamp()` using `rem` with `vw` or `cqi` for 200% zoom.
+- The floating depth rule. Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
+- The single-depth glass rule. Keep translucent floating chrome single-depth with AA text in Regular weight or up.
+- The purposeful motion rule. Animate only for state or spatial origin, and honour reduced motion.
+Don't:
 - Don't apply the generated covers' decorative texture or metallic detail to interface controls.
-- Don't use the error hue as a general attention accent. Do:
+- Don't use the error hue as a general attention accent.
+- Don't stack translucent layers on one another or wrap resting sections in nested bordered cards.
+Do:
 - Do keep interface colours on semantic roles so all palettes use the same components.
 - Do keep book artwork and its generated-cover texture separate from interface styling.
-- Do use the raised shadow for floating controls and flat borders for resting cards.
-- Do keep edit feedback in its owning context and preserve reduced-motion alternatives. Full: .impeccable/design-full.md
-  (read a section when you need its detail)
+- Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.
+- Do keep translucent chrome single-depth above flat content, using Regular or heavier text at WCAG 2.2 AA contrast.
+- Do scale display and section headings on new or redesigned views with `clamp()` combining `rem` with `vw` or `cqi`.
+- Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.
+Full: .impeccable/design-full.md (read a section when you need its detail)
