@@ -214,13 +214,15 @@ Generated-cover titles use 14, 17, or 22 SVG units according to line length, wit
 
 Text fields use 16px below the 768px breakpoint and 14px above it. Long table values truncate within their columns.
 
-**The fluid heading rule.** Scale new headings with `clamp()` using `rem` with `vw` or `cqi` for 200% zoom.
+**The fluid heading rule.** Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
 
 ## Layout
 
 The desktop shell has a 12px outer inset and a sticky 52px top bar. Its three columns place navigation on the left,
 search in a centre column up to 560px wide, and account controls on the right. The catalogue sheet fills the remaining
 width, without a desktop maximum width.
+
+**The ultrawide measure rule.** Let collection grids and tables use wide displays; cap reading prose at 65 to 75ch and bound study and form layouts to a maximum content width so 3440px viewports stay composed.
 
 Below 1024px, the top bar keeps the mark, search button, and account control. Primary navigation moves into a floating
 bottom bar. The sheet remains rounded, and shell padding reserves room for the bottom bar. Admin destinations appear in
@@ -257,7 +259,7 @@ Reduced motion removes these transitions and the ingestion sweep, pending sweep,
 
 **The floating depth rule.** Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
 
-**The single-depth glass rule.** Keep translucent floating chrome single-depth with AA text in Regular weight or up.
+**The single-depth glass rule.** Keep translucent floating chrome single-depth with AA Regular or heavier text, falling back to an opaque surface token under `prefers-reduced-transparency`.
 
 **The purposeful motion rule.** Animate only for state or spatial origin, and honour reduced motion.
 
@@ -339,8 +341,9 @@ controls its visibility.
 - Do keep interface colours on semantic roles so all palettes use the same components.
 - Do keep book artwork and its generated-cover texture separate from interface styling.
 - Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.
-- Do keep translucent chrome single-depth above flat content, using Regular or heavier text at WCAG 2.2 AA contrast.
-- Do scale display and section headings on new or redesigned views with `clamp()` combining `rem` with `vw` or `cqi`.
+- Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.
+- Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
+- Do cap reading prose at 65 to 75ch and bound study and form views on ultrawide displays while letting collection grids use the width.
 - Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.
 
 ### Don't

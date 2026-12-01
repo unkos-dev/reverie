@@ -73,8 +73,9 @@ instance as exposed.
 ## Brand Commitments
 
 - The name is Reverie.
-- Navigation and controls stay predictable and learnable. Page layouts fit the task of each view rather than following
-  other ebook managers by default, and the finish aims above the best products in the category.
+- Navigation and controls stay predictable and learnable. Page layouts are authored for the task of each view rather
+  than reusing a default catalogue template; a conventional layout must earn its place by proving it serves the task
+  best.
 - Logo, wordmark, colour, type and motion are open. The brand files in the repository do not bind future design work.
 - Interface copy uses Australian English. Localisation is a possible future consideration and is not in current scope.
 

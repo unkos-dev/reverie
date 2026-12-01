@@ -157,9 +157,10 @@ Radius: sm 9px, md 12px, lg 16px, xl 18px
 North Star: "The book collection".
 Rules:
 - The semantic colour rule. Interface elements use semantic roles; fixed artwork keeps its own palette.
-- The fluid heading rule. Scale new headings with `clamp()` using `rem` with `vw` or `cqi` for 200% zoom.
+- The fluid heading rule. Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
+- The ultrawide measure rule. Let collection grids and tables use wide displays; cap reading prose at 65 to 75ch and bound study and form layouts to a maximum content width so 3440px viewports stay composed.
 - The floating depth rule. Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
-- The single-depth glass rule. Keep translucent floating chrome single-depth with AA text in Regular weight or up.
+- The single-depth glass rule. Keep translucent floating chrome single-depth with AA Regular or heavier text, falling back to an opaque surface token under `prefers-reduced-transparency`.
 - The purposeful motion rule. Animate only for state or spatial origin, and honour reduced motion.
 Don't:
 - Don't apply the generated covers' decorative texture or metallic detail to interface controls.
@@ -169,7 +170,7 @@ Do:
 - Do keep interface colours on semantic roles so all palettes use the same components.
 - Do keep book artwork and its generated-cover texture separate from interface styling.
 - Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.
-- Do keep translucent chrome single-depth above flat content, using Regular or heavier text at WCAG 2.2 AA contrast.
-- Do scale display and section headings on new or redesigned views with `clamp()` combining `rem` with `vw` or `cqi`.
-- Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.
+- Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.
+- Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
+- (+2 more)
 Full: .impeccable/design-full.md (read a section when you need its detail)

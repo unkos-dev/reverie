@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-01T03:33:00+00:00",
+  "generatedAt": "2026-12-01T04:57:00+00:00",
   "title": "Design System: Reverie",
   "extensions": {
     "colorMeta": {
@@ -442,8 +442,13 @@
       },
       {
         "name": "The fluid heading rule",
-        "body": "Scale new headings with `clamp()` using `rem` with `vw` or `cqi` for 200% zoom.",
+        "body": "Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.",
         "section": "typography"
+      },
+      {
+        "name": "The ultrawide measure rule",
+        "body": "Let collection grids and tables use wide displays; cap reading prose at 65 to 75ch and bound study and form layouts to a maximum content width so 3440px viewports stay composed.",
+        "section": "layout"
       },
       {
         "name": "The floating depth rule",
@@ -452,7 +457,7 @@
       },
       {
         "name": "The single-depth glass rule",
-        "body": "Keep translucent floating chrome single-depth with AA text in Regular weight or up.",
+        "body": "Keep translucent floating chrome single-depth with AA Regular or heavier text, falling back to an opaque surface token under `prefers-reduced-transparency`.",
         "section": "elevation"
       },
       {
@@ -465,8 +470,9 @@
       "Do keep interface colours on semantic roles so all palettes use the same components.",
       "Do keep book artwork and its generated-cover texture separate from interface styling.",
       "Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.",
-      "Do keep translucent chrome single-depth above flat content, using Regular or heavier text at WCAG 2.2 AA contrast.",
-      "Do scale display and section headings on new or redesigned views with `clamp()` combining `rem` with `vw` or `cqi`.",
+      "Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.",
+      "Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.",
+      "Do cap reading prose at 65 to 75ch and bound study and form views on ultrawide displays while letting collection grids use the width.",
       "Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion."
     ],
     "donts": [

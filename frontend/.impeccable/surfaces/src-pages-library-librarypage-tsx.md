@@ -12,7 +12,7 @@ Scope: the Library route and the app shell every signed-in route shares. Mode: O
 Audience and job: a household's curator on a desktop, correcting and organising a large ebook collection; other members
 browse and open books, often on a phone. Detailed curation is desktop-first.
 
-Constraints: conventional structure and controls; inline editing with automatic saving; as few dialogs and popovers as
+Constraints: predictable navigation and controls; inline editing with automatic saving; as few dialogs and popovers as
 possible; WCAG 2.2 AA; dark is the default theme and light the alternative; colour is a replaceable pair of inputs
 (neutral ramp and accent ramp) so further themes are a palette change. The wordmark face and mark are placeholders
 pending the brand work.

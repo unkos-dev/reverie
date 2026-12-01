@@ -143,8 +143,8 @@ workaround does not justify keeping it when the chosen tool meets the requiremen
 - **Impeccable:** Use the `impeccable` skill for UI work within the design scope those rules authorise. Run
   `just js::detect` on UI changes; it is advisory and checks the source against `DESIGN.md`.
 - **Verification matrix:** Judge every UI design candidate as live HTML and CSS across sparse and overflowing data,
-  missing and low-resolution user media, pending and failed states, Dark, Light and Monochrome themes, Compact, Medium
-  and Expanded viewports, and reduced-motion and reduced-transparency modes.
+  missing and low-resolution user media, pending and failed states, Dark, Light and Monochrome themes, 375px, 768px,
+  1024px, 1280px, 1600px and 3440px viewports, 200% browser zoom, and reduced-motion and reduced-transparency modes.
 - **Rendered verification:** Inspect and screenshot the rendered page with the `playwright-cli` skill and compare it
   with the artifact. It is inspection tooling: Browser Mode tests, the Playwright journeys and the accessibility gate
   remain the automated test surfaces.
