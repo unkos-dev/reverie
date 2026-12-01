@@ -215,6 +215,7 @@ const proposalFragment = graphql`
       ... on MetadataProposalContributors {
         contributors {
           name
+          code
         }
       }
     }
@@ -1011,7 +1012,9 @@ function renderProposalValue(value: VersionsTab_proposal$data["newValue"]): stri
     case "MetadataProposalSeries":
       return value.position == null ? value.name : `${value.name} · Book ${String(value.position)}`;
     case "MetadataProposalContributors":
-      return value.contributors.map(({ name }) => name).join(", ");
+      return value.contributors
+        .map(({ name, code }) => (code == null || code === "aut" ? name : `${name} (${code})`))
+        .join(", ");
     default:
       return "(null)";
   }

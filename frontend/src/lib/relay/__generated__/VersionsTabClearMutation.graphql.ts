@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<3647546df19d855517c69e0e913be132>>
- * @relayHash 357fa59db6b3460d69008b21989f3eba
+ * @generated SignedSource<<8bf3fbcfa55ef49cdc534b2849c1667f>>
+ * @relayHash 9bc57f4110ce7729d64e37b9eb0534c1
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 1b601a5a76a6c13f7cb35f39493d283d3ed72925c4196a830fcf77c408ff69b9
+// @relayRequestID dcd7681903302ef9b2ff7da1edad9c644e32c416ba84441ee482316d35057f3d
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -782,7 +782,16 @@ const node: ConcreteRequest = (function () {
                                               kind: "LinkedField",
                                               name: "contributors",
                                               plural: true,
-                                              selections: [v10 /*:: as any*/],
+                                              selections: [
+                                                v10 /*:: as any*/,
+                                                {
+                                                  alias: null,
+                                                  args: null,
+                                                  kind: "ScalarField",
+                                                  name: "code",
+                                                  storageKey: null,
+                                                },
+                                              ],
                                               storageKey: null,
                                             },
                                           ],
@@ -909,7 +918,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "1b601a5a76a6c13f7cb35f39493d283d3ed72925c4196a830fcf77c408ff69b9",
+      id: "dcd7681903302ef9b2ff7da1edad9c644e32c416ba84441ee482316d35057f3d",
       metadata: {},
       name: "VersionsTabClearMutation",
       operationKind: "mutation",

@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<34b645086f5e7e21e45bf9f5bca79068>>
- * @relayHash 6f603f5bcd9c17c96967912b7983fe64
+ * @generated SignedSource<<bac0cb0b67df220325ef3c306ecd2372>>
+ * @relayHash 7bfeb48d4ec431aae5b493364cc30f12
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID c0f0887b9c34b749ebd7898c5f1589d7a2adc6d8ec656e88201367cbbc6d2a20
+// @relayRequestID 120818c2c5703a890a192a478131917158474b6f012cb4767a35083a4b17d707
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -828,7 +828,16 @@ const node: ConcreteRequest = (function () {
                                               kind: "LinkedField",
                                               name: "contributors",
                                               plural: true,
-                                              selections: [v21 /*:: as any*/],
+                                              selections: [
+                                                v21 /*:: as any*/,
+                                                {
+                                                  alias: null,
+                                                  args: null,
+                                                  kind: "ScalarField",
+                                                  name: "code",
+                                                  storageKey: null,
+                                                },
+                                              ],
                                               storageKey: null,
                                             },
                                           ],
@@ -956,7 +965,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "c0f0887b9c34b749ebd7898c5f1589d7a2adc6d8ec656e88201367cbbc6d2a20",
+      id: "120818c2c5703a890a192a478131917158474b6f012cb4767a35083a4b17d707",
       metadata: {},
       name: "EditMetadataDialogSaveMutation",
       operationKind: "mutation",

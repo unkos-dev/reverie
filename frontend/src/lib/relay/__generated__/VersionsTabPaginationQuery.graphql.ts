@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<0f591b6efe0fc054941c93ed189aa026>>
- * @relayHash 87d1961322803494d4b6b82b3d59b995
+ * @generated SignedSource<<6715c559eb1ca17f1e93d628c6954dab>>
+ * @relayHash c245d34da0e70a4c3f96170490f1b02b
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 5dc0ed1f1ce271c4f8f135db3ffd7dff83c30fce5684aa44b2472ed56fce027a
+// @relayRequestID 396ae9842261d316e11085ef31a7d78f1178abee1b5329c6853acce6af65efcf
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -284,7 +284,16 @@ const node: ConcreteRequest = (function () {
                                       kind: "LinkedField",
                                       name: "contributors",
                                       plural: true,
-                                      selections: [v5 /*:: as any*/],
+                                      selections: [
+                                        v5 /*:: as any*/,
+                                        {
+                                          alias: null,
+                                          args: null,
+                                          kind: "ScalarField",
+                                          name: "code",
+                                          storageKey: null,
+                                        },
+                                      ],
                                       storageKey: null,
                                     },
                                   ],
@@ -367,7 +376,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "5dc0ed1f1ce271c4f8f135db3ffd7dff83c30fce5684aa44b2472ed56fce027a",
+      id: "396ae9842261d316e11085ef31a7d78f1178abee1b5329c6853acce6af65efcf",
       metadata: {},
       name: "VersionsTabPaginationQuery",
       operationKind: "query",

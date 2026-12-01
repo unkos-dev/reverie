@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<2c59cdb69bb2ad327331ba376aaaaae5>>
- * @relayHash cc779ebd842a6b9d5c967c36e85187aa
+ * @generated SignedSource<<bcdeeea019721fe871b7ea785268cde9>>
+ * @relayHash e163c913706eab55c4f88ce09f068fb7
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID b64488f5393a2285f8c6afd3d828b46f5d61047ae392e8764e3841c68e7d28f7
+// @relayRequestID 1c3efcae62d9309a6cd08a41074b29b92e246221fef74d64064f1ab157c1b163
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -654,7 +654,16 @@ const node: ConcreteRequest = (function () {
                                               kind: "LinkedField",
                                               name: "contributors",
                                               plural: true,
-                                              selections: [v7 /*:: as any*/],
+                                              selections: [
+                                                v7 /*:: as any*/,
+                                                {
+                                                  alias: null,
+                                                  args: null,
+                                                  kind: "ScalarField",
+                                                  name: "code",
+                                                  storageKey: null,
+                                                },
+                                              ],
                                               storageKey: null,
                                             },
                                           ],
@@ -803,7 +812,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "b64488f5393a2285f8c6afd3d828b46f5d61047ae392e8764e3841c68e7d28f7",
+      id: "1c3efcae62d9309a6cd08a41074b29b92e246221fef74d64064f1ab157c1b163",
       metadata: {},
       name: "VersionsTabRejectMutation",
       operationKind: "mutation",
