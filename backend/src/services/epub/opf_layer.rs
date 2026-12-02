@@ -25,13 +25,16 @@ use quick_xml::XmlVersion;
 use quick_xml::escape::resolve_xml_entity;
 use quick_xml::events::Event;
 use quick_xml::events::attributes::Attribute;
-use quick_xml::name::QName;
+use quick_xml::name::{Namespace, QName, ResolveResult};
+use quick_xml::reader::NsReader;
 use std::collections::{HashMap, HashSet};
 
 use super::{
     Issue, IssueKind, Layer, Severity,
     zip_layer::{ZipHandle, read_entry},
 };
+
+const OPF_NAMESPACE: Namespace<'static> = Namespace("http://www.idpf.org/2007/opf");
 
 /// A Dublin Core `dc:creator` or `dc:contributor` entry with any declared `MARC` relator roles.
 #[derive(Debug, Clone)]
@@ -142,12 +145,6 @@ pub struct OpfData {
     pub subjects: Vec<String>,
     /// Series metadata (calibre or `EPUB3` collection)
     pub series_meta: Option<SeriesMeta>,
-}
-
-/// Extract the local name from a possibly-namespaced element name.
-/// e.g. `dc:title` → `title`, `title` → `title`
-fn local_name(name: &str) -> &str {
-    name.split_once(':').map_or(name, |(_, local)| local)
 }
 
 /// Resolve a named entity reference in `OPF` metadata text.
@@ -278,7 +275,7 @@ fn attr_text(a: &Attribute<'_>) -> String {
 /// `Text` is read as valid UTF-8 and its split-out `GeneralRef` entities resolved,
 /// `CData` is taken verbatim, and the parts are concatenated in document
 /// order, which also naturally handles a body mixing both forms (legal XML).
-fn read_element_text(reader: &mut Reader<&[u8]>, end: QName) -> Option<String> {
+fn read_element_text(reader: &mut NsReader<&[u8]>, end: QName) -> Option<String> {
     // `trim_text` (enabled document-wide, so that insignificant whitespace
     // between sibling elements is ignored elsewhere) trims each `Text` event
     // independently. That is wrong here: it would eat the spaces on either
@@ -444,7 +441,7 @@ pub fn validate(
     let mut role_refines: HashMap<String, Vec<String>> = HashMap::new();
     let mut subtitle_ids: HashSet<String> = HashSet::new();
 
-    let mut reader = Reader::from_str(xml);
+    let mut reader = NsReader::from_str(xml);
     reader.config_mut().trim_text(true);
 
     loop {
@@ -452,7 +449,7 @@ pub fn validate(
             // EPUB 3 text-content meta: <meta property="schema:accessMode">textual</meta>
             // Also handles belongs-to-collection and group-position.
             // Must come BEFORE general Event::Start arm to avoid shadowing.
-            Event::Start(e) if e.name().as_ref() == "meta" => {
+            Event::Start(e) if e.local_name().as_ref() == "meta" => {
                 let e = e.into_owned(); // release reader buffer borrow before read_element_text
                 let prop = e
                     .attributes()
@@ -589,7 +586,7 @@ pub fn validate(
                 }
             }
             // EPUB 2 attribute-style meta: <meta name="..." content="..."/>
-            Event::Empty(e) if e.name().as_ref() == "meta" => {
+            Event::Empty(e) if e.local_name().as_ref() == "meta" => {
                 let prop = e
                     .attributes()
                     .flatten()
@@ -702,7 +699,7 @@ pub fn validate(
             // Dublin Core elements: <dc:title>, <dc:creator>, <dc:contributor>, etc.
             Event::Start(e)
                 if matches!(
-                    local_name(e.name().as_ref()),
+                    e.local_name().as_ref(),
                     "title"
                         | "creator"
                         | "contributor"
@@ -712,22 +709,21 @@ pub fn validate(
                         | "language"
                         | "identifier"
                         | "subject"
-                ) && e.name().as_ref() != "meta" =>
+                ) =>
             {
-                let local = local_name(e.name().as_ref()).to_owned();
-                // opf:role/role attribute: EPUB2 relator code. Kept as a plain,
-                // non-namespace-aware attribute match (not `NsReader`) because
-                // real-world EPUB2 files routinely omit the `xmlns:opf`
-                // declaration despite the spec MUST; strict namespace
-                // resolution would silently drop the attribute. quick-xml
-                // 0.41 also removed `.resolve_attribute()`, so there is no
-                // drop-in namespace-aware alternative to reach for here.
+                let local = e.local_name().as_ref().to_owned();
                 let inline_role = e
                     .attributes()
                     .flatten()
                     .find(|a| {
-                        let k = a.key.as_ref();
-                        k == "opf:role" || k == "role"
+                        let (binding, name) = reader.resolver().resolve_attribute(a.key);
+                        name.as_ref() == "role"
+                            && match binding {
+                                ResolveResult::Bound(namespace) => namespace == OPF_NAMESPACE,
+                                ResolveResult::Unbound => true,
+                                // Some EPUB 2 files omit the declaration for `opf:role`.
+                                ResolveResult::Unknown(prefix) => prefix == "opf",
+                            }
                     })
                     .map(|a| a.value.into_owned());
                 let id_attr = e
@@ -737,13 +733,13 @@ pub fn validate(
                     .map(|a| a.value.into_owned());
 
                 let declared_isbn = e.attributes().flatten().any(|a| {
-                    local_name(a.key.as_ref()) == "scheme"
+                    a.key.local_name().as_ref() == "scheme"
                         && attr_text(&a).eq_ignore_ascii_case("isbn")
                 });
                 let publication_event = e
                     .attributes()
                     .flatten()
-                    .find(|attribute| local_name(attribute.key.as_ref()) == "event")
+                    .find(|attribute| attribute.key.local_name().as_ref() == "event")
                     .map(|attribute| attribute.value.into_owned());
                 let e = e.into_owned();
                 let text = read_element_text(&mut reader, e.name())
@@ -787,8 +783,8 @@ pub fn validate(
                 }
             }
             // General arm — meta and DC already handled by guarded arms above
-            Event::Empty(e) | Event::Start(e) => match e.name().as_ref() {
-                name if local_name(name) == "package" => {
+            Event::Empty(e) | Event::Start(e) => match e.local_name().as_ref() {
+                "package" => {
                     package_identifier = e
                         .attributes()
                         .flatten()
@@ -973,4 +969,36 @@ pub fn validate(
         subjects,
         series_meta,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_prefixed_opf_elements() {
+        let xml = br#"
+<opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="3.0">
+  <opf:metadata>
+    <opf:meta name="cover" content="jacket"/>
+    <opf:meta property="belongs-to-collection">Example Series</opf:meta>
+  </opf:metadata>
+  <opf:manifest>
+    <opf:item id="jacket" href="images/jacket.jpg" media-type="image/jpeg"/>
+    <opf:item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/>
+  </opf:manifest>
+  <opf:spine>
+    <opf:itemref idref="chapter"/>
+  </opf:spine>
+</opf:package>"#;
+        let path = "content.opf";
+        let bytes =
+            crate::test_support::zip_fixture(&[(path, xml, rawzip::CompressionMethod::STORE)]);
+        let handle = ZipHandle::from_bytes(&bytes);
+        let opf = validate(&handle, Some(path), &mut Vec::new()).unwrap();
+
+        assert_eq!(opf.meta_cover_href.as_deref(), Some("images/jacket.jpg"));
+        assert_eq!(opf.series_meta.unwrap().name, "Example Series");
+        assert_eq!(opf.spine_idrefs, ["chapter"]);
+    }
 }

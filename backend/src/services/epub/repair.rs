@@ -119,7 +119,7 @@ fn rewrite_opf_remove_broken_spine(
             .map_err(|error| EpubError::Repair(error.to_string()))?;
         match event {
             quick_xml::events::Event::Empty(ref e) | quick_xml::events::Event::Start(ref e)
-                if e.name().as_ref() == "itemref" =>
+                if e.local_name().as_ref() == "itemref" =>
             {
                 let idref = e
                     .attributes()
@@ -138,7 +138,7 @@ fn rewrite_opf_remove_broken_spine(
                 }
             }
             quick_xml::events::Event::End(ref e)
-                if e.name().as_ref() == "itemref" && skip_depth > 0 =>
+                if e.local_name().as_ref() == "itemref" && skip_depth > 0 =>
             {
                 skip_depth -= 1;
                 continue;

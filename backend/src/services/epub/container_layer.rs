@@ -6,8 +6,9 @@
 //! (`..` traversal, percent-encoded variants, Windows separators) run on
 //! every candidate path before it is returned.
 
-use quick_xml::Reader;
 use quick_xml::events::Event;
+use quick_xml::name::{Namespace, ResolveResult};
+use quick_xml::reader::NsReader;
 
 use super::{
     Issue, IssueKind, Layer, Severity,
@@ -15,6 +16,8 @@ use super::{
 };
 
 pub(super) const CONTAINER_PATH: &str = "META-INF/container.xml";
+const CONTAINER_NAMESPACE: Namespace<'static> =
+    Namespace("urn:oasis:names:tc:opendocument:xmlns:container");
 
 /// Parse `container.xml` and return the `OPF` path.
 ///
@@ -77,14 +80,14 @@ pub fn validate(handle: &ZipHandle, issues: &mut Vec<Issue>) -> Option<String> {
 /// Extract the `OPF` `full-path` attribute from `container.xml` bytes.
 fn extract_opf_path(bytes: &[u8], issues: &mut Vec<Issue>) -> Option<String> {
     let xml = std::str::from_utf8(bytes).ok()?;
-    let mut reader = Reader::from_str(xml);
+    let mut reader = NsReader::from_str(xml);
     reader.config_mut().trim_text(true);
     let mut depth: usize = 0;
     let mut has_root = false;
     let mut selected_path = None;
 
     loop {
-        let event = reader.read_event().ok()?;
+        let (namespace, event) = reader.read_resolved_event().ok()?;
         if depth == 0 && matches!(&event, Event::Start(_) | Event::Empty(_)) {
             if has_root {
                 return None;
@@ -100,7 +103,10 @@ fn extract_opf_path(bytes: &[u8], issues: &mut Vec<Issue>) -> Option<String> {
         }
         match event {
             Event::Empty(e) | Event::Start(e)
-                if selected_path.is_none() && e.name().as_ref() == "rootfile" =>
+                if selected_path.is_none()
+                    && e.local_name().as_ref() == "rootfile"
+                    && (e.name().prefix().is_none()
+                        || namespace == ResolveResult::Bound(CONTAINER_NAMESPACE)) =>
             {
                 if let Some(path) = e
                     .attributes()
