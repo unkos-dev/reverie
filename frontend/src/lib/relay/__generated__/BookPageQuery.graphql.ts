@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<f3afd8f5202d50b922f01a25da961d97>>
- * @relayHash f32174fc1ddf78be373fc77f50e9e21f
+ * @generated SignedSource<<b7f8ef836c30e64ce2314429898f7323>>
+ * @relayHash 5ca382c3adeb38b8054816eb2de07525
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 1f64c8d60c23ecbca67d9119f6712c913e1f871b62ef45492e9b8607c159db33
+// @relayRequestID 3a098019b12802358dec76769bb95d4b36b7e98eed72859f49a98dcbbb2c9a67
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -488,7 +488,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "1f64c8d60c23ecbca67d9119f6712c913e1f871b62ef45492e9b8607c159db33",
+      id: "3a098019b12802358dec76769bb95d4b36b7e98eed72859f49a98dcbbb2c9a67",
       metadata: {},
       name: "BookPageQuery",
       operationKind: "query",

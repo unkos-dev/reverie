@@ -50,6 +50,7 @@ const FIELD_LABEL: Partial<Record<string, string>> = {
   title: "Title",
   subtitle: "Subtitle",
   "contributors.author": "Authors",
+  series: "Series",
   description: "Description",
   language: "Language",
   publisher: "Publisher",
@@ -67,7 +68,8 @@ const ADDITIONAL_FIELD_LABEL: Partial<Record<string, string>> = {
   "contributors.other": "Other contributors",
 };
 
-const UNCLEARABLE = new Set(["title", "contributors.author"]);
+const UNCLEARABLE = new Set(["title", "contributors.author", "series"]);
+const UNLOCKABLE = new Set(["series"]);
 
 function fieldLabel(field: string): string {
   const known = FIELD_LABEL[field] ?? ADDITIONAL_FIELD_LABEL[field];
@@ -120,6 +122,12 @@ const versionsBook = graphql`
       subtitle
       description
       language
+      selectedSeries {
+        node {
+          name
+        }
+        position
+      }
     }
   }
 `;
@@ -519,7 +527,12 @@ export function VersionsTab({
               value == null ? null : (
                 <div key={label} className="min-w-0">
                   <dt className="text-fg-muted mb-1 text-xs font-medium">{label}</dt>
-                  <dd className={cn("text-fg wrap-break-word", mono && "font-mono text-xs")}>
+                  <dd
+                    className={cn(
+                      "text-fg text-[0.84375rem] wrap-break-word",
+                      mono && "font-mono text-xs",
+                    )}
+                  >
                     {value}
                   </dd>
                 </div>
@@ -657,7 +670,8 @@ function FieldGroup({
   const anchor = `field-${field}`;
   const highlighted = hash === `#${anchor}`;
   const label = fieldLabel(field);
-  const canLock = rows.at(0)?.fieldLockable ?? (locked || canonical !== undefined);
+  const canLock =
+    !UNLOCKABLE.has(field) && (rows.at(0)?.fieldLockable ?? (locked || canonical !== undefined));
   useEffect(() => {
     if (highlighted) sectionRef.current?.scrollIntoView({ block: "start" });
   }, [highlighted]);
@@ -866,6 +880,7 @@ function FieldGroup({
             }
             busy={pending || locking || unlocking}
             locked={locked}
+            field={field}
             fieldLabel={label}
             onAccept={(version) => {
               mutate({ field, version, action: "accept" });
@@ -918,6 +933,7 @@ type PendingRowProps = {
   rejecting: boolean;
   busy: boolean;
   locked: boolean;
+  field: string;
   fieldLabel: string;
   onAccept: (version: VersionIdentity) => void;
   onReject: (version: VersionIdentity) => void;
@@ -944,12 +960,14 @@ function PendingRow({
   rejecting,
   busy,
   locked,
+  field,
   fieldLabel,
   onAccept,
   onReject,
 }: Readonly<PendingRowProps>): ReactElement {
   const { id, source, matchType, confidenceScore, newValue } = useFragment(proposalFragment, row);
-  const value = renderProposalValue(newValue);
+  const proposed = renderProposalValue(newValue);
+  const value = field === "pub_date" ? formatPublicationDate(proposed) : proposed;
   const reasonId = useId();
 
   const segments = [
@@ -1022,6 +1040,13 @@ function canonicalValue(
       return book.work?.subtitle ?? null;
     case "contributors.author":
       return authors.length === 0 ? null : authors.join(", ");
+    case "series": {
+      const series = book.work?.selectedSeries;
+      if (series == null) return null;
+      return series.position == null
+        ? series.node.name
+        : `${series.node.name} · Book ${String(series.position)}`;
+    }
     case "pages":
       return book.pages === null || book.pages === undefined ? null : String(book.pages);
     case "description":
@@ -1035,10 +1060,28 @@ function canonicalValue(
     case "publisher":
       return book.publisher ?? null;
     case "pub_date":
-      return book.publicationDate ?? null;
+      return book.publicationDate == null ? null : formatPublicationDate(book.publicationDate);
     default:
       return null;
   }
+}
+
+const monthFormat = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+
+function formatPublicationDate(text: string): string {
+  const recorded = text.slice(0, 10);
+  if (!/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(recorded)) return text;
+  const parts = recorded.split("-").map(Number);
+  if (parts.length === 1) return recorded;
+  const hasDay = parts.length === 3;
+  const date = new Date(0);
+  date.setUTCFullYear(parts[0], parts[1] - 1, hasDay ? parts[2] : 1);
+  return (hasDay ? dayFormat : monthFormat).format(date);
 }
 
 function renderProposalValue(value: VersionsTab_proposal$data["newValue"]): string {

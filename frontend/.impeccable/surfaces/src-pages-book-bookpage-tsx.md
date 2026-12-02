@@ -33,7 +33,7 @@ switches to Metadata, or arrives from a Library draft link, to lock, clear or ac
 
 FIRST VIEWPORT: At 1920 by 1080: the Library link with Overview and Metadata tabs above a bounded study; the cover beside
 a fluid display title, subtitle, authors and series link; the reader strip with status, rating, Shelves, Read and
-Download; then the lead paragraph.
+Download; then the description.
 
 SIGNATURE: The floating reader strip, which stays in view while the description scrolls and reports saves inside
 itself.

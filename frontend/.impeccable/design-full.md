@@ -382,7 +382,8 @@ slash separators, then shelf memberships as soft-accent pills with 16px corners,
 The Metadata tab carries a pending-proposal count in an accent badge. Its header pairs a 48px cover thumbnail with the
 title and the Edit button above a hairline rule. From 641px each field is one row: its name in JetBrains Mono in a 140px
 column, the current value or a muted "Unset", and a Lock toggle with a Clear button at the end. Below 641px the name and
-controls share the first line and the value wraps beneath them. A locked toggle takes the soft-accent fill and readable
+controls share the first line and the value wraps beneath them. Series shows its value without Lock or Clear. A
+publication date shows only the date, at the precision it was recorded: a year, a month and year, or a day. A locked toggle takes the soft-accent fill and readable
 accent text. Clear opens a confirmation inline beneath the field on a surface panel with the control boundary; its Clear
 value button uses the destructive variant. Pending proposals sit under the value in `canvas-2` cards, aligned with the
 value column from 641px, each with its source line in JetBrains Mono, a primary Accept button and an outline Reject

@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<01def06b3a04e489aeb1c628eb34b973>>
+ * @generated SignedSource<<3f10707f76eb885a8322b7bd1f0f23dd>>
  * @lightSyntaxTransform
  */
 
@@ -56,6 +56,15 @@ export type VersionsTab_book$data = {
     | {
         readonly description: string | null | undefined;
         readonly language: string | null | undefined;
+        readonly selectedSeries:
+          | {
+              readonly node: {
+                readonly name: string;
+              };
+              readonly position: number | null | undefined;
+            }
+          | null
+          | undefined;
         readonly subtitle: string | null | undefined;
         readonly title: string;
       }
@@ -203,6 +212,42 @@ const node: ReaderFragment = {
           name: "language",
           storageKey: null,
         },
+        {
+          alias: null,
+          args: null,
+          concreteType: "SelectedSeries",
+          kind: "LinkedField",
+          name: "selectedSeries",
+          plural: false,
+          selections: [
+            {
+              alias: null,
+              args: null,
+              concreteType: "Series",
+              kind: "LinkedField",
+              name: "node",
+              plural: false,
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "name",
+                  storageKey: null,
+                },
+              ],
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "position",
+              storageKey: null,
+            },
+          ],
+          storageKey: null,
+        },
       ],
       storageKey: null,
     },
@@ -211,6 +256,6 @@ const node: ReaderFragment = {
   abstractKey: null,
 };
 
-(node as any).hash = "75e632ac9723bde2fbc41972c97effb0";
+(node as any).hash = "9e7a56204b244af2dcc028216532f3e6";
 
 export default node;

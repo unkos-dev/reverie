@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<17b220d63904247df189a053e2585d6d>>
- * @relayHash be821a98bec0fefab716186e1e576d5a
+ * @generated SignedSource<<158dcd005b62f106afe1da21b12874e9>>
+ * @relayHash ebcb9d6ad7905e9cdb0dcb3c26cb7118
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 93d1aa63aed882bdf8102f393eea484adc4e9a592a6f8fbddec2fdc936fe8ee9
+// @relayRequestID a40d172d9fab8f442a0035ca5f711235b6893f1bfb3f3018670836ff0a579a62
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -291,6 +291,43 @@ const node: ConcreteRequest = (function () {
                           name: "language",
                           storageKey: null,
                         },
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: "SelectedSeries",
+                          kind: "LinkedField",
+                          name: "selectedSeries",
+                          plural: false,
+                          selections: [
+                            {
+                              alias: null,
+                              args: null,
+                              concreteType: "Series",
+                              kind: "LinkedField",
+                              name: "node",
+                              plural: false,
+                              selections: [
+                                {
+                                  alias: null,
+                                  args: null,
+                                  kind: "ScalarField",
+                                  name: "name",
+                                  storageKey: null,
+                                },
+                                v6 /*:: as any*/,
+                              ],
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "position",
+                              storageKey: null,
+                            },
+                          ],
+                          storageKey: null,
+                        },
                         v6 /*:: as any*/,
                       ],
                       storageKey: null,
@@ -310,7 +347,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "93d1aa63aed882bdf8102f393eea484adc4e9a592a6f8fbddec2fdc936fe8ee9",
+      id: "a40d172d9fab8f442a0035ca5f711235b6893f1bfb3f3018670836ff0a579a62",
       metadata: {},
       name: "VersionsTabLockMutation",
       operationKind: "mutation",

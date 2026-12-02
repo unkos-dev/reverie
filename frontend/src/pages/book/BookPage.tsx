@@ -803,7 +803,7 @@ function ReaderStrip({
                   <ToggleButton
                     key={value}
                     id={value}
-                    className="group text-fg-muted data-selected:border-border-control data-selected:bg-surface-2 data-selected:text-fg inline-flex h-[30px] items-center gap-1 rounded-[7px] border border-transparent px-[7px] text-[0.8125rem] whitespace-nowrap"
+                    className="group text-fg-muted data-selected:border-border-control data-selected:bg-surface-2 data-selected:text-fg inline-flex h-[26px] items-center gap-1 rounded-[7px] border border-transparent px-[7px] text-[0.8125rem] whitespace-nowrap"
                   >
                     <span
                       aria-hidden="true"
@@ -832,7 +832,7 @@ function ReaderStrip({
             </div>
             <ToggleButtonGroup
               aria-label="Rating"
-              className="border-hairline flex rounded-[10px] border p-[3px] @max-[480px]/book-study:order-last @max-[480px]/book-study:w-full @max-[480px]/book-study:justify-between @max-[480px]/book-study:gap-1"
+              className="border-hairline flex rounded-[10px] border p-[3px] @max-[620px]/book-study:p-0 @max-[480px]/book-study:order-last @max-[480px]/book-study:w-full @max-[480px]/book-study:justify-between @max-[480px]/book-study:gap-1"
               selectionMode="single"
               selectedKeys={rating == null ? [] : [String(rating)]}
               onSelectionChange={(keys) => {
@@ -848,7 +848,7 @@ function ReaderStrip({
                     id={String(star)}
                     aria-label={star === 1 ? "1 star" : `${String(star)} stars`}
                     className={cn(
-                      "text-fg-muted data-hovered:bg-surface-2 grid size-7 place-items-center rounded-md @max-[620px]/book-study:size-9",
+                      "text-fg-muted data-hovered:bg-surface-2 grid size-[26px] place-items-center rounded-md @max-[620px]/book-study:size-[34px]",
                       filled && "text-accent-text",
                     )}
                     onKeyDown={ratingKey}
@@ -869,23 +869,29 @@ function ReaderStrip({
                 resetKeys={[shelves]}
                 fallback={
                   <ShelfPopover stripRef={stripRef}>
-                    <p className="text-danger-text" role="alert">
-                      Couldn&apos;t load your shelves. Check your connection and try again.
-                    </p>
-                    <Button
-                      size="xs"
-                      variant="destructive"
-                      className="mt-2"
-                      onPress={onReloadShelves}
-                    >
-                      Retry
-                    </Button>
+                    <div className="px-2">
+                      <p className="text-danger-text" role="alert">
+                        Couldn&apos;t load your shelves. Check your connection and try again.
+                      </p>
+                      <Button
+                        size="xs"
+                        variant="destructive"
+                        className="mt-2"
+                        onPress={onReloadShelves}
+                      >
+                        Retry
+                      </Button>
+                    </div>
                   </ShelfPopover>
                 }
               >
                 <Suspense
                   fallback={
-                    <Button variant="secondary" isPending>
+                    <Button
+                      variant="secondary"
+                      className="border-border-control @max-[620px]/book-study:h-9"
+                      isPending
+                    >
                       <Bookmark aria-hidden="true" /> Shelves
                     </Button>
                   }
@@ -1000,7 +1006,7 @@ function StatusMenu({
       <Button
         aria-label={showLabel ? `Reading status: ${label}` : "More reading statuses"}
         variant={showLabel ? "secondary" : "ghost"}
-        className="border-border-control"
+        className="border-border-control @max-[620px]/book-study:h-9"
       >
         {showLabel ? (
           <>
@@ -1079,7 +1085,7 @@ function ShelfPopover({
     <Popover>
       <Button
         variant="secondary"
-        className="border-border-control"
+        className="border-border-control @max-[620px]/book-study:h-9"
         aria-label={count === undefined ? "Shelves" : `Shelves (${String(count)} selected)`}
       >
         <Bookmark aria-hidden="true" /> Shelves
@@ -1094,7 +1100,7 @@ function ShelfPopover({
         style={full ? { width: stripWidth - 16, marginRight: 8 } : undefined}
         className="max-w-[calc(100vw-2rem)]"
       >
-        <h2 className="text-fg mb-2 px-1 text-sm font-semibold">Shelves</h2>
+        <h2 className="text-fg mb-2 px-2 text-sm font-semibold">Shelves</h2>
         {children}
       </PopoverContent>
     </Popover>
@@ -1130,7 +1136,7 @@ function ShelfChooser({
   return (
     <ShelfPopover stripRef={stripRef} count={hasNext ? undefined : selected.length}>
       {hasNext ? (
-        <p role="status" className="text-fg-muted">
+        <p role="status" className="text-fg-muted px-2">
           Loading shelves…
         </p>
       ) : (
@@ -1191,12 +1197,12 @@ function ShelfOptions({
         </CheckboxGroup>
       ) : null}
       {manual.length === 0 && hasNext ? (
-        <p role="status" className="text-fg-muted">
+        <p role="status" className="text-fg-muted px-2">
           Loading shelves…
         </p>
       ) : null}
       {manual.length === 0 && !hasNext ? (
-        <div className="text-fg-muted space-y-1">
+        <div className="text-fg-muted space-y-1 px-2">
           <p>You don&apos;t have any shelves yet.</p>
           <Link className="text-accent-text underline" to="/shelves">
             Create a shelf in Shelves
@@ -1299,10 +1305,7 @@ function OverviewTab({
         {paragraphs.length > 0 ? (
           <div className="text-fg-muted max-w-[65ch] space-y-[1.15em] text-[1.03125rem] leading-[1.7]">
             {paragraphs.map((paragraph, index) => (
-              <p
-                key={`${String(index)}:${paragraph}`}
-                className="text-pretty wrap-break-word first:text-[1.15625rem] first:leading-[1.62] first:text-fg"
-              >
+              <p key={`${String(index)}:${paragraph}`} className="text-pretty wrap-break-word">
                 {paragraph}
               </p>
             ))}
