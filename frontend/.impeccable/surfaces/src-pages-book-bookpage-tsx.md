@@ -38,8 +38,8 @@ Download; then the lead paragraph.
 SIGNATURE: The floating reader strip, which stays in view while the description scrolls and reports saves inside
 itself.
 
-FORM: Settled in conversation and a browser prototype after two dealt hands; not a position on the dealt list.
-seed:0fbd5c0d83f4e2fb
+FORM: Settled in conversation and a browser prototype after one dealt hand and a reroll; not a position on the dealt
+list. seed:0fbd5c0d83f4e2fb
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and
 every shipping raster carrying its provenance

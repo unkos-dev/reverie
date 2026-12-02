@@ -454,6 +454,7 @@ repos
 representable
 repro
 reqwest
+reroll
 reskinning
 restorable
 resvg
