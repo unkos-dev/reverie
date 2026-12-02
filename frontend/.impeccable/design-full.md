@@ -273,9 +273,10 @@ rather than blurred bar material.
 The normal modal scrim uses navy at 88% opacity. Monochrome derives the same opacity from its sheet ground. The Edit
 metadata sheet keeps the scrim but removes its backdrop blur.
 
-Library cover artwork uses a light-theme shadow and no dark-theme shadow. The Book page cover casts a two-layer shadow in
-every theme and carries a 1px inset rim. A cover narrower than 280px or away from 2:3 is matted: it sits in a recessed
-`canvas-2` well with a 1px inner shadow, and the image inside carries a smaller print shadow.
+Library cover artwork uses a light-theme shadow and no dark-theme shadow. On the Book page, a cover image narrower than
+280px or away from 2:3 is matted: it sits in a recessed `canvas-2` well with a hairline border, 14px padding and an inner
+shadow, with no outer shadow or rim, and the image inside carries a smaller print shadow. Every other cover, including
+the generated artwork, casts a two-layer shadow in every theme and carries a 1px inset rim.
 
 Panels and bars enter with a short slide and fade. The Library panel transition lasts 180ms with the emphasised ease.
 Reduced motion removes these transitions and the ingestion sweep, pending sweep, and saved fade.
@@ -379,11 +380,13 @@ slash separators, then shelf memberships as soft-accent pills with 16px corners,
 ### Book metadata and edit sheet
 
 The Metadata tab carries a pending-proposal count in an accent badge. Its header pairs a 48px cover thumbnail with the
-title and the Edit button above a hairline rule. Each field is one row: its name in JetBrains Mono in a 140px column, the current
-value or a muted "Unset", and a Lock toggle with a Clear button at the end. A locked toggle takes the soft-accent fill
-and readable accent text. Clear opens a confirmation inline beneath the field on a surface panel with the control
-boundary; its Clear value button uses the destructive variant. Pending proposals sit under the value in `canvas-2`
-cards, each with its source line in JetBrains Mono, a primary Accept button and an outline Reject button. A field reached from a
+title and the Edit button above a hairline rule. From 641px each field is one row: its name in JetBrains Mono in a 140px
+column, the current value or a muted "Unset", and a Lock toggle with a Clear button at the end. Below 641px the name and
+controls share the first line and the value wraps beneath them. A locked toggle takes the soft-accent fill and readable
+accent text. Clear opens a confirmation inline beneath the field on a surface panel with the control boundary; its Clear
+value button uses the destructive variant. Pending proposals sit under the value in `canvas-2` cards, aligned with the
+value column from 641px, each with its source line in JetBrains Mono, a primary Accept button and an outline Reject
+button. A field reached from a
 Library draft link takes a soft-accent highlight.
 
 The file record lists format, file size, cover artwork, and the ingestion, enrichment, and validation states as a
