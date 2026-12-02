@@ -7,6 +7,7 @@ colors:
   surface: "var(--surface)"
   surface-2: "var(--surface-2)"
   surface-3: "var(--surface-3)"
+  canvas-2: "var(--canvas-2)"
   hairline: "var(--hairline)"
   control-border: "var(--border-control)"
   foreground: "var(--fg)"
@@ -150,7 +151,7 @@ components:
 
 <!-- impeccable:design-map -->
 Name: Reverie
-Colors: primary: accent var(--accent); neutral: shell var(--shell-ground); error: danger var(--danger); primary: accent-soft var(--accent-soft); primary: accent-strong var(--accent-strong) (+25 more in the sidecar)
+Colors: primary: accent var(--accent); neutral: shell var(--shell-ground); error: danger var(--danger); primary: accent-soft var(--accent-soft); primary: accent-strong var(--accent-strong) (+26 more in the sidecar)
 Fonts: Mona Sans (display, title, body, table-cell, label); JetBrains Mono (metadata); Satoshi Variable (wordmark); Author Variable (cover-title)
 Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 20px, 6 24px
 Radius: sm 9px, md 12px, lg 16px, xl 18px
@@ -172,5 +173,5 @@ Do:
 - Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.
 - Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.
 - Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
-- (+2 more)
+- (+3 more)
 Full: .impeccable/design-full.md (read a section when you need its detail)
