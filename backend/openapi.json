@@ -10374,7 +10374,7 @@
       },
       "CreateTokenRequest": {
         "type": "object",
-        "description": "Mass-assignment allow-list (codeguard #7): exactly `{name, scopes,\nexpires_in_days}`, nothing else settable at mint.",
+        "description": "Mass-assignment allow-list: exactly `{name, scopes, expires_in_days}`,\nnothing else settable at mint.",
         "required": [
           "name"
         ],

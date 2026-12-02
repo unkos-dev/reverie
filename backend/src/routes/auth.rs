@@ -1053,7 +1053,7 @@ struct ForgotPasswordRequest {
 
 /// `POST /auth/forgot-password`: start password recovery by email.
 ///
-/// THREAT (codeguard #2): always returns a generic 200 for a valid request,
+/// THREAT (account enumeration): always returns a generic 200 for a valid request,
 /// whether or not the address belongs to an eligible account and whether or
 /// not mail is configured. The handler does no account lookup and no hashing:
 /// it admits at most four background tasks without waiting and returns. Only a

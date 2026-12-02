@@ -140,58 +140,6 @@
       {
         "path": "website/src/content.config.ts",
         "description": "Astro content-collection schema for the Starlight docs site; governs the frontmatter shape of docs pages."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-authentication-mfa.md",
-        "description": "Auth/MFA security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-authorization-access-control.md",
-        "description": "Authorization and access control security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-input-validation-injection.md",
-        "description": "Input validation and injection prevention security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-session-management-and-cookies.md",
-        "description": "Session and cookie security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-content-security-policy.md",
-        "description": "CSP and inline-script-hash policy."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-xml-and-serialization.md",
-        "description": "XML and serialization (XXE, deserialization) security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-file-handling-and-uploads.md",
-        "description": "File handling and upload security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-supply-chain-security.md",
-        "description": "Supply chain security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-http-headers.md",
-        "description": "HTTP security header policy."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-clickjacking-defense.md",
-        "description": "Clickjacking defense checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-client-side-web-security.md",
-        "description": "Client-side web security checklist."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-http-strict-transport-security.md",
-        "description": "HSTS policy."
-      },
-      {
-        "path": "docs/security/codeguard/codeguard-0-logging.md",
-        "description": "Logging policy: never log secrets or PII."
       }
     ],
     "rules": [
@@ -203,7 +151,7 @@
       {
         "id": "security-load-bearing",
         "severity": "high",
-        "rule": "Reverie is open-source and self-hosted. Threat model is a multi-user exposed instance, not a private homelab. Treat security findings on user input, auth, sessions, secrets, file I/O, XML parsing, outbound HTTP, and response headers as load-bearing — not nice-to-have."
+        "rule": "Reverie is open-source and self-hosted. Threat model is a multi-user exposed instance, not a private homelab. Treat authoritative industry standards (OWASP ASVS 5.0 Level 2 and Cheat Sheets, NIST SP 800-63B-4, IETF RFCs, and W3C specifications) as binding for authentication, authorisation, sessions, secrets, input handling, file I/O, XML parsing, serialisation, logging, client-side web security, outbound HTTP, response headers, and supply-chain controls. Flag any undocumented departure from an applicable standard; approved departures must record their rationale and compensating controls in the governing Specful ADR, Requirement, or Design."
       },
       {
         "id": "chrono-not-time",

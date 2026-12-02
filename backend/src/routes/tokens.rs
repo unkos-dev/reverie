@@ -33,8 +33,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke_token))
 }
 
-/// Mass-assignment allow-list (codeguard #7): exactly `{name, scopes,
-/// expires_in_days}`, nothing else settable at mint.
+/// Mass-assignment allow-list: exactly `{name, scopes, expires_in_days}`,
+/// nothing else settable at mint.
 #[derive(serde::Deserialize, utoipa::ToSchema)]
 struct CreateTokenRequest {
     /// User-supplied label for the device (1-255 characters after trim).

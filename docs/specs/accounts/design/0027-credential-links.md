@@ -153,3 +153,8 @@ Recovery notifications reach only a verified address on an instance with mail co
 outside this flow. The host `reset-password` command prints its link to the operator's terminal after commit and never
 to logs. It refuses an unknown or disabled account and a missing or invalid `REVERIE_PUBLIC_URL` before changing
 anything, and it does not read mail settings.
+
+Administrator, host and emailed links support HTTP origins so a private deployment can operate without a reverse proxy
+or certificates. Publicly reachable deployments require HTTPS because HTTP provides no confidentiality for tokens or
+passwords in transit; link expiry, single-use consumption, `Cache-Control: no-store`, fragment removal and mail-queue
+encryption do not prevent interception on an HTTP network path.

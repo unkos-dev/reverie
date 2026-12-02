@@ -335,28 +335,32 @@ Cookie Name Prefixes and Session ID Name Fingerprinting, supports host-bound coo
 cover Secure and prefixed names. Direct LAN HTTP retains `id` because a browser rejects a host-prefixed cookie from an
 insecure origin. That mode does not meet ASVS 3.3.1.
 
-The cookie policy trades two invariants a stricter default would hold, and both are recorded CodeGuard deviations:
-`Secure` follows `behind_https` rather than always being set, because a browser never sends a `Secure` cookie over plain
-HTTP and an always-set flag would make an HTTP-only deployment unable to hold a session at all; and `SameSite=Lax`
-rather than `Strict`, because the OIDC authorization-code redirect back from an identity provider is a cross-site
-navigation that `Strict` semantics would block. Session IDs in both modes come from a cryptographically secure random
-generator. HTTPS also protects their transport and enforces the host prefix.
+The cookie policy departs from stricter defaults in two documented ways:
 
-The 24-hour idle window (`Expiry::OnInactivity`, renewed by `with_always_save` on every request) is also a recorded
-deviation from a shorter-timeout default; it applies identically to every account this subject issues a session for,
-with no separate, shorter, or otherwise stricter session policy for an admin-role account. Logging out, or a
-force-logout via `session_version`, invalidates a session immediately rather than waiting for it to idle out; short of
-either of those, a session in regular use is still refused and destroyed at its first authentication request 30 days or
-more after sign-in.
+- `Secure` follows `behind_https` rather than always being set, because a browser never sends a `Secure` cookie over
+  plain HTTP and an always-set flag would prevent a direct LAN HTTP deployment from holding a session. Compensating
+  controls are `HttpOnly`, `SameSite=Lax`, and 128-bit CSPRNG session IDs; operator documentation treats a publicly
+  reachable HTTP-only deployment as a misconfiguration and directs it behind TLS with `REVERIE_BEHIND_HTTPS=true`.
+- `SameSite=Lax` replaces `SameSite=Strict`, because the OIDC authorisation-code redirect from an identity provider is a
+  cross-site navigation that `Strict` semantics would block. Compensating controls are synchronizer-token CSRF
+  protection (the Design "CSRF protection"), PKCE and state validation on the OIDC flow, and session ID rotation on
+  authentication.
+
+The 24-hour idle window (`Expiry::OnInactivity`, renewed by `with_always_save` on every request) reflects Reverie's
+personal-library reading sessions, where shorter inactivity windows would force repeated re-authentication during a
+normal reading session. It applies identically to every account, including administrators, with no separate shorter
+policy for privileged sessions. Session ID rotation on sign-in and immediate server-side invalidation on logout or a
+`session_version` bump compensate for the longer idle window; short of either, a session in regular use is still refused
+and destroyed on its first authentication request 30 days or more after sign-in.
 
 [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html) sections 2.1.3 and 5.2 set a definite overall AAL1
 timeout, recommend no more than 30 days, and require termination when either timeout expires. AAL1 permits an inactivity
 timeout without requiring one.
 [OWASP ASVS 5.0 requirements 7.1.1 and 7.3.2](https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md)
-cover documented lifetimes, justification of NIST deviations, and an absolute maximum. The
+cover documented lifetimes, justification of NIST departures, and an absolute maximum. The
 [OWASP Session Management Cheat Sheet, Absolute Timeout](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#absolute-timeout)
-calls for a maximum regardless of activity. The deviation register documents the 24-hour idle window and 30-day cap for
-this personal-library application.
+calls for a maximum regardless of activity. These AAL1 bounds justify the 24-hour idle window and 30-day cap for this
+personal-library application.
 
 Operationally, this subject introduces no configuration surface of its own beyond `behind_https` (owned by the
 configuration-loading subject). The sweep cadence is fixed at one hour and is not a setting: a single-instance
@@ -364,7 +368,5 @@ deployment has no need to tune it.
 
 ## More information
 
-- [CodeGuard deviation register](../../../security/codeguard/README.md), deviations 1 to 3: the recorded rationale and
-  compensating controls for the `Secure`, `SameSite`, and 24-hour-expiry choices above.
 - [Content Security Policy reference](../../../security/content-security-policy.md), "Cookies": the session cookie's
   wire name, path, and observed `Max-Age`, as the canonical operator-facing reference.

@@ -349,6 +349,4 @@ role has no grant on them.
 
 - [Database migrations](../../../deployment/database-migrations.md): the migration runner and the `reverie_migrator`
   identity this subject depends on.
-- [CodeGuard deviation register](../../../security/codeguard/README.md), deviation 4: its compensating controls for EPUB
-  ingestion include running the EPUB parser on the ingestion pool.
 - [Backend README](../../../../backend/README.md): the per-role local connection strings for development.
