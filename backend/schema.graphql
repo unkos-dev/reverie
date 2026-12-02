@@ -1022,7 +1022,6 @@ type ShelfItemAdded {
 type ShelfItemRemoved {
   shelf: Shelf!
   deletedManifestationId: ID!
-  manifestation: Manifestation
 }
 
 type ShelfNameInvalid {

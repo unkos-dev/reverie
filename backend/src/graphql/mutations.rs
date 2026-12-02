@@ -7,9 +7,7 @@ use crate::error::AppError;
 use crate::routes::etag::Conditional;
 use crate::services::{metadata::editing, reading, shelves};
 use async_graphql::connection::{Edge, EmptyFields};
-use async_graphql::{
-    ComplexObject, Context, ID, InputObject, MaybeUndefined, Object, SimpleObject, Union,
-};
+use async_graphql::{Context, ID, InputObject, MaybeUndefined, Object, SimpleObject, Union};
 use std::collections::BTreeMap;
 
 pub struct Mutation;
@@ -645,20 +643,9 @@ pub(super) struct ShelfItemAdded {
     edge: Edge<String, library::Manifestation, EmptyFields>,
 }
 #[derive(SimpleObject)]
-#[graphql(complex)]
 pub(super) struct ShelfItemRemoved {
     shelf: library::Shelf,
     deleted_manifestation_id: ID,
-}
-
-#[ComplexObject]
-impl ShelfItemRemoved {
-    async fn manifestation(
-        &self,
-        ctx: &Context<'_>,
-    ) -> async_graphql::Result<Option<library::Manifestation>> {
-        library::manifestation(ctx, &self.deleted_manifestation_id).await
-    }
 }
 
 #[derive(Union)]

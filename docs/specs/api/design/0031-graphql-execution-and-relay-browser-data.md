@@ -245,7 +245,7 @@ outcomes:
 | `renameShelf` | `ShelfRenamed`: `shelf` | `ShelfNameInvalid`, `ShelfNameTaken`, `SystemShelfImmutable`, `NotFound` |
 | `deleteShelf` | `ShelfDeleted`: `deletedShelfId` | `SystemShelfImmutable`, `NotFound` |
 | `addShelfItem` | `ShelfItemAdded`: `shelf`, item `edge` | `NotFound` |
-| `removeShelfItem` | `ShelfItemRemoved`: `shelf`, `deletedManifestationId`, visible `manifestation` | `NotFound` |
+| `removeShelfItem` | `ShelfItemRemoved`: `shelf`, `deletedManifestationId` | `NotFound` |
 | `updateMetadata` | `MetadataSaved`: `manifestation` | `StaleBaseline`, `MetadataInvalid`, `FieldsLocked`, `NotFound` |
 | `acceptMetadataVersion` | `MetadataVersionAccepted`: `manifestation` | `FieldsLocked`, `MetadataInvalid`, `NotFound` |
 | `rejectMetadataVersion` | `MetadataVersionRejected`: `manifestation` | `NotFound` |
