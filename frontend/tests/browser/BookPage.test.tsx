@@ -29,7 +29,7 @@ describe("BookPage", () => {
       id,
       __typename: "Manifestation",
       coverUrl: "",
-      fileFormat: "epub",
+      fileFormat: "EPUB",
       fileRecord: { sizeBytes: 1024, managedPath: "karamazov.epub" },
       lockedFields: [],
       readingState: {

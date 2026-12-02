@@ -158,7 +158,7 @@ function graphBook(book: typeof BOOK) {
     isbn10: null,
     isbnMismatch: false,
     publisher: null,
-    fileFormat: "epub",
+    fileFormat: "EPUB",
     publicationDate: null,
     ingestionStatus: "COMPLETE",
     validationStatus: "CLEAN",
@@ -310,7 +310,10 @@ async function intercept(
         }
       } else if (operation === "BookPageShelvesQuery") {
         data = {
-          manifestation: { id: body.variables.id, manualShelfIds: [] },
+          manifestation: {
+            id: body.variables.id,
+            manualShelves: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } },
+          },
           shelves: shelves(),
         };
       } else if (

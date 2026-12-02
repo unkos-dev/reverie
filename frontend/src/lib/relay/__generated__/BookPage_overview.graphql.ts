@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<5c167678dfdfeae47eaea0520d01202b>>
+ * @generated SignedSource<<b4fbebc2b6354963887d1fa533a8f757>>
  * @lightSyntaxTransform
  */
 
@@ -8,9 +8,17 @@
 // @ts-nocheck
 
 import { ReaderFragment } from "relay-runtime";
+export type ManifestationFormat =
+  | "AZW3"
+  | "CBR"
+  | "CBZ"
+  | "EPUB"
+  | "MOBI"
+  | "PDF"
+  | "%future added value";
 import { FragmentRefs } from "relay-runtime";
 export type BookPage_overview$data = {
-  readonly fileFormat: string;
+  readonly fileFormat: ManifestationFormat;
   readonly pages: number | null | undefined;
   readonly publicationDate: string | null | undefined;
   readonly publisher: string | null | undefined;

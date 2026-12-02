@@ -368,9 +368,9 @@ type Manifestation implements Node @fetchable(field_name: "id") {
   isbn10: String
   isbnMismatch: Boolean!
   pages: Int
-  fileFormat: String!
+  fileFormat: ManifestationFormat!
   fileRecord: ManifestationFileRecord!
-  manualShelfIds: [ID!]!
+  manualShelves(first: Int!, after: String): ShelfConnection!
   publisher: String
   publicationDate: String
   createdAt: DateTime!
@@ -421,6 +421,15 @@ type ManifestationEdge {
 type ManifestationFileRecord {
   sizeBytes: Float!
   managedPath: String!
+}
+
+enum ManifestationFormat {
+  EPUB
+  PDF
+  MOBI
+  AZW3
+  CBZ
+  CBR
 }
 
 type MetadataFieldLockAdded {

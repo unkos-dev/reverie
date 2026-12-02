@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.id                   AS \"id!\",\n               m.work_id              AS \"work_id!\",\n               w.metadata_revision AS \"work_revision!\",\n               m.metadata_revision AS \"manifestation_revision!\",\n               w.title                AS \"title!\",\n               w.subtitle             AS subtitle,\n               w.description          AS description,\n               w.language             AS language,\n               m.isbn_13              AS isbn_13,\n               m.isbn_10              AS isbn_10,\n               m.publisher            AS publisher,\n               m.pub_date             AS pub_date,\n               m.pages                AS pages,\n               m.format::text          AS \"file_format!\",\n               m.file_size_bytes::float8 AS \"file_size_bytes!\",\n               m.file_path             AS \"managed_path!\",\n               m.created_at           AS \"created_at!\",\n               m.updated_at           AS \"updated_at!\",\n               m.ingestion_status::text  AS \"ingestion_status!\",\n               m.validation_status       AS \"validation_status!: ValidationStatus\",\n               m.enrichment_status::text AS \"enrichment_status!\",\n               m.content_rating          AS \"content_rating: ContentRating\",\n               w.title_version_id        AS w_title_v,\n               w.subtitle_version_id     AS w_subtitle_v,\n               w.description_version_id  AS w_desc_v,\n               w.language_version_id     AS w_lang_v,\n               m.publisher_version_id    AS m_publisher_v,\n               m.pub_date_version_id     AS m_pubdate_v,\n               m.isbn_10_version_id      AS m_isbn10_v,\n               m.isbn_13_version_id      AS m_isbn13_v,\n               m.cover_version_id        AS m_cover_v,\n               m.pages_version_id        AS m_pages_v,\n               m.content_rating_version_id AS m_content_rating_v,\n               series_one.series_id      AS \"series_id?\",\n               series_one.series_name    AS \"series_name?\",\n               series_one.series_position AS \"series_position?: f64\"\n          FROM manifestations m\n          JOIN works w ON w.id = m.work_id\n          LEFT JOIN LATERAL (\n              SELECT s.id    AS series_id,\n                     s.name  AS series_name,\n                     sw.position::float8 AS series_position\n              FROM series_works sw\n              JOIN series s ON s.id = sw.series_id\n              WHERE sw.work_id = w.id\n              ORDER BY sw.position ASC NULLS LAST, s.id ASC\n              LIMIT 1\n          ) series_one ON TRUE\n         WHERE m.id = ANY($1::uuid[])\n        ",
+  "query": "\n        SELECT m.id                   AS \"id!\",\n               m.work_id              AS \"work_id!\",\n               w.metadata_revision AS \"work_revision!\",\n               m.metadata_revision AS \"manifestation_revision!\",\n               w.title                AS \"title!\",\n               w.subtitle             AS subtitle,\n               w.description          AS description,\n               w.language             AS language,\n               m.isbn_13              AS isbn_13,\n               m.isbn_10              AS isbn_10,\n               m.publisher            AS publisher,\n               m.pub_date             AS pub_date,\n               m.pages                AS pages,\n               m.format                AS \"file_format!: ManifestationFormat\",\n               m.file_size_bytes::float8 AS \"file_size_bytes!\",\n               m.file_path             AS \"managed_path!\",\n               m.created_at           AS \"created_at!\",\n               m.updated_at           AS \"updated_at!\",\n               m.ingestion_status::text  AS \"ingestion_status!\",\n               m.validation_status       AS \"validation_status!: ValidationStatus\",\n               m.enrichment_status::text AS \"enrichment_status!\",\n               m.content_rating          AS \"content_rating: ContentRating\",\n               w.title_version_id        AS w_title_v,\n               w.subtitle_version_id     AS w_subtitle_v,\n               w.description_version_id  AS w_desc_v,\n               w.language_version_id     AS w_lang_v,\n               m.publisher_version_id    AS m_publisher_v,\n               m.pub_date_version_id     AS m_pubdate_v,\n               m.isbn_10_version_id      AS m_isbn10_v,\n               m.isbn_13_version_id      AS m_isbn13_v,\n               m.cover_version_id        AS m_cover_v,\n               m.pages_version_id        AS m_pages_v,\n               m.content_rating_version_id AS m_content_rating_v,\n               series_one.series_id      AS \"series_id?\",\n               series_one.series_name    AS \"series_name?\",\n               series_one.series_position AS \"series_position?: f64\"\n          FROM manifestations m\n          JOIN works w ON w.id = m.work_id\n          LEFT JOIN LATERAL (\n              SELECT s.id    AS series_id,\n                     s.name  AS series_name,\n                     sw.position::float8 AS series_position\n              FROM series_works sw\n              JOIN series s ON s.id = sw.series_id\n              WHERE sw.work_id = w.id\n              ORDER BY sw.position ASC NULLS LAST, s.id ASC\n              LIMIT 1\n          ) series_one ON TRUE\n         WHERE m.id = ANY($1::uuid[])\n        ",
   "describe": {
     "columns": [
       {
@@ -148,9 +148,28 @@
       },
       {
         "ordinal": 13,
-        "name": "file_format!",
-        "type_info": "Text",
-        "origin": "Expression"
+        "name": "file_format!: ManifestationFormat",
+        "type_info": {
+          "Custom": {
+            "name": "manifestation_format",
+            "kind": {
+              "Enum": [
+                "epub",
+                "pdf",
+                "mobi",
+                "azw3",
+                "cbz",
+                "cbr"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "manifestations",
+            "name": "format"
+          }
+        }
       },
       {
         "ordinal": 14,
@@ -425,7 +444,7 @@
       true,
       true,
       true,
-      null,
+      false,
       null,
       false,
       false,
@@ -450,5 +469,5 @@
       true
     ]
   },
-  "hash": "03a109bee5af406424b16dfc3361b3079ae10c0ad52eeca1a6183296b3a85177"
+  "hash": "27a5cc41ac7dda1cd4d73f31e795f378db2a214e54fa0d69eecd54c17c8206cf"
 }

@@ -168,13 +168,17 @@ cursors, with no universal snapshot ceiling.
   search or hash changes. Child accounts see Overview without the Metadata tab.
 - `VersionsTab.tsx` lists canonical and locked fields alongside fields with pending proposals. It puts pending proposals
   first and preserves their Accept and Reject actions. `MetadataVersion.fieldLockable` reports whether the draft's field
-  supports Lock. Each row owns its Lock, Accept, Reject, and Clear outcomes. Clear asks for confirmation. A lock
-  disables Accept and Clear, and the proposal names the field to unlock. The file record shows file format, size, and
-  the library-relative managed path. Other visible editions link to their own Book pages.
+  supports Lock. Each row owns its Lock, Accept, Reject, and Clear outcomes. Clear asks for inline confirmation beside
+  the field. Proposal labels name identifier schemes in reader terms, such as Open Library ID. A lock disables Accept
+  and Clear, and the proposal names the field to unlock. The file record shows file format, size, and the
+  library-relative managed path. Other visible editions link to their own Book pages.
 - Edit metadata starts `EditMetadataDialogQuery`. The sheet reads the result with `usePreloadedQuery` under Suspense and
-  a local error boundary. The Book page owns the sheet's lifetime, so closing it and changing tabs preserve its draft.
-  The sheet saves only touched fields with its opening revision. Discard or a successful save releases the draft. A lock
-  refusal marks the affected fields read-only and keeps the draft for reopening after the locks are removed.
+  a local error boundary. The Book page owns the sheet's lifetime. Closing it and changing tabs preserve a dirty draft;
+  an untouched close releases the form, and reopening fetches fresh metadata and its baseline. The sheet has a plain
+  dimmed backdrop. It saves only touched fields with its opening revision and confirms clears inline inside the sheet.
+  Discard or a successful save releases the draft. A lock refusal updates `lockedFields` through the typed
+  `EditMetadataDialog_locks` fragment with `@updatable`, marks the affected fields read-only and keeps the draft for
+  reopening after the locks are removed. A stale save says "Another session changed this book. Your edits are kept."
 
 ### Three distinct review-queue reads
 

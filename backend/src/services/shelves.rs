@@ -7,38 +7,53 @@ use crate::models::shelf::Shelf;
 use crate::{error::AppError, state::AppState};
 use uuid::Uuid;
 
-/// Return the caller's manual shelves that contain the visible manifestation.
+/// Return bounded pages of the caller's manual shelves for visible manifestations.
 ///
 /// # Errors
 /// Returns an access refusal for a caller without read scope or a child account.
 /// Returns an internal error if the database read fails.
-pub async fn manual_shelf_ids(
+pub async fn manual_shelves(
     user: &CurrentUser,
-    state: &AppState,
-    manifestation_id: Uuid,
-) -> Result<Vec<Uuid>, AppError> {
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    payload: &serde_json::Value,
+) -> Result<Vec<super::reader::RelationRow>, AppError> {
     user.require_scope(Scope::Read)?;
     user.require_not_child()?;
-    let mut tx = crate::db::acquire_with_rls_snapshot(&state.pool, user.user_id)
-        .await
-        .map_err(|error| AppError::Internal(error.into()))?;
     // THREAT: constrain the shelves to this owner and the manifestation to the caller's RLS visibility.
-    let ids = sqlx::query_scalar!(
-        "SELECT s.id FROM shelves s
-         JOIN shelf_items si ON si.shelf_id = s.id
-         JOIN manifestations m ON m.id = si.manifestation_id
-         WHERE s.user_id = $1 AND NOT s.is_system AND m.id = $2
-         ORDER BY s.id",
+    sqlx::query_as!(
+        super::reader::RelationRow,
+        r#"WITH inputs AS (
+          SELECT * FROM jsonb_to_recordset($1::jsonb) AS input(
+            request integer, parent uuid, first integer, has_after boolean, after_id uuid)
+        )
+        SELECT q.request AS "request!", COALESCE(item.present, FALSE) AS "present!",
+          item.id AS "id?: Uuid", NULL::text AS "name?: String", NULL::text AS "value?: String",
+          NULL::author_role AS "role?: crate::models::contributor_role::ContributorRole",
+          NULL::float8 AS "position?: f64", NULL::integer AS "ordinal?: i32",
+          NULL::integer AS "position_index?: i32", NULL::timestamptz AS "created_at?",
+          NULL::integer AS "level?: i32", NULL::float8 AS "rating?: f64",
+          NULL::float8 AS "scale?: f64", NULL::integer AS "reviews?: i32",
+          (q.has_after AND EXISTS (
+            SELECT 1 FROM shelves s JOIN shelf_items si ON si.shelf_id = s.id
+            WHERE s.user_id = $2 AND NOT s.is_system AND si.manifestation_id = q.parent
+              AND s.id <= q.after_id LIMIT 1
+          )) AS "previous!"
+        FROM inputs q
+        LEFT JOIN LATERAL (
+          SELECT TRUE AS present, s.id
+          FROM shelves s JOIN shelf_items si ON si.shelf_id = s.id
+          WHERE s.user_id = $2 AND NOT s.is_system AND si.manifestation_id = q.parent
+            AND (NOT q.has_after OR s.id > q.after_id)
+          ORDER BY s.id LIMIT (q.first + 1)
+        ) item ON TRUE
+        WHERE EXISTS (SELECT 1 FROM manifestations m WHERE m.id = q.parent)
+        ORDER BY q.request, item.id"#,
+        payload,
         user.user_id,
-        manifestation_id,
     )
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut **tx)
     .await
-    .map_err(|error| AppError::Internal(error.into()))?;
-    tx.commit()
-        .await
-        .map_err(|error| AppError::Internal(error.into()))?;
-    Ok(ids)
+    .map_err(|error| AppError::Internal(error.into()))
 }
 
 fn shelf_write_error(error: sqlx::Error) -> AppError {

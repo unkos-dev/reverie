@@ -95,6 +95,7 @@ function intercept(handlers: {
         response({
           manifestation: {
             id,
+            lockedFields: [],
             work: { id: `work-${WORK}`, __typename: "Work" },
             metadata: handlers.read(id),
           },
@@ -201,7 +202,9 @@ test("retains refused input and reloads the Book dialog onto the current revisio
   expect(writes.map((write) => write.baseline)).toEqual([opening.etag, opening.etag]);
   await page.getByLabelText("Subtitle").fill("Revised draft");
   await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
-  await expect.element(page.getByText("The baseline is still stale.")).toBeVisible();
+  await expect
+    .element(page.getByText("Another session changed this book. Your edits are kept."))
+    .toBeVisible();
   expect(writes[2]).toMatchObject({
     baseline: opening.etag,
     patch: { subtitle: "Revised draft" },
@@ -257,7 +260,7 @@ test("cancelling a populated-field clear keeps the edit and sends nothing; confi
   const rendered = await renderDialog();
   await page.getByLabelText("Subtitle").fill("");
   await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
-  const confirmation = page.getByRole("alertdialog", { name: "Clear Subtitle?" });
+  const confirmation = page.getByRole("alertdialog", { name: "Confirm clearing Subtitle" });
   await expect.element(confirmation).toBeInTheDocument();
   await userEvent.click(confirmation.getByRole("button", { name: "Cancel", exact: true }));
   expect(writes).toHaveLength(0);

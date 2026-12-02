@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<0ccaaaffd3650b6f8f3b2f395ed7d375>>
- * @relayHash a07d8c1de2c0a7c222a2279c77f6d563
+ * @generated SignedSource<<bfe3a2b317da660e8a6e1534b53ec6bf>>
+ * @relayHash ae8339b32fbe889b82635bb7db765e6a
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 232cfc353c97f5f058cc2e01d61b7cfb7558fcdc3c1902e7c6f81325a9eb8b71
+// @relayRequestID d9dff7146dfd9305ac7b90b7f24898b5f271c9dd822145372dd6d2d1fae5975f
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -57,7 +57,53 @@ const node: ConcreteRequest = (function () {
         name: "first",
         value: 50,
       },
-    ];
+    ],
+    v4 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "name",
+      storageKey: null,
+    },
+    v5 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "__typename",
+      storageKey: null,
+    },
+    v6 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "cursor",
+      storageKey: null,
+    },
+    v7 = {
+      alias: null,
+      args: null,
+      concreteType: "PageInfo",
+      kind: "LinkedField",
+      name: "pageInfo",
+      plural: false,
+      selections: [
+        {
+          alias: null,
+          args: null,
+          kind: "ScalarField",
+          name: "endCursor",
+          storageKey: null,
+        },
+        {
+          alias: null,
+          args: null,
+          kind: "ScalarField",
+          name: "hasNextPage",
+          storageKey: null,
+        },
+      ],
+      storageKey: null,
+    };
   return {
     fragment: {
       argumentDefinitions: v0 /*:: as any*/,
@@ -109,10 +155,46 @@ const node: ConcreteRequest = (function () {
             v2 /*:: as any*/,
             {
               alias: null,
-              args: null,
-              kind: "ScalarField",
-              name: "manualShelfIds",
-              storageKey: null,
+              args: v3 /*:: as any*/,
+              concreteType: "ShelfConnection",
+              kind: "LinkedField",
+              name: "manualShelves",
+              plural: false,
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "ShelfEdge",
+                  kind: "LinkedField",
+                  name: "edges",
+                  plural: true,
+                  selections: [
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "Shelf",
+                      kind: "LinkedField",
+                      name: "node",
+                      plural: false,
+                      selections: [v2 /*:: as any*/, v4 /*:: as any*/, v5 /*:: as any*/],
+                      storageKey: null,
+                    },
+                    v6 /*:: as any*/,
+                  ],
+                  storageKey: null,
+                },
+                v7 /*:: as any*/,
+              ],
+              storageKey: "manualShelves(first:50)",
+            },
+            {
+              alias: null,
+              args: v3 /*:: as any*/,
+              filters: null,
+              handle: "connection",
+              key: "BookPage_manualShelves",
+              kind: "LinkedHandle",
+              name: "manualShelves",
             },
           ],
           storageKey: null,
@@ -142,13 +224,7 @@ const node: ConcreteRequest = (function () {
                   plural: false,
                   selections: [
                     v2 /*:: as any*/,
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "name",
-                      storageKey: null,
-                    },
+                    v4 /*:: as any*/,
                     {
                       alias: null,
                       args: null,
@@ -163,51 +239,15 @@ const node: ConcreteRequest = (function () {
                       name: "itemCount",
                       storageKey: null,
                     },
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "__typename",
-                      storageKey: null,
-                    },
+                    v5 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
-                {
-                  alias: null,
-                  args: null,
-                  kind: "ScalarField",
-                  name: "cursor",
-                  storageKey: null,
-                },
+                v6 /*:: as any*/,
               ],
               storageKey: null,
             },
-            {
-              alias: null,
-              args: null,
-              concreteType: "PageInfo",
-              kind: "LinkedField",
-              name: "pageInfo",
-              plural: false,
-              selections: [
-                {
-                  alias: null,
-                  args: null,
-                  kind: "ScalarField",
-                  name: "endCursor",
-                  storageKey: null,
-                },
-                {
-                  alias: null,
-                  args: null,
-                  kind: "ScalarField",
-                  name: "hasNextPage",
-                  storageKey: null,
-                },
-              ],
-              storageKey: null,
-            },
+            v7 /*:: as any*/,
           ],
           storageKey: "shelves(first:50)",
         },
@@ -223,7 +263,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "232cfc353c97f5f058cc2e01d61b7cfb7558fcdc3c1902e7c6f81325a9eb8b71",
+      id: "d9dff7146dfd9305ac7b90b7f24898b5f271c9dd822145372dd6d2d1fae5975f",
       metadata: {},
       name: "BookPageShelvesQuery",
       operationKind: "query",

@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<359cf95777a78059557aaaf6bb196de2>>
+ * @generated SignedSource<<09fc8961f4e25bca6756d6f4ab7138c0>>
  * @lightSyntaxTransform
  */
 
@@ -8,13 +8,21 @@
 // @ts-nocheck
 
 import { ReaderFragment } from "relay-runtime";
+export type ManifestationFormat =
+  | "AZW3"
+  | "CBR"
+  | "CBZ"
+  | "EPUB"
+  | "MOBI"
+  | "PDF"
+  | "%future added value";
 import { FragmentRefs } from "relay-runtime";
 export type VersionsTab_editions$data = {
   readonly id: string;
   readonly manifestations: {
     readonly edges: ReadonlyArray<{
       readonly node: {
-        readonly fileFormat: string;
+        readonly fileFormat: ManifestationFormat;
         readonly fileRecord: {
           readonly sizeBytes: number;
         };

@@ -14,6 +14,7 @@ import { z } from "zod";
 import { Lock, X } from "lucide-react";
 import {
   Form,
+  Dialog as AriaDialog,
   FieldError as AriaFieldError,
   TextField,
   Text as AriaText,
@@ -39,6 +40,7 @@ import { ApiError, UpdateBookMetadataFieldsSchema, type UpdateBookMetadataFields
 import { editingFailureAction } from "@/api/graphql";
 import { invalidateAfterMetadataEdit } from "@/lib/relay/library-visit";
 import type { EditMetadataDialogQuery as FormQuery } from "@/lib/relay/__generated__/EditMetadataDialogQuery.graphql";
+import type { EditMetadataDialog_locks$key } from "@/lib/relay/__generated__/EditMetadataDialog_locks.graphql";
 import type {
   EditMetadataDialog_opening$data as FormSnapshot,
   EditMetadataDialog_opening$key,
@@ -48,15 +50,6 @@ import type {
   MetadataPatch,
   UpdateMetadataInput,
 } from "@/lib/relay/__generated__/EditMetadataDialogSaveMutation.graphql";
-import {
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -73,6 +66,7 @@ const formQuery = graphql`
   query EditMetadataDialogQuery($id: ID!) @throwOnFieldError {
     manifestation(id: $id) {
       id
+      ...EditMetadataDialog_locks
       work {
         id
       }
@@ -95,6 +89,12 @@ const openingFragment = graphql`
     isbn10
     isbn13
     isbnMismatch
+  }
+`;
+
+const locksFragment = graphql`
+  fragment EditMetadataDialog_locks on Manifestation @updatable {
+    lockedFields
   }
 `;
 
@@ -209,6 +209,7 @@ function MetadataSheet({
       isDismissable={!pending}
       showCloseButton={false}
       side="right"
+      overlayClassName="supports-backdrop-filter:backdrop-blur-none"
       className="bg-sheet flex flex-col gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[540px]"
     >
       <SheetHeader className="border-hairline shrink-0 border-b px-5 pt-[18px] pb-3.5">
@@ -312,6 +313,7 @@ function EditMetadataForm({
   onDraftChange,
 }: Readonly<EditMetadataFormProps>): ReactElement {
   const environment = useRelayEnvironment();
+  const { manifestation: book } = usePreloadedQuery<FormQuery>(formQuery, queryRef);
   const [opening, setOpening] = useState<(OpeningValues & { generation: number }) | null>(null);
   const [captureReload, setCaptureReload] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -323,6 +325,7 @@ function EditMetadataForm({
     },
     [],
   );
+  if (book == null) throw new Error("Book not found.");
 
   const read = (
     <MetadataOpening
@@ -386,6 +389,7 @@ function EditMetadataForm({
         </ErrorBoundary>
       )}
       <EditMetadataFields
+        book={book}
         key={opening.generation}
         onReload={reload}
         reloading={reloading}
@@ -425,6 +429,7 @@ function MetadataOpening({
 }
 
 type EditMetadataFieldsProps = {
+  book: EditMetadataDialog_locks$key;
   onReload: () => void;
   reloading: boolean;
   reloadError: boolean;
@@ -438,6 +443,7 @@ type EditMetadataFieldsProps = {
 };
 
 function EditMetadataFields({
+  book,
   onReload,
   reloading,
   reloadError,
@@ -500,12 +506,13 @@ function EditMetadataFields({
         updater: (store, response) => {
           const result = response?.updateMetadata;
           if (result?.__typename !== "FieldsLocked") return;
-          const book = store.get(manifestationId);
-          const existing: unknown = book?.getValue("lockedFields");
-          const locks = Array.isArray(existing)
-            ? existing.filter((field): field is string => typeof field === "string")
-            : [];
-          book?.setValue([...new Set([...locks, ...result.fields])], "lockedFields");
+          const { updatableData } = store.readUpdatableFragment<EditMetadataDialog_locks$key>(
+            locksFragment,
+            book,
+          );
+          updatableData.lockedFields = [
+            ...new Set([...updatableData.lockedFields, ...result.fields]),
+          ];
         },
         onCompleted: (response) => {
           resolve(response.updateMetadata);
@@ -575,7 +582,11 @@ function EditMetadataFields({
           return { values, error: null };
         }
         case "StaleBaseline":
-          return { values, error: result.message, recovery: "reload" };
+          return {
+            values,
+            error: "Another session changed this book. Your edits are kept.",
+            recovery: "reload",
+          };
         case "MetadataInvalid":
           return {
             values,
@@ -652,6 +663,7 @@ function EditMetadataFields({
               isReadOnly={pending || state.recovery === "retry"}
               locked={lockedFields.includes(field.name)}
               onChange={(value) => {
+                setClearingFields([]);
                 setDraft((previous) => ({ ...previous, [field.name]: value }));
                 onDraftChange(true);
               }}
@@ -663,6 +675,41 @@ function EditMetadataFields({
             </p>
           ) : null}
         </div>
+        {clearingFields.length > 0 ? (
+          <AriaDialog
+            role="alertdialog"
+            aria-label={`Confirm clearing ${clearingNames}`}
+            className="bg-surface border-border-control mb-4 flex flex-col gap-2.5 rounded-[10px] border p-3 text-[0.8125rem] outline-none"
+          >
+            <p>
+              Clear <strong>{clearingNames}</strong>? Saving removes{" "}
+              {clearingFields.length === 1 ? "its current value" : "their current values"}. While a
+              field is unlocked, enrichment can fill it again.
+            </p>
+            <div className="flex justify-end gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onPress={() => {
+                  setClearingFields([]);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                size="sm"
+                name="confirm_clear"
+                value="true"
+                isPending={pending}
+              >
+                Clear and save
+              </Button>
+            </div>
+          </AriaDialog>
+        ) : null}
         {state.error && !pending && (state.recovery !== "locked" || hasLockedChanges) ? (
           <FieldError>{state.error}</FieldError>
         ) : null}
@@ -704,41 +751,6 @@ function EditMetadataFields({
           </Button>
         </SheetFooter>
       </Form>
-
-      <AlertDialogContent
-        isOpen={clearingFields.length > 0}
-        onOpenChange={(o) => {
-          if (!o) setClearingFields([]);
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>Clear {clearingNames}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Saving removes{" "}
-            {clearingFields.length === 1 ? "its current value" : "their current values"}. While a
-            field is unlocked, enrichment can fill it again.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            isDisabled={pending}
-            onPress={() => {
-              setClearingFields([]);
-            }}
-          >
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            type="submit"
-            form={formId}
-            name="confirm_clear"
-            value="true"
-            isPending={pending}
-          >
-            Clear and save
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
     </MetadataSheet>
   );
 }

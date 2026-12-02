@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<1d1fa618477ef941a769362b2f4a560a>>
+ * @generated SignedSource<<01def06b3a04e489aeb1c628eb34b973>>
  * @lightSyntaxTransform
  */
 
@@ -22,6 +22,14 @@ export type IngestionStatus =
   | "PROCESSING"
   | "SKIPPED"
   | "%future added value";
+export type ManifestationFormat =
+  | "AZW3"
+  | "CBR"
+  | "CBZ"
+  | "EPUB"
+  | "MOBI"
+  | "PDF"
+  | "%future added value";
 export type ValidationStatus =
   | "CLEAN"
   | "DEGRADED"
@@ -33,7 +41,7 @@ import { FragmentRefs } from "relay-runtime";
 export type VersionsTab_book$data = {
   readonly coverUrl: string;
   readonly enrichmentStatus: EnrichmentStatus;
-  readonly fileFormat: string;
+  readonly fileFormat: ManifestationFormat;
   readonly id: string;
   readonly ingestionStatus: IngestionStatus;
   readonly isbn10: string | null | undefined;

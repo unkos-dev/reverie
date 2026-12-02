@@ -62,6 +62,8 @@ import {
 import { Checkbox, CheckboxGroup } from "@/components/ui/checkbox";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import type { BookPage_membership$key } from "@/lib/relay/__generated__/BookPage_membership.graphql";
+import type { BookPageMembershipPaginationQuery } from "@/lib/relay/__generated__/BookPageMembershipPaginationQuery.graphql";
+import { ConnectionHandler } from "relay-runtime";
 import type { BookPageAddShelfMutation } from "@/lib/relay/__generated__/BookPageAddShelfMutation.graphql";
 import type { BookPageRemoveShelfMutation } from "@/lib/relay/__generated__/BookPageRemoveShelfMutation.graphql";
 import type { BookPageShelvesQuery } from "@/lib/relay/__generated__/BookPageShelvesQuery.graphql";
@@ -199,26 +201,32 @@ const bookShelvesQuery = graphql`
 `;
 
 const shelfMembership = graphql`
-  fragment BookPage_membership on Manifestation @throwOnFieldError {
+  fragment BookPage_membership on Manifestation
+  @throwOnFieldError
+  @argumentDefinitions(count: { type: "Int", defaultValue: 50 }, cursor: { type: "String" })
+  @refetchable(queryName: "BookPageMembershipPaginationQuery", preferFetchable: true) {
     id
-    manualShelfIds
+    manualShelves(first: $count, after: $cursor) @connection(key: "BookPage_manualShelves") {
+      edges {
+        node {
+          id
+          name
+        }
+      }
+    }
   }
 `;
 
 const addShelf = graphql`
-  mutation BookPageAddShelfMutation($input: AddShelfItemInput!) {
+  mutation BookPageAddShelfMutation($input: AddShelfItemInput!, $connections: [ID!]!) {
     addShelfItem(input: $input) {
       __typename
       ... on ShelfItemAdded {
-        shelf {
+        shelf @appendNode(connections: $connections, edgeTypeName: "ShelfEdge") {
           id
+          name
           itemCount
           updatedAt
-        }
-        edge {
-          node {
-            ...BookPage_membership
-          }
         }
       }
     }
@@ -226,17 +234,14 @@ const addShelf = graphql`
 `;
 
 const removeShelf = graphql`
-  mutation BookPageRemoveShelfMutation($input: RemoveShelfItemInput!) {
+  mutation BookPageRemoveShelfMutation($input: RemoveShelfItemInput!, $connections: [ID!]!) {
     removeShelfItem(input: $input) {
       __typename
       ... on ShelfItemRemoved {
         shelf {
-          id
+          id @deleteEdge(connections: $connections)
           itemCount
           updatedAt
-        }
-        manifestation {
-          ...BookPage_membership
         }
       }
     }
@@ -505,7 +510,10 @@ function BookInformation({
             loadForm({ id: data.id }, { fetchPolicy });
           }}
           open={editOpen}
-          onOpenChange={setEditOpen}
+          onOpenChange={(open) => {
+            setEditOpen(open);
+            if (!open && !draftRetained) disposeForm();
+          }}
           onDiscard={discardEdit}
           onDraftChange={setDraftRetained}
           lockedFields={data.lockedFields}
@@ -711,6 +719,7 @@ function ReaderStrip({
     if (adding || removing) return;
     const { shelfId, name, checked } = change;
     const input = { shelfId, manifestationId: id };
+    const connections = [ConnectionHandler.getConnectionID(id, "BookPage_manualShelves")];
     const description = checked ? `added to ${name}` : `removed from ${name}`;
     setShelfFeedback({ state: "saving", message: `Saving ${description}…` });
 
@@ -734,7 +743,7 @@ function ReaderStrip({
 
     if (checked) {
       commitAdd({
-        variables: { input },
+        variables: { input, connections },
         onCompleted: ({ addShelfItem }) => {
           if (addShelfItem.__typename === "ShelfItemAdded") succeed();
           else fail();
@@ -743,7 +752,7 @@ function ReaderStrip({
       });
     } else {
       commitRemove({
-        variables: { input },
+        variables: { input, connections },
         onCompleted: ({ removeShelfItem }) => {
           if (removeShelfItem.__typename === "ShelfItemRemoved") succeed();
           else fail();
@@ -1103,22 +1112,57 @@ function ShelfChooser({
   onChange: (change: ShelfChange) => void;
 }>): ReactElement {
   const query = usePreloadedQuery<BookPageShelvesQuery>(bookShelvesQuery, reference);
-  const membership = useFragment<BookPage_membership$key>(shelfMembership, query.manifestation);
-  const { data, hasNext, isLoadingNext, loadNext } = usePaginationFragment<
-    ShelvesListPagePaginationQuery,
-    ShelvesListPage_shelves$key
-  >(shelvesFragment, query);
+  const {
+    data: membership,
+    hasNext,
+    isLoadingNext,
+    loadNext,
+  } = usePaginationFragment<BookPageMembershipPaginationQuery, BookPage_membership$key>(
+    shelfMembership,
+    query.manifestation,
+  );
   const [pageError, setPageError] = useState<Error | null>(null);
   useEffect(() => {
     if (hasNext && !isLoadingNext) loadNext(50, { onComplete: setPageError });
   }, [hasNext, isLoadingNext, loadNext]);
   if (pageError !== null) throw pageError;
   if (membership == null) throw new Error("Book not found.");
-  const { manualShelfIds: selected } = membership;
+  const selected = membership.manualShelves.edges.map(({ node }) => node.id);
+  return (
+    <ShelfPopover stripRef={stripRef} count={hasNext ? undefined : selected.length}>
+      {hasNext ? (
+        <p role="status" className="text-fg-muted">
+          Loading shelves…
+        </p>
+      ) : (
+        <ShelfOptions shelves={query} selected={selected} onChange={onChange} />
+      )}
+    </ShelfPopover>
+  );
+}
+
+function ShelfOptions({
+  shelves,
+  selected,
+  onChange,
+}: Readonly<{
+  shelves: ShelvesListPage_shelves$key;
+  selected: readonly string[];
+  onChange: (change: ShelfChange) => void;
+}>): ReactElement {
+  const { data, hasNext, isLoadingNext, loadNext } = usePaginationFragment<
+    ShelvesListPagePaginationQuery,
+    ShelvesListPage_shelves$key
+  >(shelvesFragment, shelves);
+  const [pageError, setPageError] = useState<Error | null>(null);
+  useEffect(() => {
+    if (hasNext && !isLoadingNext) loadNext(50, { onComplete: setPageError });
+  }, [hasNext, isLoadingNext, loadNext]);
+  if (pageError !== null) throw pageError;
   const manual = data.shelves.edges.map(({ node }) => node).filter((shelf) => !shelf.isSystem);
 
   return (
-    <ShelfPopover stripRef={stripRef} count={selected.length}>
+    <>
       {manual.length > 0 ? (
         <CheckboxGroup
           aria-label="Shelves"
@@ -1157,7 +1201,7 @@ function ShelfChooser({
           </Link>
         </div>
       ) : null}
-    </ShelfPopover>
+    </>
   );
 }
 
@@ -1166,10 +1210,7 @@ function ShelfChips({
 }: Readonly<{ reference: PreloadedQuery<BookPageShelvesQuery> }>): ReactElement | null {
   const query = usePreloadedQuery<BookPageShelvesQuery>(bookShelvesQuery, reference);
   const membership = useFragment<BookPage_membership$key>(shelfMembership, query.manifestation);
-  const data = useFragment<ShelvesListPage_shelves$key>(shelvesFragment, query);
-  const selected = data.shelves.edges
-    .map(({ node }) => node)
-    .filter(({ id }) => membership?.manualShelfIds.includes(id));
+  const selected = membership?.manualShelves.edges.map(({ node }) => node) ?? [];
   if (selected.length === 0) return null;
   return (
     <div className="text-fg-muted flex flex-wrap items-center gap-2 text-[0.8125rem]">

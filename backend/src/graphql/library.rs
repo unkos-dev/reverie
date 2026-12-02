@@ -339,8 +339,8 @@ impl Manifestation {
     async fn pages(&self) -> Option<i32> {
         self.record.detail.pages
     }
-    async fn file_format(&self) -> &str {
-        &self.record.detail.file_format
+    async fn file_format(&self) -> ManifestationFormat {
+        self.record.detail.file_format.into()
     }
     #[graphql(guard = "FileRecordAccess")]
     async fn file_record(&self) -> ManifestationFileRecord {
@@ -349,17 +349,45 @@ impl Manifestation {
             managed_path: self.record.detail.managed_path.clone(),
         }
     }
-    async fn manual_shelf_ids(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<ID>> {
-        Ok(crate::services::shelves::manual_shelf_ids(
-            ctx.data()?,
-            ctx.data()?,
+    #[graphql(
+        complexity = "super::complexity::nested(RelationKind::ManualShelves, first, child_complexity)?"
+    )]
+    async fn manual_shelves(
+        &self,
+        ctx: &Context<'_>,
+        first: i32,
+        after: Option<String>,
+    ) -> async_graphql::Result<Connection<String, Shelf>> {
+        ctx.data::<CurrentUser>()?
+            .require_not_child()
+            .map_err(safe_error)?;
+        let page = relation(
+            ctx,
+            RelationKind::ManualShelves,
             self.record.detail.id,
+            first,
+            after,
         )
-        .await
-        .map_err(safe_error)?
-        .into_iter()
-        .map(id::Shelf::encode)
-        .collect())
+        .await?;
+        let keys = page
+            .edges
+            .iter()
+            .map(|(_, row)| required(row.id).map(ShelfKey))
+            .collect::<async_graphql::Result<Vec<_>>>()?;
+        let records = ctx
+            .data::<RequestLoader>()?
+            .load_many(keys)
+            .await
+            .map_err(|error| batch_error(&error))?;
+        let mut connection = Connection::new(page.has_previous, page.has_next);
+        for (cursor, row) in page.edges {
+            if let Some(record) = records.get(&ShelfKey(required(row.id)?)) {
+                connection
+                    .edges
+                    .push(Edge::new(cursor, Shelf::new(record.clone())?));
+            }
+        }
+        Ok(connection)
     }
     async fn publisher(&self) -> Option<&str> {
         self.record.detail.publisher.as_deref()
@@ -600,6 +628,22 @@ impl async_graphql::Guard for FileRecordAccess {
             ctx.data::<CurrentUser>()
                 .and_then(|user| user.require_not_child().map_err(safe_error)),
         )
+    }
+}
+
+output_enum!(ManifestationFormat { Epub => "EPUB", Pdf => "PDF", Mobi => "MOBI", Azw3 => "AZW3", Cbz => "CBZ", Cbr => "CBR" });
+
+impl From<crate::models::manifestation_format::ManifestationFormat> for ManifestationFormat {
+    fn from(value: crate::models::manifestation_format::ManifestationFormat) -> Self {
+        use crate::models::manifestation_format::ManifestationFormat as Stored;
+        match value {
+            Stored::Epub => Self::Epub,
+            Stored::Pdf => Self::Pdf,
+            Stored::Mobi => Self::Mobi,
+            Stored::Azw3 => Self::Azw3,
+            Stored::Cbz => Self::Cbz,
+            Stored::Cbr => Self::Cbr,
+        }
     }
 }
 

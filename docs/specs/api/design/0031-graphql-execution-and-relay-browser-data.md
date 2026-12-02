@@ -137,9 +137,10 @@ operation begins no write. Output values come from typed server state. ISBN-10, 
 are `String`. Domain validation checks their input and returns field feedback, and a stored year-only publication date
 reads as written. Reading revisions use `ETag` for validators and `DateTime` for timestamps. Reading status and
 contributor role are enums, as are content rating, identifier level, manifestation ingestion, validation and enrichment
-status, and metadata review status. Reading status filters have their own enum with `UNREAD` for a missing status.
-Provider and identifier scheme keys remain strings from their registries. Identifier values depend on scheme and level.
-Metadata field paths retain their spelling for per-field feedback.
+status, and metadata review status. `Manifestation.fileFormat` uses the `ManifestationFormat` enum backed by the stored
+format, with `EPUB`, `PDF`, `MOBI`, `AZW3`, `CBZ` and `CBR` values. Reading status filters have their own enum with
+`UNREAD` for a missing status. Provider and identifier scheme keys remain strings from their registries. Identifier
+values depend on scheme and level. Metadata field paths retain their spelling for per-field feedback.
 
 Search returns nullable `SearchHit.snippet` with ordered `SearchSnippetPart` runs. The server translates search headline
 delimiters into the runs' `text` and `highlighted` fields. The command palette renders the text in ordinary text nodes,
@@ -198,15 +199,15 @@ so nothing is silently truncated. Continuation cursors keep the remainder reacha
 validation. Validation and execution share the same bounds and size validators. Every connection requires an explicit
 non-null `first`. GraphQL ignores `REVERIE_OPDS_PAGE_SIZE`.
 
-| Connection                                           | Maximum `first` |
-| ---------------------------------------------------- | --------------: |
-| Work manifestations                                  |              20 |
-| Work authors and contributors                        |              20 |
-| Work identifiers                                     |              20 |
-| Manifestation genres, moods, identifiers and ratings |              20 |
-| Manifestation tags                                   |              50 |
-| Pending metadata versions                            |              50 |
-| Root books and shelves, series works and shelf items |             100 |
+| Connection                                                           | Maximum `first` |
+| -------------------------------------------------------------------- | --------------: |
+| Work manifestations                                                  |              20 |
+| Work authors and contributors                                        |              20 |
+| Work identifiers                                                     |              20 |
+| Manifestation genres, moods, identifiers and ratings                 |              20 |
+| Manifestation tags                                                   |              50 |
+| Pending metadata versions                                            |              50 |
+| Root books and shelves, manual shelves, series works and shelf items |             100 |
 
 Search costs its shared 20-result bound, suggestions their shared 10-result default and 1-20 clamp, and labels the
 number of IDs requested, with no cap of their own. `librarySummary` validates at most 20 shelf IDs and weights its
@@ -333,8 +334,9 @@ The Book loader also starts the adult account's active tab query. Metadata uses 
 `?tab=versions` parameter. Overview uses `BookPageShelvesQuery` for shelf membership and the shared shelf list. The tab
 selection handler starts the other query with `useQueryLoader` on first selection. The command palette uses the same
 hook from its input handler. A new search or a closed palette releases the preceding reference, so an obsolete search
-contributes no result. The Book edit action starts `EditMetadataDialogQuery`. The edit sheet reads it under Suspense and
-a local error boundary. Explicit Reload uses a `network-only` `fetchQuery` to keep the form mounted until the refreshed
+contributes no result. The Book edit action starts a network-only `EditMetadataDialogQuery` unless a dirty draft is
+retained. An untouched close releases its reference and opening snapshot. The edit sheet reads it under Suspense and a
+local error boundary. Explicit Reload uses a `network-only` `fetchQuery` to keep the form mounted until the refreshed
 revision arrives. The Design "Conditional requests and optimistic concurrency" describes how the dialog captures its
 baseline.
 

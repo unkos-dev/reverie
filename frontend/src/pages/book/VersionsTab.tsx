@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, useTransition, type ReactElement } from "react";
 import { Link, useLocation } from "react-router";
 import { ArrowUpRight, Lock, LockOpen, Pencil } from "lucide-react";
-import { ToggleButton } from "react-aria-components";
+import { Dialog as AriaDialog, ToggleButton } from "react-aria-components";
 import {
   graphql,
   useFragment,
@@ -39,15 +39,6 @@ import type { VersionsTabClearMutation } from "@/lib/relay/__generated__/Version
 import { FieldError } from "@/components/ui/field";
 
 import { ApiError } from "@/api";
-import {
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { CoverArtwork } from "@/components/CoverArtwork";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -75,6 +66,15 @@ const ADDITIONAL_FIELD_LABEL: Partial<Record<string, string>> = {
 };
 
 const UNCLEARABLE = new Set(["title", "contributors.author"]);
+
+function fieldLabel(field: string): string {
+  const known = FIELD_LABEL[field] ?? ADDITIONAL_FIELD_LABEL[field];
+  if (known !== undefined) return known;
+  const identifier = /^identifiers\.(?:work|manifestation)\.(.+)$/.exec(field)?.[1];
+  if (identifier !== undefined)
+    return `${PROPOSAL_SOURCES[identifier] ?? catalogueStatus(identifier)} ID`;
+  return field.split(/[._]/).map(catalogueStatus).join(" ");
+}
 
 const versionsQuery = graphql`
   query VersionsTabQuery($id: ID!, $count: Int = 20, $cursor: String) @throwOnFieldError {
@@ -646,7 +646,7 @@ function FieldGroup({
   const { hash } = useLocation();
   const anchor = `field-${field}`;
   const highlighted = hash === `#${anchor}`;
-  const label = FIELD_LABEL[field] ?? ADDITIONAL_FIELD_LABEL[field] ?? field;
+  const label = fieldLabel(field);
   const canLock = rows.at(0)?.fieldLockable ?? (locked || canonical !== undefined);
   useEffect(() => {
     if (highlighted) sectionRef.current?.scrollIntoView({ block: "start" });
@@ -766,7 +766,7 @@ function FieldGroup({
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1.5 min-[641px]:grid-cols-[140px_minmax(0,1fr)_auto]">
         <h3
           id={`versions-${field}-heading`}
-          className="text-fg-muted font-mono text-xs font-medium wrap-break-word"
+          className="text-fg-muted font-mono text-xs font-medium"
         >
           {label}
         </h3>
@@ -807,6 +807,39 @@ function FieldGroup({
           ) : null}
         </div>
       </header>
+      {confirmOpen ? (
+        <AriaDialog
+          role="alertdialog"
+          aria-label={`Confirm clear ${label}`}
+          className="bg-surface border-border-control flex flex-col gap-2.5 rounded-[10px] border p-3 text-[0.8125rem] outline-none"
+        >
+          <p>
+            Clear <strong>{label}</strong>? This removes its current value. While the field is
+            unlocked, enrichment can fill it again.
+          </p>
+          <div className="flex justify-end gap-1.5">
+            <Button
+              size="xs"
+              variant="outline"
+              onPress={() => {
+                setConfirmOpen(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="xs"
+              variant="destructive"
+              onPress={() => {
+                mutate({ field, action: "clear" });
+                setConfirmOpen(false);
+              }}
+            >
+              Clear value
+            </Button>
+          </div>
+        </AriaDialog>
+      ) : null}
       {lockError !== null ? <FieldError>{lockError}</FieldError> : null}
       <ul className="space-y-1.5 empty:hidden min-[641px]:ml-[152px]">
         {rows.map((row) => (
@@ -833,26 +866,6 @@ function FieldGroup({
       </ul>
 
       <FieldOutcome actionState={actionState} pending={pending} rows={rows} />
-      <AlertDialogContent isOpen={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Clear {label}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This removes its current value. While the field is unlocked, enrichment can fill it
-            again.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onPress={() => {
-              mutate({ field, action: "clear" });
-              setConfirmOpen(false);
-            }}
-          >
-            Clear value
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
     </section>
   );
 }
