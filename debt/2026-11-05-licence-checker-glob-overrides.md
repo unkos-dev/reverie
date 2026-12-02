@@ -2,21 +2,18 @@
 severity: medium
 surfaces: [developer, ci]
 adopted: 2026-11-05
-adopted-because: the licence checker depends on a vulnerable pattern expansion implementation
+adopted-because: graphql-config requires a vulnerable `minimatch` major version
 lift-when-class: dep-unblocks
-lift-when: the licence checker's dependency graph contains no version affected by GHSA-g3hv-75wg-m249 without either override, and a frozen install and all three licence checks pass
+lift-when: graphql-config resolves no `minimatch` version affected by GHSA-g3hv-75wg-m249 or GHSA-c859-jr93-m5j4 without the override, and a frozen install, schema lint and licence checks pass
 ---
 
-# Licence checker glob overrides
+# GraphQL config `minimatch` override
 
-The workspace overrides `glob@13` with `14.0.3` and `minimatch@10` with `11.0.4` to address
-[GHSA-g3hv-75wg-m249](https://github.com/isaacs/minimatch/security/advisories/GHSA-g3hv-75wg-m249). Every affected
-dependency path originates from the root development dependency `license-checker-rseidelsohn`.
+The workspace overrides `minimatch@10` with `11.0.8`. The schema lint tool's dependency `graphql-config` requires
+`minimatch` 10, whose `10.2.6` release is affected by
+[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) and
+[GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4). The matching APIs `graphql-config` uses remain
+available in `minimatch` 11.
 
-The overrides move together. Glob 13 bundles vulnerable `minimatch` code in its default export, and its source
-implementation expects regular expressions where `minimatch` 11 returns `Matcher` objects. Glob 14 supports those
-objects. The other direct `minimatch` consumers use matching APIs that `minimatch` 11 retains.
-
-Remove both overrides when the licence checker's dependency graph resolves no version affected by the advisory without
-them. A frozen install and the existing production licence checks for the root, frontend and website must pass. Delete
-this entry and its README link with the overrides.
+Remove the override when `graphql-config` resolves no version affected by either advisory without it. A frozen install,
+`just js::schema-lint` and `just js::licenses` must pass. Delete this entry and its README link with the override.

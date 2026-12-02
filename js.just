@@ -102,6 +102,42 @@ fmt-check:
 schema-lint:
     vp exec eslint --max-warnings 0 backend/schema.graphql
 
+# Enforce approved production dependency licences across the workspace.
+[group('js')]
+licenses:
+    #!/usr/bin/env bash
+    set -ueo pipefail
+    report="$(mktemp)"
+    trap 'rm -f "$report"' EXIT
+    allowed='MIT;Apache-2.0;ISC;0BSD;BSD-2-Clause;BSD-3-Clause;BlueOak-1.0.0;CC0-1.0;Python-2.0;Unlicense;(MIT OR Apache2)'
+    rc=0
+    for tree in . frontend website; do
+        echo "Checking production dependency licences in ${tree}"
+        if ! (cd "$tree" && vp pm licenses list --json -- --prod) > "$report"; then
+            rc=1
+            continue
+        fi
+        if ! jq -es --arg tree "$tree" --arg allowed "$allowed" '
+            if length != 1 or (.[0] | type) != "object" then
+                error("Invalid licence report for \($tree)")
+            else .[0] end
+            | if any(.[]; type != "array") then error("Invalid licence groups for \($tree)") else . end
+            | [to_entries[] | .key as $license | .value[] | {name, license: $license}] as $packages
+            | if any($packages[]; (.name | type) != "string") then
+                error("Missing package names in licence report for \($tree)")
+            elif $tree != "." and ($packages | length) == 0 then
+                error("No production dependencies reported for \($tree)")
+            else . end
+            | [$packages[]
+                | select(.name | test("^(@img/sharp-libvips|@bruits/satteri|satteri|lightningcss)") | not)
+                | select(.license as $license | $allowed | split(";") | index($license) | not)]
+            | if length > 0 then error("Unapproved dependency licences in \($tree): \(.)") else true end
+        ' "$report"; then
+            rc=1
+        fi
+    done
+    exit "$rc"
+
 # Frontend lint surface: oxlint, stylelint, schema lint, then root-CWD markdownlint.
 [group('js')]
 lint: oxlint stylelint schema-lint markdownlint

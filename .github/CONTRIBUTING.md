@@ -318,6 +318,11 @@ license is outside the permissive allowlist (any GPL/LGPL/AGPL or otherwise unli
 source rather than crates.io will fail the `cargo deny check` run in the `audit` CI job. If you have a legitimate need
 for such a dependency, raise it in the PR so the policy exception can be reviewed.
 
+Production npm dependencies pass `just js::licenses`, which checks pnpm's licence reports against approved complete
+licence strings. An unfamiliar expression fails the gate for review. Named exclusions cover build tools absent from the
+distributed output. The same recipe runs locally and in CI, including the root package if it gains production
+dependencies.
+
 No dependency runs an install script. `allowBuilds` in `pnpm-workspace.yaml` rules on every package that ships one, and
 `strictDepBuilds` fails the install on anything undecided, so a dependency that starts shipping a script stops CI until
 someone rules on it.

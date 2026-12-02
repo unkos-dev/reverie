@@ -81,7 +81,7 @@ build: js::build rust::build website::build
 # audit (online audits included when a GH_TOKEN/GITHUB_TOKEN/
 # ZIZMOR_GITHUB_TOKEN is exported, offline-degraded otherwise, matching CI's
 # token-dependent audits). Still CI-only, and not run here: the docker image build, IaC/SAST/secret
-# scans, npm-license, dependency-review, and the accessibility scan.
+# scans, dependency-review, and the accessibility scan.
 #
 # The accessibility scan is locally runnable but reuses an already-running
 # dev server with no ownership check, so from any checkout that does not own
@@ -106,7 +106,7 @@ preflight-full:
     scripts/gate-run.sh preflight-full \
         rust::guards infra::openapi check rust::doc-lint test \
         rust::sqlx-check rust::schema-check rust::machete rust::deny rust::deny-advisories js::build \
-        js::font-integrity infra::zizmor
+        js::font-integrity js::licenses infra::zizmor
 
 # The same gate as `preflight-full`, minus the lanes CI itself would skip. A
 # frontend-only branch pays for the frontend lanes and the unconditional
