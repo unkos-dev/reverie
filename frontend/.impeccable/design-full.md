@@ -388,8 +388,8 @@ Library draft link takes a soft-accent highlight.
 
 The file record lists format, file size, cover artwork, and the ingestion, enrichment, and validation states as a
 two-column definition list, with the managed path in JetBrains Mono across both columns. An ISBN mismatch appears above the
-list in a soft-error panel. Other editions of the work appear beneath it as `canvas-2` link cards that lift one surface
-step on hover.
+list in a soft-error panel. Other editions of the work appear beneath it as `canvas-2` link cards that lift to `surface-2`
+on hover.
 
 The Edit metadata sheet rests on the sheet ground, with hairline rules under its header and above its footer. Locked
 fields show a Locked label with a lock icon. An ISBN mismatch appears below the fields in a soft-error panel. Saving a
