@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<cfa888bc1f0a98bf479771f06d8f9805>>
- * @relayHash 6cd9a977afc0b224825ad314a14b5487
+ * @generated SignedSource<<75806d74e3a61d091990116a266e583b>>
+ * @relayHash 2b4703d7c3e50bb4029fa63aacbc7407
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 575bdaa8382e98f7693dc4cdf499ea667d97d9ca70b48543aa918c87472857f5
+// @relayRequestID 5eca497d193a89bce16cd04991bc03f374d7ea7e040019a56791efbb19d447e5
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -163,6 +163,20 @@ const node: ConcreteRequest = (function () {
                           alias: null,
                           args: null,
                           kind: "ScalarField",
+                          name: "isSystem",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "itemCount",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
                           name: "__typename",
                           storageKey: null,
                         },
@@ -222,7 +236,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "575bdaa8382e98f7693dc4cdf499ea667d97d9ca70b48543aa918c87472857f5",
+      id: "5eca497d193a89bce16cd04991bc03f374d7ea7e040019a56791efbb19d447e5",
       metadata: {},
       name: "BookPageMembershipPaginationQuery",
       operationKind: "query",
@@ -231,6 +245,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "ad2b62c174ab28e626aa2bd565d980e1";
+(node as any).hash = "3f17a417063184180646c3b118782864";
 
 export default node;

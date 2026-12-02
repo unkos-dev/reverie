@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<3af8ff6799ad0da95b876601875d4260>>
- * @relayHash 549493e0a4b36dc6766c21a65fe52eda
+ * @generated SignedSource<<cf6d1762b55e3df92f0841fd59a335ff>>
+ * @relayHash 0cfdb6291ebb08998c2f4acb63c3bc66
  * @lightSyntaxTransform
  */
 
@@ -8,9 +8,10 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 2d799a7cf823bbabecdf9609b37be4a581e46b0d6dfd9b09c28d01aabdf0c43c
+// @relayRequestID befc451bef1633878e08c8cb250de5cb64b755381daa43e84fa482e5c2169768
 
 import { ConcreteRequest } from "relay-runtime";
+import { FragmentRefs } from "relay-runtime";
 export type AddShelfItemInput = {
   manifestationId: string;
   shelfId: string;
@@ -24,10 +25,7 @@ export type BookPageAddShelfMutation$data = {
     | {
         readonly __typename: "ShelfItemAdded";
         readonly shelf: {
-          readonly id: string;
-          readonly itemCount: number;
-          readonly name: string;
-          readonly updatedAt: string;
+          readonly " $fragmentSpreads": FragmentRefs<"ShelvesListPage_shelf">;
         };
       }
     | {
@@ -65,45 +63,6 @@ const node: ConcreteRequest = (function () {
       kind: "ScalarField",
       name: "__typename",
       storageKey: null,
-    },
-    v4 = {
-      alias: null,
-      args: null,
-      concreteType: "Shelf",
-      kind: "LinkedField",
-      name: "shelf",
-      plural: false,
-      selections: [
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "id",
-          storageKey: null,
-        },
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "name",
-          storageKey: null,
-        },
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "itemCount",
-          storageKey: null,
-        },
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "updatedAt",
-          storageKey: null,
-        },
-      ],
-      storageKey: null,
     };
   return {
     fragment: {
@@ -123,7 +82,24 @@ const node: ConcreteRequest = (function () {
             v3 /*:: as any*/,
             {
               kind: "InlineFragment",
-              selections: [v4 /*:: as any*/],
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Shelf",
+                  kind: "LinkedField",
+                  name: "shelf",
+                  plural: false,
+                  selections: [
+                    {
+                      args: null,
+                      kind: "FragmentSpread",
+                      name: "ShelvesListPage_shelf",
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
               type: "ShelfItemAdded",
               abstractKey: null,
             },
@@ -152,7 +128,45 @@ const node: ConcreteRequest = (function () {
             {
               kind: "InlineFragment",
               selections: [
-                v4 /*:: as any*/,
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Shelf",
+                  kind: "LinkedField",
+                  name: "shelf",
+                  plural: false,
+                  selections: [
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "id",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "name",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "isSystem",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "itemCount",
+                      storageKey: null,
+                    },
+                  ],
+                  storageKey: null,
+                },
                 {
                   alias: null,
                   args: null,
@@ -184,7 +198,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "2d799a7cf823bbabecdf9609b37be4a581e46b0d6dfd9b09c28d01aabdf0c43c",
+      id: "befc451bef1633878e08c8cb250de5cb64b755381daa43e84fa482e5c2169768",
       metadata: {},
       name: "BookPageAddShelfMutation",
       operationKind: "mutation",
@@ -193,6 +207,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "f217912735c9b7922f05f03ede2cc638";
+(node as any).hash = "8ef0123be1ff4af2aa367d2fa6333062";
 
 export default node;

@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<61086d1ee6eea2905cf0cd235ebf0a03>>
- * @relayHash 07ad8c16cee57c12f361a39ffe1e878e
+ * @generated SignedSource<<a569fda08196c621f905a730017c0d6d>>
+ * @relayHash 4f0891d13317ddcf35d3eda56c5cf024
  * @lightSyntaxTransform
  */
 
@@ -8,9 +8,10 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID f2b04a41c3d6f6308199332e67bf356041b32a7838092f9e06331f0b2bc5c12f
+// @relayRequestID b32e0fbdb9424f12ae05886551bb6f2149034a23731cfd3c5c026cee6e6881ec
 
 import { ConcreteRequest } from "relay-runtime";
+import { FragmentRefs } from "relay-runtime";
 export type RemoveShelfItemInput = {
   manifestationId: string;
   shelfId: string;
@@ -25,8 +26,7 @@ export type BookPageRemoveShelfMutation$data = {
         readonly __typename: "ShelfItemRemoved";
         readonly shelf: {
           readonly id: string;
-          readonly itemCount: number;
-          readonly updatedAt: string;
+          readonly " $fragmentSpreads": FragmentRefs<"ShelvesListPage_shelf">;
         };
       }
     | {
@@ -71,20 +71,6 @@ const node: ConcreteRequest = (function () {
       kind: "ScalarField",
       name: "id",
       storageKey: null,
-    },
-    v5 = {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "itemCount",
-      storageKey: null,
-    },
-    v6 = {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "updatedAt",
-      storageKey: null,
     };
   return {
     fragment: {
@@ -112,7 +98,14 @@ const node: ConcreteRequest = (function () {
                   kind: "LinkedField",
                   name: "shelf",
                   plural: false,
-                  selections: [v4 /*:: as any*/, v5 /*:: as any*/, v6 /*:: as any*/],
+                  selections: [
+                    v4 /*:: as any*/,
+                    {
+                      args: null,
+                      kind: "FragmentSpread",
+                      name: "ShelvesListPage_shelf",
+                    },
+                  ],
                   storageKey: null,
                 },
               ],
@@ -169,8 +162,28 @@ const node: ConcreteRequest = (function () {
                         },
                       ],
                     },
-                    v5 /*:: as any*/,
-                    v6 /*:: as any*/,
+                    v4 /*:: as any*/,
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "name",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "isSystem",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "itemCount",
+                      storageKey: null,
+                    },
                   ],
                   storageKey: null,
                 },
@@ -184,7 +197,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "f2b04a41c3d6f6308199332e67bf356041b32a7838092f9e06331f0b2bc5c12f",
+      id: "b32e0fbdb9424f12ae05886551bb6f2149034a23731cfd3c5c026cee6e6881ec",
       metadata: {},
       name: "BookPageRemoveShelfMutation",
       operationKind: "mutation",
@@ -193,6 +206,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "61bbc6b4f9c4288cb847c4e87d34599f";
+(node as any).hash = "9103885da198c0f9ca6e3d93217f2a06";
 
 export default node;

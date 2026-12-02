@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<9cce210215baef87485943df86405a9a>>
+ * @generated SignedSource<<e9fbe802bbe8c75f77ea001cdd4ffd25>>
  * @lightSyntaxTransform
  */
 
@@ -13,10 +13,7 @@ export type ShelvesListPage_shelves$data = {
   readonly shelves: {
     readonly edges: ReadonlyArray<{
       readonly node: {
-        readonly id: string;
-        readonly isSystem: boolean;
-        readonly itemCount: number;
-        readonly name: string;
+        readonly " $fragmentSpreads": FragmentRefs<"ShelvesListPage_shelf">;
       };
     }>;
   };
@@ -95,32 +92,9 @@ const node: ReaderFragment = (function () {
                 plural: false,
                 selections: [
                   {
-                    alias: null,
                     args: null,
-                    kind: "ScalarField",
-                    name: "id",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "name",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "isSystem",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "itemCount",
-                    storageKey: null,
+                    kind: "FragmentSpread",
+                    name: "ShelvesListPage_shelf",
                   },
                   {
                     alias: null,
@@ -176,6 +150,6 @@ const node: ReaderFragment = (function () {
   };
 })();
 
-(node as any).hash = "0bf59a73f4ed7b646181bec035129df1";
+(node as any).hash = "0f60ad855534e3c449fc00b7aaa99ac1";
 
 export default node;

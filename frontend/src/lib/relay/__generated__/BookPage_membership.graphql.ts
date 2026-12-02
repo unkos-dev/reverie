@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<aeeafb5d200f4758e821e27233dbe56f>>
+ * @generated SignedSource<<e65c91368e8235eee9c96353af89e21b>>
  * @lightSyntaxTransform
  */
 
@@ -15,7 +15,7 @@ export type BookPage_membership$data = {
     readonly edges: ReadonlyArray<{
       readonly node: {
         readonly id: string;
-        readonly name: string;
+        readonly " $fragmentSpreads": FragmentRefs<"ShelvesListPage_shelf">;
       };
     }>;
   };
@@ -107,11 +107,9 @@ const node: ReaderFragment = (function () {
                 selections: [
                   v1 /*:: as any*/,
                   {
-                    alias: null,
                     args: null,
-                    kind: "ScalarField",
-                    name: "name",
-                    storageKey: null,
+                    kind: "FragmentSpread",
+                    name: "ShelvesListPage_shelf",
                   },
                   {
                     alias: null,
@@ -167,6 +165,6 @@ const node: ReaderFragment = (function () {
   };
 })();
 
-(node as any).hash = "ad2b62c174ab28e626aa2bd565d980e1";
+(node as any).hash = "3f17a417063184180646c3b118782864";
 
 export default node;

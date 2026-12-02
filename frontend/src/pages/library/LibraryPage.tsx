@@ -22,6 +22,9 @@ import type { LibraryPageLabelsRefetchQuery as LabelsRefetch } from "@/lib/relay
 import shelvesFragment, {
   type ShelvesListPage_shelves$key,
 } from "@/lib/relay/__generated__/ShelvesListPage_shelves.graphql";
+import shelfFragment, {
+  type ShelvesListPage_shelf$key,
+} from "@/lib/relay/__generated__/ShelvesListPage_shelf.graphql";
 import type { ShelvesListPagePaginationQuery as ShelvesPagination } from "@/lib/relay/__generated__/ShelvesListPagePaginationQuery.graphql";
 import type {
   LibraryPage_rows$data,
@@ -584,7 +587,10 @@ function LibraryContent({
         },
       });
   }, [shelvesFailure, moreShelves, loadingShelves, loadShelves]);
-  const shelves = shelfData.shelves.edges.map((edge) => edge.node);
+  const shelves = useFragment<ShelvesListPage_shelf$key>(
+    shelfFragment,
+    shelfData.shelves.edges.map((edge) => edge.node),
+  );
   const shelvesError = shelvesFailure !== null;
   const railShelves = {
     items: shelves,

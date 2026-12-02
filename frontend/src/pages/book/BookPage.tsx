@@ -71,6 +71,9 @@ import type { ShelvesListPagePaginationQuery } from "@/lib/relay/__generated__/S
 import shelvesFragment, {
   type ShelvesListPage_shelves$key,
 } from "@/lib/relay/__generated__/ShelvesListPage_shelves.graphql";
+import shelfFragment, {
+  type ShelvesListPage_shelf$key,
+} from "@/lib/relay/__generated__/ShelvesListPage_shelf.graphql";
 import { editingFailureAction } from "@/api/graphql";
 import { invalidateLibraryVisits } from "@/lib/relay/library-visit";
 import { cn } from "@/lib/utils";
@@ -210,7 +213,7 @@ const shelfMembership = graphql`
       edges {
         node {
           id
-          name
+          ...ShelvesListPage_shelf
         }
       }
     }
@@ -223,10 +226,7 @@ const addShelf = graphql`
       __typename
       ... on ShelfItemAdded {
         shelf @appendNode(connections: $connections, edgeTypeName: "ShelfEdge") {
-          id
-          name
-          itemCount
-          updatedAt
+          ...ShelvesListPage_shelf
         }
       }
     }
@@ -240,8 +240,7 @@ const removeShelf = graphql`
       ... on ShelfItemRemoved {
         shelf {
           id @deleteEdge(connections: $connections)
-          itemCount
-          updatedAt
+          ...ShelvesListPage_shelf
         }
       }
     }
@@ -1159,7 +1158,10 @@ function ShelfOptions({
     if (hasNext && !isLoadingNext) loadNext(50, { onComplete: setPageError });
   }, [hasNext, isLoadingNext, loadNext]);
   if (pageError !== null) throw pageError;
-  const manual = data.shelves.edges.map(({ node }) => node).filter((shelf) => !shelf.isSystem);
+  const manual = useFragment<ShelvesListPage_shelf$key>(
+    shelfFragment,
+    data.shelves.edges.map(({ node }) => node),
+  ).filter((shelf) => !shelf.isSystem);
 
   return (
     <>
@@ -1210,7 +1212,10 @@ function ShelfChips({
 }: Readonly<{ reference: PreloadedQuery<BookPageShelvesQuery> }>): ReactElement | null {
   const query = usePreloadedQuery<BookPageShelvesQuery>(bookShelvesQuery, reference);
   const membership = useFragment<BookPage_membership$key>(shelfMembership, query.manifestation);
-  const selected = membership?.manualShelves.edges.map(({ node }) => node) ?? [];
+  const selected = useFragment<ShelvesListPage_shelf$key>(
+    shelfFragment,
+    membership?.manualShelves.edges.map(({ node }) => node) ?? [],
+  );
   if (selected.length === 0) return null;
   return (
     <div className="text-fg-muted flex flex-wrap items-center gap-2 text-[0.8125rem]">
