@@ -151,8 +151,7 @@ const lockMutation = graphql`
       __typename
       ... on MetadataFieldLockAdded {
         manifestation {
-          id
-          lockedFields
+          ...VersionsTab_book
         }
       }
       ... on MetadataInvalid {
@@ -171,8 +170,7 @@ const unlockMutation = graphql`
       __typename
       ... on MetadataFieldLockRemoved {
         manifestation {
-          id
-          lockedFields
+          ...VersionsTab_book
         }
       }
       ... on MetadataInvalid {

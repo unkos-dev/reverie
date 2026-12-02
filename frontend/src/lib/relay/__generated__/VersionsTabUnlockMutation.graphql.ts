@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<e7586779391906536d9186c8a59b16a5>>
- * @relayHash b789f6971cae294148b6125afdca9445
+ * @generated SignedSource<<6121e62d8e0de2c52dcdbbc8f503a30d>>
+ * @relayHash 85a32b5dc2a76c16649f6fcbfd1e4e7b
  * @lightSyntaxTransform
  */
 
@@ -8,9 +8,10 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID de2d6c8bcb91323aef016ff7513dc2cc4203bac65f6f14e52c8289d9211b1cc9
+// @relayRequestID c52d8f519305766569863e6bf104bec8b6e4fdec41f4263843aa30e1af3a13cf
 
 import { ConcreteRequest } from "relay-runtime";
+import { FragmentRefs } from "relay-runtime";
 export type UnlockMetadataFieldInput = {
   fieldName: string;
   id: string;
@@ -23,8 +24,7 @@ export type VersionsTabUnlockMutation$data = {
     | {
         readonly __typename: "MetadataFieldLockRemoved";
         readonly manifestation: {
-          readonly id: string;
-          readonly lockedFields: ReadonlyArray<string>;
+          readonly " $fragmentSpreads": FragmentRefs<"VersionsTab_book">;
         };
       }
     | {
@@ -56,6 +56,20 @@ const node: ConcreteRequest = (function () {
     ],
     v1 = [
       {
+        kind: "Variable",
+        name: "input",
+        variableName: "input",
+      },
+    ],
+    v2 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "__typename",
+      storageKey: null,
+    },
+    v3 = [
+      {
         alias: null,
         args: null,
         kind: "ScalarField",
@@ -63,83 +77,70 @@ const node: ConcreteRequest = (function () {
         storageKey: null,
       },
     ],
-    v2 = [
-      {
-        alias: null,
-        args: [
-          {
-            kind: "Variable",
-            name: "input",
-            variableName: "input",
-          },
-        ],
-        concreteType: null,
-        kind: "LinkedField",
-        name: "unlockMetadataField",
-        plural: false,
-        selections: [
-          {
-            alias: null,
-            args: null,
-            kind: "ScalarField",
-            name: "__typename",
-            storageKey: null,
-          },
-          {
-            kind: "InlineFragment",
-            selections: [
-              {
-                alias: null,
-                args: null,
-                concreteType: "Manifestation",
-                kind: "LinkedField",
-                name: "manifestation",
-                plural: false,
-                selections: [
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "id",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "lockedFields",
-                    storageKey: null,
-                  },
-                ],
-                storageKey: null,
-              },
-            ],
-            type: "MetadataFieldLockRemoved",
-            abstractKey: null,
-          },
-          {
-            kind: "InlineFragment",
-            selections: v1 /*:: as any*/,
-            type: "MetadataInvalid",
-            abstractKey: null,
-          },
-          {
-            kind: "InlineFragment",
-            selections: v1 /*:: as any*/,
-            type: "NotFound",
-            abstractKey: null,
-          },
-        ],
-        storageKey: null,
-      },
-    ];
+    v4 = {
+      kind: "InlineFragment",
+      selections: v3 /*:: as any*/,
+      type: "MetadataInvalid",
+      abstractKey: null,
+    },
+    v5 = {
+      kind: "InlineFragment",
+      selections: v3 /*:: as any*/,
+      type: "NotFound",
+      abstractKey: null,
+    },
+    v6 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "id",
+      storageKey: null,
+    };
   return {
     fragment: {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Fragment",
       metadata: null,
       name: "VersionsTabUnlockMutation",
-      selections: v2 /*:: as any*/,
+      selections: [
+        {
+          alias: null,
+          args: v1 /*:: as any*/,
+          concreteType: null,
+          kind: "LinkedField",
+          name: "unlockMetadataField",
+          plural: false,
+          selections: [
+            v2 /*:: as any*/,
+            {
+              kind: "InlineFragment",
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Manifestation",
+                  kind: "LinkedField",
+                  name: "manifestation",
+                  plural: false,
+                  selections: [
+                    {
+                      args: null,
+                      kind: "FragmentSpread",
+                      name: "VersionsTab_book",
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
+              type: "MetadataFieldLockRemoved",
+              abstractKey: null,
+            },
+            v4 /*:: as any*/,
+            v5 /*:: as any*/,
+          ],
+          storageKey: null,
+        },
+      ],
       type: "Mutation",
       abstractKey: null,
     },
@@ -148,10 +149,168 @@ const node: ConcreteRequest = (function () {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Operation",
       name: "VersionsTabUnlockMutation",
-      selections: v2 /*:: as any*/,
+      selections: [
+        {
+          alias: null,
+          args: v1 /*:: as any*/,
+          concreteType: null,
+          kind: "LinkedField",
+          name: "unlockMetadataField",
+          plural: false,
+          selections: [
+            v2 /*:: as any*/,
+            {
+              kind: "InlineFragment",
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Manifestation",
+                  kind: "LinkedField",
+                  name: "manifestation",
+                  plural: false,
+                  selections: [
+                    v6 /*:: as any*/,
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "coverUrl",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "fileFormat",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "isbnMismatch",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "lockedFields",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "ingestionStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "enrichmentStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "validationStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "isbn10",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "isbn13",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "publisher",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "publicationDate",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "pages",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "Work",
+                      kind: "LinkedField",
+                      name: "work",
+                      plural: false,
+                      selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "title",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "subtitle",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "description",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "language",
+                          storageKey: null,
+                        },
+                        v6 /*:: as any*/,
+                      ],
+                      storageKey: null,
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
+              type: "MetadataFieldLockRemoved",
+              abstractKey: null,
+            },
+            v4 /*:: as any*/,
+            v5 /*:: as any*/,
+          ],
+          storageKey: null,
+        },
+      ],
     },
     params: {
-      id: "de2d6c8bcb91323aef016ff7513dc2cc4203bac65f6f14e52c8289d9211b1cc9",
+      id: "c52d8f519305766569863e6bf104bec8b6e4fdec41f4263843aa30e1af3a13cf",
       metadata: {},
       name: "VersionsTabUnlockMutation",
       operationKind: "mutation",
@@ -160,6 +319,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "56fb51255eedcc0df2c67c9f4a396ad9";
+(node as any).hash = "070288aee5be4e79bc6b5a31f9b27392";
 
 export default node;
