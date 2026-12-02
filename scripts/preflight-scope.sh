@@ -85,7 +85,7 @@ done
 # drift signal (someone added a CI gate without deciding its local story), not
 # something to silently ignore.
 #
-# iac, docker and npm are deliberately empty. Their CI jobs
+# iac and docker are deliberately empty. Their CI jobs
 # need a built image, a scanner container, or a registry token, so there is no
 # faithful local lane to run; `just preflight-full` never ran them either.
 lanes_for() {
@@ -97,7 +97,8 @@ lanes_for() {
     website) printf '%s\n' website::check ;;
     workflows) printf '%s\n' infra::zizmor ;;
     openapi) printf '%s\n' infra::openapi ;;
-    iac | docker | npm) : ;;
+    npm) printf '%s\n' js::licenses ;;
+    iac | docker) : ;;
     *) return 1 ;;
   esac
 }
@@ -130,6 +131,7 @@ LANE_ORDER=(
   js::test
   js::build
   js::font-integrity
+  js::licenses
   website::check
   infra::zizmor
 )

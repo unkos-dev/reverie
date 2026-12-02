@@ -55,7 +55,6 @@ overrides:
   vite@*: "catalog:"
   vitest@*: "catalog:"
   form-data: "4.0.6"
-  "glob@13": "14.0.6"
   "minimatch@10": "11.0.8"
 
 patchedDependencies:

@@ -122,6 +122,7 @@ npm:
   - "pnpm-workspace.yaml"
   - "frontend/package.json"
   - "website/package.json"
+  - "js.just"
   - ".github/workflows/ci.yml"
   - ".github/workflows/deps.yml"
   - ".github/actions/setup/**"
