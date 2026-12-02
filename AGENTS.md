@@ -90,7 +90,7 @@ These are absolute invariants for the Reverie repository.
 <security_reference>
 
 - **Industry standards are binding:** Treat authoritative industry security and protocol standards (such as OWASP ASVS
-  5.0 and Cheat Sheets, NIST SP 800-63B-4, IETF RFCs, and W3C specifications) as binding during planning,
+  5.0 Level 2 and Cheat Sheets, NIST SP 800-63B-4, IETF RFCs, and W3C specifications) as binding during planning,
   implementation, and review whenever work touches security-relevant areas: authentication, authorisation, sessions,
   secrets, input handling, file I/O, XML parsing, serialisation, logging, client-side web security, outbound HTTP,
   response headers, and supply-chain controls.

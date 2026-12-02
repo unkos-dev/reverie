@@ -151,7 +151,7 @@
       {
         "id": "security-load-bearing",
         "severity": "high",
-        "rule": "Reverie is open-source and self-hosted. Threat model is a multi-user exposed instance, not a private homelab. Treat authoritative industry standards (OWASP ASVS 5.0 and Cheat Sheets, NIST SP 800-63B-4, IETF RFCs, and W3C specifications) as binding for authentication, authorisation, sessions, secrets, input handling, file I/O, XML parsing, serialisation, logging, client-side web security, outbound HTTP, response headers, and supply-chain controls. Flag any undocumented departure from an applicable standard; approved departures must record their rationale and compensating controls in the governing Specful ADR, Requirement, or Design."
+        "rule": "Reverie is open-source and self-hosted. Threat model is a multi-user exposed instance, not a private homelab. Treat authoritative industry standards (OWASP ASVS 5.0 Level 2 and Cheat Sheets, NIST SP 800-63B-4, IETF RFCs, and W3C specifications) as binding for authentication, authorisation, sessions, secrets, input handling, file I/O, XML parsing, serialisation, logging, client-side web security, outbound HTTP, response headers, and supply-chain controls. Flag any undocumented departure from an applicable standard; approved departures must record their rationale and compensating controls in the governing Specful ADR, Requirement, or Design."
       },
       {
         "id": "chrono-not-time",
