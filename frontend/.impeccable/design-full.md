@@ -220,7 +220,7 @@ The Book title uses the display face at `clamp(1.85rem, 1.3rem + 2.2vw, 3.25rem)
 -0.032em tracking, with balanced wrapping and hyphenation. The Metadata tab heading uses the same treatment at
 `clamp(1.35rem, 1.05rem + 1vw, 1.85rem)`. Description prose is 16.5px at 1.7 line height within 65ch; its first
 paragraph is 18.5px in the foreground colour, and later paragraphs are muted. Section headings on the Metadata tab are
-18px at weight 600. Field names, identifiers, and proposal sources use JetBrains Mono at 11 to 12px.
+18px at weight 600. The publication imprint, field names, and proposal sources use JetBrains Mono at 11 to 12px.
 
 **The fluid heading rule.** Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
 
@@ -372,9 +372,9 @@ button opens a popover of shelves and shows the membership count in a soft-accen
 muted explanation line while they are unavailable. Save results appear inside the strip as a pulsing accent dot while
 pending, an accent check on success, or an error icon with Retry and Dismiss.
 
-Below the strip, recorded reading dates sit in a muted 12px row. The description follows, then shelf memberships as
-soft-accent pills with 16px corners, the identifier line in JetBrains Mono with faint separators, and tags as outline
-badges.
+Below the strip, recorded reading dates sit in a muted 12px row. The description follows. Below a hairline rule, the
+publication imprint (publisher, year, pages, language, and format) runs as one muted JetBrains Mono line with faint
+slash separators, then shelf memberships as soft-accent pills with 16px corners, and tags as outline badges.
 
 ### Book metadata and edit sheet
 
