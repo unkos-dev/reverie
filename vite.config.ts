@@ -26,7 +26,6 @@ export default defineConfig({
       "CHANGELOG.md",
       "backend/.sqlx/",
       "frontend/src/components/ui/",
-      "docs/security/codeguard/",
       "backend/config.schema.json",
       "website/src/content/docs/reference/configuration.mdx",
       "backend/openapi.json",

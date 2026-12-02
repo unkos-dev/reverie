@@ -322,19 +322,15 @@ zero (the prelude check); an archive-size cap runs before the file is read; a de
 end-of-central-directory record before any header is parsed; the central-directory iteration itself is counted and
 refuses at the cap regardless of what the end record declared; and a per-entry and an aggregate uncompressed-size cap
 bound decompression. No archive found inside an EPUB entry is ever opened by any layer in this subject, so no
-nesting-depth bound is needed. This subject extracts nothing to a generated filename and opens no database connection of
-its own; the register's remaining compensating controls belong to the calling pipelines, chiefly the Design "Ingestion
-pipeline".
+nesting-depth bound is needed. This subject extracts nothing to disk and opens no database connection of its own;
+remaining ZIP-handling controls (generated storage filenames outside the web root, the dedicated `reverie_ingestion`
+database pool, and capability-bounded source cleanup) belong to the calling pipelines in
+[Ingestion pipeline](0013-ingestion-pipeline.md), [Covers](0015-covers.md) and
+[Row-level security and database context](../../security/design/0004-row-level-security-and-database-context.md).
 
 The `mimetype` entry's five OCF container rules are conformance, not a defence against hostile input: a `mimetype` entry
 in the wrong position, compressed, carrying an extra field, or holding the wrong content does not let an archive evade
 any of this subject's other checks, or do anything a compliant archive could not already do; the rules exist so the
 archive opens correctly in every e-reader that enforces them strictly, and every finding is `Repaired`, never
 `Irrecoverable`. The size, count, compression-method, encryption, path-safety, duplicate-name, and prelude checks in
-Layer 1, by contrast, each bound what an archive can make this subject or a downstream consumer do before extraction,
-and are the controls the deviation register's compensating-controls list is about.
-
-## More information
-
-- [CodeGuard deviation register](../../../security/codeguard/README.md), deviation 4: the compensating controls this
-  subject implements for processing ZIP archives, and the ones a neighbouring subject implements instead.
+Layer 1, by contrast, each bound what an archive can make this subject or a downstream consumer do before extraction.

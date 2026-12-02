@@ -251,8 +251,8 @@ guessing attack cannot use response timing to recover the stored value.
 `SameSite=Lax` on the session cookie (the Design "Sessions") and the API Content Security Policy (the Design "Response
 security headers and CSP") are both additional layers against the same cross-site-request class this synchronizer token
 defends against directly; this subject does not depend on either being correctly configured, and neither substitutes for
-the header check if it were removed. The CodeGuard deviation register records `SameSite=Lax` itself as an accepted
-deviation from a stricter default, with its own compensating-controls rationale, which this subject does not restate.
+the header check if it were removed. [Sessions](../../accounts/design/0011-sessions.md) records the rationale and
+compensating controls for choosing `SameSite=Lax` over `SameSite=Strict`.
 
 Seven mutating routes take no body: `POST /auth/logout`, the enrichment trigger and dry-run `POST`s, the ingestion scan
 `POST`, and the three `DELETE`s (a token, a shelf, a shelf item). The JSON-only extractor that keeps a cross-site HTML
@@ -267,8 +267,3 @@ Reverie challenges with `Basic` on the OPDS routes alone, no mutating route exis
 An operator's own deployment cannot weaken this check: there are no environment variables or settings that alter
 `csrf_required`'s behaviour, and the exemption for Basic- and Bearer-authenticated OPDS clients and device-token
 consumers is fixed by credential type in code, not configurable per instance.
-
-## More information
-
-- [CodeGuard deviation register](../../../security/codeguard/README.md), deviation 2: `SameSite=Lax` instead of
-  `Strict`, the session-cookie layer alongside this subject's synchronizer token.

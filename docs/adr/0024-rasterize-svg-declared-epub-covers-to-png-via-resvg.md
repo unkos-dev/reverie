@@ -111,10 +111,8 @@ Text rendering is disabled to avoid font discovery, shaping dependencies and bun
   [resvg#647](https://github.com/linebender/resvg/issues/647) (no built-in dimension limits), and the pinned 0.47 parser
   source; neither `roxmltree` nor `usvg` guards element-nesting recursion, so parsing uses `allow_dtd: false` and
   nesting is bounded on the raw bytes.
-- Security checklists consulted:
-  [XML and serialization](../../docs/security/codeguard/codeguard-0-xml-and-serialization.md),
-  [file handling and uploads](../../docs/security/codeguard/codeguard-0-file-handling-and-uploads.md); threat-model
-  stance: the multi-user exposed instance.
+- Threat-model stance: the multi-user exposed instance, applying OWASP XML external entity prevention and file-upload
+  hardening guidance.
 - Sibling ADR:
   [Backend auxiliary crates: axum-extra, serde_with, and subtle](./0009-backend-auxiliary-crates-axum-extra-serde-with-and-subtle.md).
 - Dependency declaration: [`backend/Cargo.toml`](../../backend/Cargo.toml).

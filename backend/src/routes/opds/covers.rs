@@ -43,9 +43,9 @@ const COVER_MAX_AGE_SECS: u32 = 86_400;
 /// cross-user replay.
 const COVER_VARY: &str = "Authorization, Cookie";
 
-/// `Cache-Control` for cover responses. `private` (not `no-store`) — covers are
-/// RLS-scoped images, not credentials, and `codeguard-0-http-headers.md`
-/// reserves `no-store` for sensitive data. Cross-user cache replay is handled
+/// `Cache-Control` for cover responses. `private` (not `no-store`): covers are
+/// RLS-scoped images, not credentials, and RFC 9111 and OWASP caching guidance
+/// reserve `no-store` for sensitive data. Cross-user cache replay is handled
 /// by [`COVER_VARY`], not by suppressing caching. See
 /// `docs/adr/0025-cover-cache-headers-ingest-pre-warm-and-jpeg-thumbnails.md`.
 fn cover_cache_control() -> String {

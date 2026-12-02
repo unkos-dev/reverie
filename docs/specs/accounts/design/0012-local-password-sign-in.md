@@ -343,13 +343,13 @@ source change to that literal, not a crafted request body.
 bootstrap or the startup environment seed. Policy rejection precedes hashing and credential mutation; existing
 credentials remain usable without a forced reset.
 
-CodeGuard deviation 5 in `docs/security/codeguard/README.md` records that Reverie ships no first-party MFA and that the
-local password path is single-factor, listing Argon2id hashing, the two rate-limiting mechanisms and constant-work
-verification among its compensating controls; this Design is the mechanism behind that entry.
+Reverie ships no first-party MFA (TOTP or recovery codes). The local password path is single-factor so a self-hosted
+instance can run without an external identity provider; operators who require multi-factor authentication configure OIDC
+and enforce it at the provider. Compensating controls on the local password path are Argon2id hashing (`m=19456`, `t=2`,
+`p=1`), per-source rate limiting, database-backed per-account admission throttling, constant-work verification, and
+bootstrap-only first-administrator creation.
 
 ## More information
 
 - [Reference configuration](../../../../website/src/content/docs/reference/configuration.mdx): the generated
   `REVERIE_LOGIN_RATE_PER_MIN`, `REVERIE_AUTH_HASH_CONCURRENCY` and `REVERIE_PASSWORD_*` field reference.
-- [CodeGuard deviation register](../../../security/codeguard/README.md), deviation 5: Reverie's single-factor local
-  authentication posture and its compensating controls.

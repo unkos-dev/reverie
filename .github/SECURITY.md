@@ -47,9 +47,10 @@ Reverie is designed around a multi-user instance exposed to the public internet.
 deployments still benefit from the defaults, but they aren't the primary target — decisions about defaults lean toward
 the exposed case.
 
-Security-relevant rules for this repo are tracked in [`docs/security/codeguard/`](../docs/security/codeguard/), which
-imports Project CodeGuard's core categories. That's the nearest thing to a canonical reference for what we consider
-reasonable care here.
+Reverie treats authoritative industry security and protocol standards as binding for security-relevant work, including
+OWASP ASVS 5.0 and the OWASP Cheat Sheet Series, NIST SP 800-63B-4, IETF RFCs, and W3C specifications. Approved
+departures, their rationale, and their compensating controls live in the governing specification under
+[`docs/specs/`](../docs/specs/) or decision record under [`docs/adr/`](../docs/adr/).
 
 ## Safe harbour
 
