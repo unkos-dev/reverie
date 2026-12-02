@@ -246,7 +246,7 @@ test("retains refused input and reloads the Book dialog onto the current revisio
   await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Draft from reopened dialog");
 });
 
-// Data loss boundary: clearing a populated value requires explicit confirmation.
+// Data loss boundary and focus-loss incident: cancelling a clear preserves input and focus.
 test("cancelling a populated-field clear keeps the edit and sends nothing; confirmation saves null", async () => {
   const writes: z.infer<typeof saveSchema>[] = [];
   const current = snapshot();
@@ -265,6 +265,9 @@ test("cancelling a populated-field clear keeps the edit and sends nothing; confi
   await userEvent.click(confirmation.getByRole("button", { name: "Cancel", exact: true }));
   expect(writes).toHaveLength(0);
   await expect.element(page.getByLabelText("Subtitle")).toHaveValue("");
+  await expect
+    .element(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }))
+    .toHaveFocus();
   await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
   await userEvent.click(confirmation.getByRole("button", { name: "Clear and save" }));
   await vi.waitFor(() => {

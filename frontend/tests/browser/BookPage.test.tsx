@@ -16,8 +16,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 describe("BookPage", () => {
-  // Data loss boundary: dismissing a destructive field confirmation sends no mutation.
-  test("Clear on a draft field asks first and Cancel sends nothing", async () => {
+  // Data loss boundary and focus-loss incident: Cancel sends nothing and returns focus.
+  test("Clear asks first, Cancel sends nothing, and closing restores focus", async () => {
     const id = "manifestation";
     const pageInfo = {
       hasNextPage: false,
@@ -134,16 +134,21 @@ describe("BookPage", () => {
     await resolveRead(bookPageQuery);
     await userEvent.click(page.getByRole("tab", { name: /metadata/i }));
     await resolveRead(versionsTabQuery);
-    await userEvent.click(
-      page
-        .getByRole("region", { name: "Description", exact: true })
-        .getByRole("button", { name: /^clear$/i }),
-    );
+    const clear = page
+      .getByRole("region", { name: "Description", exact: true })
+      .getByRole("button", { name: /^clear$/i });
+    await userEvent.click(clear);
     const confirmation = page.getByRole("alertdialog", { name: /clear description/i });
     await expect.element(confirmation).toBeInTheDocument();
     expect(writes).not.toHaveBeenCalled();
     await userEvent.click(confirmation.getByRole("button", { name: "Cancel" }));
     await expect.element(confirmation).not.toBeInTheDocument();
     expect(writes).not.toHaveBeenCalled();
+    await expect.element(clear).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(confirmation.getByRole("button", { name: "Clear value" }));
+    await expect.element(confirmation).not.toBeInTheDocument();
+    await expect.element(clear).toHaveFocus();
+    expect(writes).toHaveBeenCalledTimes(1);
   });
 });

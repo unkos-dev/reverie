@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, useTransition, type ReactElement } 
 import { Link, useLocation } from "react-router";
 import { ArrowUpRight, Lock, LockOpen, Pencil } from "lucide-react";
 import { Dialog as AriaDialog, ToggleButton } from "react-aria-components";
+import { FocusScope } from "react-aria/FocusScope";
 import {
   graphql,
   useFragment,
@@ -817,37 +818,39 @@ function FieldGroup({
         </div>
       </header>
       {confirmOpen ? (
-        <AriaDialog
-          role="alertdialog"
-          aria-label={`Confirm clear ${label}`}
-          className="bg-surface border-border-control flex flex-col gap-2.5 rounded-[10px] border p-3 text-[0.8125rem] outline-none"
-        >
-          <p>
-            Clear <strong>{label}</strong>? This removes its current value. While the field is
-            unlocked, enrichment can fill it again.
-          </p>
-          <div className="flex justify-end gap-1.5">
-            <Button
-              size="xs"
-              variant="outline"
-              onPress={() => {
-                setConfirmOpen(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              size="xs"
-              variant="destructive"
-              onPress={() => {
-                mutate({ field, action: "clear" });
-                setConfirmOpen(false);
-              }}
-            >
-              Clear value
-            </Button>
-          </div>
-        </AriaDialog>
+        <FocusScope restoreFocus>
+          <AriaDialog
+            role="alertdialog"
+            aria-label={`Confirm clear ${label}`}
+            className="bg-surface border-border-control flex flex-col gap-2.5 rounded-[10px] border p-3 text-[0.8125rem] outline-none"
+          >
+            <p>
+              Clear <strong>{label}</strong>? This removes its current value. While the field is
+              unlocked, enrichment can fill it again.
+            </p>
+            <div className="flex justify-end gap-1.5">
+              <Button
+                size="xs"
+                variant="outline"
+                onPress={() => {
+                  setConfirmOpen(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="xs"
+                variant="destructive"
+                onPress={() => {
+                  mutate({ field, action: "clear" });
+                  setConfirmOpen(false);
+                }}
+              >
+                Clear value
+              </Button>
+            </div>
+          </AriaDialog>
+        </FocusScope>
       ) : null}
       {lockError !== null ? <FieldError>{lockError}</FieldError> : null}
       <ul className="space-y-1.5 empty:hidden min-[641px]:ml-[152px]">

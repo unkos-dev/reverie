@@ -22,6 +22,7 @@ import {
   Input as AriaInput,
   TextArea as AriaTextArea,
 } from "react-aria-components";
+import { FocusScope } from "react-aria/FocusScope";
 import { ErrorBoundary } from "react-error-boundary";
 import {
   fetchQuery,
@@ -676,39 +677,41 @@ function EditMetadataFields({
           ) : null}
         </div>
         {clearingFields.length > 0 ? (
-          <AriaDialog
-            role="alertdialog"
-            aria-label={`Confirm clearing ${clearingNames}`}
-            className="bg-surface border-border-control mb-4 flex flex-col gap-2.5 rounded-[10px] border p-3 text-[0.8125rem] outline-none"
-          >
-            <p>
-              Clear <strong>{clearingNames}</strong>? Saving removes{" "}
-              {clearingFields.length === 1 ? "its current value" : "their current values"}. While a
-              field is unlocked, enrichment can fill it again.
-            </p>
-            <div className="flex justify-end gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onPress={() => {
-                  setClearingFields([]);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="destructive"
-                size="sm"
-                name="confirm_clear"
-                value="true"
-                isPending={pending}
-              >
-                Clear and save
-              </Button>
-            </div>
-          </AriaDialog>
+          <FocusScope restoreFocus>
+            <AriaDialog
+              role="alertdialog"
+              aria-label={`Confirm clearing ${clearingNames}`}
+              className="bg-surface border-border-control mb-4 flex flex-col gap-2.5 rounded-[10px] border p-3 text-[0.8125rem] outline-none"
+            >
+              <p>
+                Clear <strong>{clearingNames}</strong>? Saving removes{" "}
+                {clearingFields.length === 1 ? "its current value" : "their current values"}. While
+                a field is unlocked, enrichment can fill it again.
+              </p>
+              <div className="flex justify-end gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => {
+                    setClearingFields([]);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  size="sm"
+                  name="confirm_clear"
+                  value="true"
+                  isPending={pending}
+                >
+                  Clear and save
+                </Button>
+              </div>
+            </AriaDialog>
+          </FocusScope>
         ) : null}
         {state.error && !pending && (state.recovery !== "locked" || hasLockedChanges) ? (
           <FieldError>{state.error}</FieldError>
