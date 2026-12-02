@@ -18,6 +18,7 @@ type DialogContentProps = Omit<ComponentProps<typeof AriaDialog>, "children"> & 
   isDismissable?: boolean;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  overlayClassName?: string;
 };
 
 function DialogContent({
@@ -27,6 +28,7 @@ function DialogContent({
   isDismissable = true,
   isOpen,
   onOpenChange,
+  overlayClassName,
   ...props
 }: DialogContentProps): ReactElement {
   return (
@@ -34,7 +36,7 @@ function DialogContent({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       isDismissable={isDismissable}
-      className="fixed inset-0 z-50 bg-overlay supports-backdrop-filter:backdrop-blur-xs"
+      className={cn("fixed inset-0 z-50 bg-overlay supports-backdrop-filter:backdrop-blur-xs", overlayClassName)}
     >
       <Modal className="contents">
         <AriaDialog

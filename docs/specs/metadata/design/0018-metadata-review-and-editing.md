@@ -18,7 +18,7 @@ governed-by:
 This Design covers how an operator reviews, accepts, rejects, reverts, locks and manually edits a manifestation's or
 work's bibliographic metadata: the observation journal and canonical-pointer promotion mechanism, the review-queue
 reads, the accept/reject/revert/lock/unlock routes, the manual `PATCH` surface with its per-field apply/clear dispatch
-and external-identifier editing, and the client's edit dialog and Versions tab that drive them.
+and external-identifier editing, and the Book page's edit sheet and Metadata tab that drive them.
 
 ## Purpose and boundaries
 
@@ -162,14 +162,23 @@ cursors, with no universal snapshot ceiling.
   `MetadataRevision::etag` produces the same validator for GET, the locked comparison and the confirmed response.
 - `lockable_field_scope` accepts the fields `apply_version` can write and returns their scope. Lock and unlock derive
   the stored scope from it, and `reader::locked_fields` reports only rows whose stored scope matches.
-- The Book page reads its tab from `?tab=`; Overview has no parameter. Selecting a tab replaces the current history
-  entry, and selecting Versions starts the pending connection with `useQueryLoader`. When the URL already names
-  Versions, the route loader starts `VersionsTabQuery` and the page adopts it as the initial reference. The loader does
-  not run again when only the search or hash changes. `VersionsTab.tsx` groups proposals by field, retains each field's
-  action outcome and supplies Accept, Reject and Clear through `useMutation`. Its Edit metadata button starts the edit
-  sheet's form read with `useQueryLoader`, and the sheet reads it with `usePreloadedQuery` under Suspense and an error
-  boundary. The manual edit sheet tracks touched fields and submits only those keys with the baseline of the revision it
-  opened with.
+- The Book page reads its tab from `?tab=`. Overview omits the parameter and Metadata uses `?tab=versions`. Selecting a
+  tab replaces the current history entry. The route loader starts `VersionsTabQuery` for a direct Metadata URL.
+  Otherwise the tab selection handler starts it with `useQueryLoader`. The loader does not run again when only the
+  search or hash changes. Child accounts see Overview without the Metadata tab.
+- `VersionsTab.tsx` lists canonical and locked fields alongside fields with pending proposals. It puts pending proposals
+  first and preserves their Accept and Reject actions. `MetadataVersion.fieldLockable` reports whether the draft's field
+  supports Lock. Each row owns its Lock, Accept, Reject, and Clear outcomes. Clear asks for inline confirmation beside
+  the field. Proposal labels name identifier schemes in reader terms, such as Open Library ID. A lock disables Accept
+  and Clear, and the proposal names the field to unlock. The file record shows file format, size, and the
+  library-relative managed path. Other visible editions link to their own Book pages.
+- Edit metadata starts `EditMetadataDialogQuery`. The sheet reads the result with `usePreloadedQuery` under Suspense and
+  a local error boundary. The Book page owns the sheet's lifetime. Closing it and changing tabs preserve a dirty draft;
+  an untouched close releases the form, and reopening fetches fresh metadata and its baseline. The sheet has a plain
+  dimmed backdrop. It saves only touched fields with its opening revision and confirms clears inline inside the sheet.
+  Discard or a successful save releases the draft. A lock refusal updates `lockedFields` through the typed
+  `EditMetadataDialog_locks` fragment with `@updatable`, marks the affected fields read-only and keeps the draft for
+  reopening after the locks are removed. A stale save says "Another session changed this book. Your edits are kept."
 
 ### Three distinct review-queue reads
 
@@ -179,7 +188,7 @@ cursors, with no universal snapshot ceiling.
   joins only `manifestations` to reach `m.work_id = $1` (a column on `manifestations` itself, so no join to `works` is
   needed): a join that puts that table's own row-level-security policies in the query plan, unlike the
   manifestation-scoped read above.
-- Selecting Versions loads `VersionsTabQuery`. Its native pagination fragment completes the pending connection.
+- Selecting Metadata loads `VersionsTabQuery`. Its native pagination fragment completes the pending connection.
   `MetadataVersion.newValue` returns a union member for text, a signed integer or a list of strings. `status` is a
   review-status enum. Field names, source names and match types are strings. The shared reader service filters out
   rejected rows, current canonical pointers and null-valued audit rows. Basic detail reads select only the pending
@@ -249,19 +258,20 @@ validator before canonical writes. Reads preserve the accepted precision and spe
 value; explicit null clears it. The edit sheet offers one plain Publication date text field; blank edited input sends
 null. It applies no client date parser. Safe HTTP or GraphQL field errors pass through `useActionState` to React Aria
 `Form.validationErrors` and native `FieldError` associations. A refused date and every other submitted value remain in
-the mounted form for correction. Publication guidance recommends YYYY-MM-DD or YYYY and leaving unknown values empty. An
-Accepted formats button opens the native popover with the full supported list and a format-reference link. General
-failures appear inline; structured field refusals use native field feedback. Ordinary failures and successful saves use
-the changed content and local feedback. ETag conflicts remain beside the refused inputs. Discard edits and reload
-explicitly replaces them with a fresh metadata read; a failed reload retains the draft. A reload that finds the book no
-longer visible shows Book detail's not-found state. Review failures stay in their field section outside removable draft
-rows. Pending, clear-confirmation and successful closure retain their owners. Metadata fields remain read-only while
-Save is pending. After a refusal the dialog retains its draft. A successful save updates Book detail and closes its
-originating form. A stale refusal offers Reload, which replaces the draft and its validator from one revision.
+the mounted form for correction. Publication guidance shows examples for a year, a month, and a full date. Unknown dates
+stay empty. An Accepted formats button opens the native popover with examples for each date precision and the time zone
+rule. General failures appear inline; structured field refusals use native field feedback. Ordinary failures and
+successful saves use the changed content and local feedback. ETag conflicts remain beside the refused inputs. Discard
+edits and reload explicitly replaces them with a fresh metadata read; a failed reload retains the draft. A reload that
+finds the book no longer visible shows Book detail's not-found state. Review failures stay in their field section
+outside removable draft rows. Pending, clear-confirmation and successful closure retain their owners. Metadata fields
+remain read-only while Save is pending. After a refusal the dialog retains its draft. A successful save updates Book
+detail and closes its originating form. A stale refusal offers Reload, which replaces the draft and its validator from
+one revision.
 
 **An operator edits publisher and clears publication date in the metadata form.**
 
-1. The Versions tab loads `EditMetadataDialogQuery`, and the edit sheet captures its opening revision as the Design
+1. The Book page loads `EditMetadataDialogQuery`, and the edit sheet captures its opening revision as the Design
    "Conditional requests and optimistic concurrency" describes
    ([Client editing baselines](../../api/design/0007-conditional-requests-and-optimistic-concurrency.md#client-editing-baselines)).
 2. The Form action sends the touched fields and their starting baseline through `EditMetadataDialogSaveMutation`. A
@@ -301,7 +311,7 @@ originating form. A stale refusal offers Reload, which replaces the draft and it
    sibling edition fetches the current badge, proposals or editing revision as needed. The Library visit owner also
    refreshes retained connections containing sibling editions. Reject affects the proposal queue.
 
-**Accepting a pending enrichment draft (the Versions tab's Accept button) for `isbn_13`.**
+**Accepting a pending enrichment draft (the Metadata tab's Accept button) for `isbn_13`.**
 
 1. Accept and reject open Read Committed RLS transactions and acquire a transaction advisory lock keyed by the version
    ID in the metadata-review namespace before accessing the version. Acceptance reads eligibility in a subsequent
@@ -312,7 +322,7 @@ originating form. A stale refusal offers Reload, which replaces the draft and it
    current confidence participate in field identity; review actor and status changes do not.
 2. `accept_manifestation` selects only a `pending` version for the requested manifestation and locks the manifestation
    and work (`FOR UPDATE OF m, w`) in the same query. A missing, mismatched, or already-rejected version returns `404`,
-   or `NotFound` over GraphQL: none identifies an eligible draft for this operation. The Versions tab refreshes book
+   or `NotFound` over GraphQL: none identifies an eligible draft for this operation. The Metadata tab refreshes book
    details after failed acceptance to reconcile stale drafts. Acceptance leaves review status `pending`; canonical
    pointers record promotion. Repeated acceptance is allowed and enqueues another writeback job for file-backed fields.
 3. The target edition's field lock is checked before promotion, including for a field owned by the shared work. A
@@ -378,7 +388,7 @@ committing. Lock insertion is idempotent (`ON CONFLICT DO NOTHING`); unlock repo
 has no matching lock.
 
 **Lock and draft state in the Library table.** Each Title, Subtitle, Authors, ISBN and Pages cell shows a lock toggle
-and, when its field has pending drafts, a link to that field's group on the Book page's Versions tab
+and, when its field has pending drafts, a link to that field's group on the Book page's Metadata tab
 (`/b/:id?tab=versions#field-<field path>`). A locked cell always shows its toggle; an unlocked cell shows it while the
 cell is hovered or holds focus, and always on a coarse pointer. A locked cell's editor does not open. Each toggle
 commits `lockMetadataField` or `unlockMetadataField` from its own cell (`cells.tsx`), and both responses spread

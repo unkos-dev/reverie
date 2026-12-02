@@ -7,6 +7,7 @@
  */
 import {
   graphql,
+  useFragment,
   useMutation,
   usePaginationFragment,
   usePreloadedQuery,
@@ -17,10 +18,11 @@ import {
 import { ConnectionHandler, ROOT_ID } from "relay-runtime";
 import { invalidateLibraryVisits } from "@/lib/relay/library-visit";
 import type { ShelvesListPageQuery } from "@/lib/relay/__generated__/ShelvesListPageQuery.graphql";
+import type { ShelvesListPage_shelves$key } from "@/lib/relay/__generated__/ShelvesListPage_shelves.graphql";
 import type {
-  ShelvesListPage_shelves$data,
-  ShelvesListPage_shelves$key,
-} from "@/lib/relay/__generated__/ShelvesListPage_shelves.graphql";
+  ShelvesListPage_shelf$data,
+  ShelvesListPage_shelf$key,
+} from "@/lib/relay/__generated__/ShelvesListPage_shelf.graphql";
 import type { ShelvesListPagePaginationQuery } from "@/lib/relay/__generated__/ShelvesListPagePaginationQuery.graphql";
 import type { ShelvesListPageCreateMutation } from "@/lib/relay/__generated__/ShelvesListPageCreateMutation.graphql";
 import type { ShelvesListPageRenameMutation } from "@/lib/relay/__generated__/ShelvesListPageRenameMutation.graphql";
@@ -61,13 +63,19 @@ const shelvesFragment = graphql`
     shelves(first: $count, after: $cursor) @connection(key: "ShelvesListPage_shelves") {
       edges {
         node {
-          id
-          name
-          isSystem
-          itemCount
+          ...ShelvesListPage_shelf
         }
       }
     }
+  }
+`;
+
+const shelfFragment = graphql`
+  fragment ShelvesListPage_shelf on Shelf @relay(plural: true) @throwOnFieldError {
+    id
+    name
+    isSystem
+    itemCount
   }
 `;
 
@@ -144,7 +152,7 @@ const deleteShelfMutation = graphql`
 
 const SHELVES_CONNECTION = ConnectionHandler.getConnectionID(ROOT_ID, "ShelvesListPage_shelves");
 
-type ShelfRow = ShelvesListPage_shelves$data["shelves"]["edges"][number]["node"];
+type ShelfRow = ShelvesListPage_shelf$data[number];
 
 /** Top-level page component (Suspense boundary + content). */
 export function ShelvesListPage(): ReactElement | null {
@@ -171,7 +179,10 @@ function ShelvesContent({
   useEffect(() => {
     if (hasNext && !isLoadingNext) loadNext(50, { onComplete: setError });
   }, [hasNext, isLoadingNext, loadNext]);
-  const shelves = data.shelves.edges.map((edge) => edge.node);
+  const shelves = useFragment<ShelvesListPage_shelf$key>(
+    shelfFragment,
+    data.shelves.edges.map((edge) => edge.node),
+  );
   function reload(): void {
     startTransition(() => {
       refetch({}, { fetchPolicy: "network-only", onComplete: setError });

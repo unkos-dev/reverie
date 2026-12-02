@@ -1608,6 +1608,9 @@ mod tests {
             json!({"id":shelf_id,"name":"Trusted shelf change"})
         } else if text.contains("deleteShelf(") {
             json!({"id":shelf_id})
+        } else if text.contains("removeShelfItem(") {
+            db::add_to_shelf(&app, shelf, edition).await;
+            json!({"shelfId":shelf_id,"manifestationId":id})
         } else if text.contains("addShelfItem(") {
             json!({"shelfId":shelf_id,"manifestationId":id})
         } else if text.contains("updateLibraryPreferences(") {
@@ -2003,6 +2006,31 @@ mod tests {
     async fn graphql_reader_boundary(pool: PgPool) {
         let fixture = reader_fixture(&pool).await;
         let visible = id::Manifestation::encode(fixture.visible);
+        let hidden = id::Manifestation::encode(fixture.hidden);
+        let membership_query = "query($id: ID!) { manifestation(id: $id) { manualShelves(first: 100) { edges { node { id } } } } }";
+        for (account, owned) in [
+            (&fixture.admin, fixture.shelf_b),
+            (&fixture.other, fixture.other_shelf),
+        ] {
+            let response =
+                reader_query(&fixture, account, membership_query, json!({"id": hidden})).await;
+            assert_graph_ok(&response);
+            assert_eq!(
+                response["data"]["manifestation"]["manualShelves"]["edges"],
+                json!([{ "node": { "id": id::Shelf::encode(owned) } }])
+            );
+        }
+        for private_field in [
+            "manualShelves(first: 100) { edges { node { id } } }",
+            "fileRecord { managedPath }",
+        ] {
+            let query =
+                format!("query($id: ID!) {{ manifestation(id: $id) {{ {private_field} }} }}");
+            let response =
+                reader_query(&fixture, &fixture.child, &query, json!({"id": visible})).await;
+            assert_eq!(response["errors"][0]["extensions"]["code"], "forbidden");
+            assert!(response["data"]["manifestation"].is_null());
+        }
         let response = reader_query(
             &fixture,
             &fixture.child,

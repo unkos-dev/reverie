@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<fe366d557c8e65155f203a9a457a7c5a>>
- * @relayHash e4f9d40061254e87689f387f5e27e92c
+ * @generated SignedSource<<e3f4280f557d1f69f42b4ea3fa1579a7>>
+ * @relayHash 46905845e643f1083b401aa558137fdd
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID f94764a59753b7250a07bf83a8ae5a5fa0ccde1bb5159f1ee08594c494874489
+// @relayRequestID 6a4def55c34a60dabb0f9bf2248061c0b51db6d819eb3419e514934e6e4a6966
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -23,10 +23,13 @@ export type VersionsTabQuery$data = {
         readonly work:
           | {
               readonly id: string;
+              readonly " $fragmentSpreads": FragmentRefs<"VersionsTab_editions">;
             }
           | null
           | undefined;
-        readonly " $fragmentSpreads": FragmentRefs<"VersionsTab_proposals">;
+        readonly " $fragmentSpreads": FragmentRefs<
+          "VersionsTab_fileRecord" | "VersionsTab_proposals"
+        >;
       }
     | null
     | undefined;
@@ -69,14 +72,57 @@ const node: ConcreteRequest = (function () {
     v5 = {
       alias: null,
       args: null,
-      concreteType: "Work",
-      kind: "LinkedField",
-      name: "work",
-      plural: false,
-      selections: [v4 /*:: as any*/],
+      kind: "ScalarField",
+      name: "sizeBytes",
       storageKey: null,
     },
     v6 = [
+      {
+        kind: "Literal",
+        name: "first",
+        value: 20,
+      },
+    ],
+    v7 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "__typename",
+      storageKey: null,
+    },
+    v8 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "cursor",
+      storageKey: null,
+    },
+    v9 = {
+      alias: null,
+      args: null,
+      concreteType: "PageInfo",
+      kind: "LinkedField",
+      name: "pageInfo",
+      plural: false,
+      selections: [
+        {
+          alias: null,
+          args: null,
+          kind: "ScalarField",
+          name: "endCursor",
+          storageKey: null,
+        },
+        {
+          alias: null,
+          args: null,
+          kind: "ScalarField",
+          name: "hasNextPage",
+          storageKey: null,
+        },
+      ],
+      storageKey: null,
+    },
+    v10 = [
       {
         kind: "Variable",
         name: "after",
@@ -88,14 +134,7 @@ const node: ConcreteRequest = (function () {
         variableName: "count",
       },
     ],
-    v7 = {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "__typename",
-      storageKey: null,
-    },
-    v8 = {
+    v11 = {
       alias: null,
       args: null,
       kind: "ScalarField",
@@ -119,7 +158,28 @@ const node: ConcreteRequest = (function () {
           name: "manifestation",
           plural: false,
           selections: [
-            v5 /*:: as any*/,
+            {
+              args: null,
+              kind: "FragmentSpread",
+              name: "VersionsTab_fileRecord",
+            },
+            {
+              alias: null,
+              args: null,
+              concreteType: "Work",
+              kind: "LinkedField",
+              name: "work",
+              plural: false,
+              selections: [
+                v4 /*:: as any*/,
+                {
+                  args: null,
+                  kind: "FragmentSpread",
+                  name: "VersionsTab_editions",
+                },
+              ],
+              storageKey: null,
+            },
             {
               args: [
                 {
@@ -157,7 +217,121 @@ const node: ConcreteRequest = (function () {
           name: "manifestation",
           plural: false,
           selections: [
-            v5 /*:: as any*/,
+            {
+              alias: null,
+              args: null,
+              concreteType: "ManifestationFileRecord",
+              kind: "LinkedField",
+              name: "fileRecord",
+              plural: false,
+              selections: [
+                v5 /*:: as any*/,
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "managedPath",
+                  storageKey: null,
+                },
+              ],
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              concreteType: "Work",
+              kind: "LinkedField",
+              name: "work",
+              plural: false,
+              selections: [
+                v4 /*:: as any*/,
+                {
+                  alias: null,
+                  args: v6 /*:: as any*/,
+                  concreteType: "ManifestationConnection",
+                  kind: "LinkedField",
+                  name: "manifestations",
+                  plural: false,
+                  selections: [
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "ManifestationEdge",
+                      kind: "LinkedField",
+                      name: "edges",
+                      plural: true,
+                      selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: "Manifestation",
+                          kind: "LinkedField",
+                          name: "node",
+                          plural: false,
+                          selections: [
+                            v4 /*:: as any*/,
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "fileFormat",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              concreteType: "ManifestationFileRecord",
+                              kind: "LinkedField",
+                              name: "fileRecord",
+                              plural: false,
+                              selections: [v5 /*:: as any*/],
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "isbn13",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "publicationDate",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "publisher",
+                              storageKey: null,
+                            },
+                            v7 /*:: as any*/,
+                          ],
+                          storageKey: null,
+                        },
+                        v8 /*:: as any*/,
+                      ],
+                      storageKey: null,
+                    },
+                    v9 /*:: as any*/,
+                  ],
+                  storageKey: "manifestations(first:20)",
+                },
+                {
+                  alias: null,
+                  args: v6 /*:: as any*/,
+                  filters: null,
+                  handle: "connection",
+                  key: "VersionsTab_manifestations",
+                  kind: "LinkedHandle",
+                  name: "manifestations",
+                },
+              ],
+              storageKey: null,
+            },
             {
               alias: null,
               args: null,
@@ -175,7 +349,7 @@ const node: ConcreteRequest = (function () {
                 },
                 {
                   alias: null,
-                  args: v6 /*:: as any*/,
+                  args: v10 /*:: as any*/,
                   concreteType: "MetadataVersionConnection",
                   kind: "LinkedField",
                   name: "pending",
@@ -203,6 +377,13 @@ const node: ConcreteRequest = (function () {
                               args: null,
                               kind: "ScalarField",
                               name: "fieldName",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "fieldLockable",
                               storageKey: null,
                             },
                             {
@@ -280,7 +461,7 @@ const node: ConcreteRequest = (function () {
                                 {
                                   kind: "InlineFragment",
                                   selections: [
-                                    v8 /*:: as any*/,
+                                    v11 /*:: as any*/,
                                     {
                                       alias: null,
                                       args: null,
@@ -303,7 +484,7 @@ const node: ConcreteRequest = (function () {
                                       name: "contributors",
                                       plural: true,
                                       selections: [
-                                        v8 /*:: as any*/,
+                                        v11 /*:: as any*/,
                                         {
                                           alias: null,
                                           args: null,
@@ -325,47 +506,17 @@ const node: ConcreteRequest = (function () {
                           ],
                           storageKey: null,
                         },
-                        {
-                          alias: null,
-                          args: null,
-                          kind: "ScalarField",
-                          name: "cursor",
-                          storageKey: null,
-                        },
+                        v8 /*:: as any*/,
                       ],
                       storageKey: null,
                     },
-                    {
-                      alias: null,
-                      args: null,
-                      concreteType: "PageInfo",
-                      kind: "LinkedField",
-                      name: "pageInfo",
-                      plural: false,
-                      selections: [
-                        {
-                          alias: null,
-                          args: null,
-                          kind: "ScalarField",
-                          name: "endCursor",
-                          storageKey: null,
-                        },
-                        {
-                          alias: null,
-                          args: null,
-                          kind: "ScalarField",
-                          name: "hasNextPage",
-                          storageKey: null,
-                        },
-                      ],
-                      storageKey: null,
-                    },
+                    v9 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
                 {
                   alias: null,
-                  args: v6 /*:: as any*/,
+                  args: v10 /*:: as any*/,
                   filters: null,
                   handle: "connection",
                   key: "VersionsTab_proposals_pending",
@@ -394,7 +545,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "f94764a59753b7250a07bf83a8ae5a5fa0ccde1bb5159f1ee08594c494874489",
+      id: "6a4def55c34a60dabb0f9bf2248061c0b51db6d819eb3419e514934e6e4a6966",
       metadata: {},
       name: "VersionsTabQuery",
       operationKind: "query",
@@ -403,6 +554,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "21a9dceac2e07a75613d710864499658";
+(node as any).hash = "a780524101bed35baec76590d0579e9e";
 
 export default node;

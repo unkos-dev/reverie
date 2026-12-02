@@ -51,10 +51,10 @@ Design "Books list query contract", or that Design's library filter grammar's `s
 scope a books-list query to owned shelf membership and are referenced as a dependent below.
 
 Depends on: `CurrentUser` (`backend/src/auth/middleware.rs`) for identity and its `require_scope`/`require_not_child`
-assertions; `crate::db::acquire_with_rls` for the `add_shelf_item` visibility probe only; `ShelfCursor` and
-`ShelfItemCursor` (`backend/src/routes/cursor.rs`), `build_next_url` (`backend/src/routes/library/mod.rs`) and
-`split_page` (`backend/src/services/reader.rs`) for keyset pagination; the `manifestations` table, read-only, for the
-visibility probe and the item foreign key.
+assertions; `crate::db::acquire_with_rls` for the `add_shelf_item` visibility probe and `acquire_with_rls_snapshot` for
+the batched Book membership read; `ShelfCursor` and `ShelfItemCursor` (`backend/src/routes/cursor.rs`), `build_next_url`
+(`backend/src/routes/library/mod.rs`) and `split_page` (`backend/src/services/reader.rs`) for keyset pagination; the
+`manifestations` table, read-only, for the visibility probe and the item foreign key.
 
 Depended on by: the OPDS shelf-scoped feed routes (`backend/src/routes/opds/shelves.rs` and neighbours), which read the
 same two tables directly by SQL rather than through this module's Rust functions, and are described by the OPDS
@@ -102,6 +102,13 @@ selection to shelf" action — all described below only as consumers, since none
   shelf list with `network-only`, never replaying the write. Library batch adds run serially and retain per-target
   outcomes. Each publishes the shelf's count and invalidates the shelf. The next detail read fetches membership. An
   active Library visit filtered by that shelf refreshes its results.
+- `BookPageShelvesQuery` spreads the same shelf list fragment and reads the `Manifestation.manualShelves` connection.
+  `BookPage_membership` completes its pages through native Relay pagination before the chooser offers checked states.
+  Membership nodes supply the shelf links. An unavailable shelf read leaves the rest of Overview usable and offers a
+  local retry. Child accounts omit the shelf chooser and its read.
+- Checking or clearing a shelf calls `addShelfItem` or `removeShelfItem`. Each success publishes the shelf count and the
+  confirmed membership through `@appendNode` or `@deleteEdge` into Relay. The Book page invalidates the affected shelf
+  detail and Library visits that depend on it. Failed saves reload membership and leave any retry to the reader.
 
 ### State-writer census
 
@@ -112,6 +119,7 @@ selection to shelf" action — all described below only as consumers, since none
 | `shelves.is_system` | `shelves` row | The column default (`false`); no handler ever sets it |
 | `shelf_items` row existence | `shelf_items` table | `add_shelf_item` (insert), `remove_shelf_item` (delete), `delete_shelf` through the `shelves` cascade, and a manifestation delete through the `manifestations` cascade |
 | Browser shelf list | `ShelvesListPage_shelves` connection in the Relay store | Its page loads, `createShelf` through `@appendEdge`, `deleteShelf` through `@deleteEdge`, and a recovery refetch |
+| Book shelf membership | `BookPage_manualShelves` connection in the Relay store | Page reads, `@appendNode`, `@deleteEdge` and recovery refetches |
 
 No state item above has competing owners: the handlers named are its only application writers, a cascade is the database
 acting on its own, and Relay applies each browser write to the one connection both pages read.
@@ -142,6 +150,9 @@ migration step sets it either, so only a direct SQL write creates a system shelf
   (`added_at ASC, manifestation_id ASC`), `read` scope, available to a child.
 - `POST /api/v1/shelves/{id}/items` — add a manifestation, `write` scope, available to a child.
 - `DELETE /api/v1/shelves/{id}/items/{manifestation_id}` — remove an item, `write` scope, available to a child.
+- `Manifestation.manualShelves(first:, after:)` returns the adult caller's manual shelves for a visible manifestation.
+  The relation orders shelf ID ascending, accepts at most 100 edges per page and binds cursors to the manifestation. The
+  batched query requires read scope, constrains shelf ownership and checks the RLS-scoped manifestation.
 
 Every operation's `security(...)` annotation lists the same scope across all three credential transports
 (`session_cookie`, `device_token_bearer`, `opds_basic`); the Design "Authorization axes" covers why that array is one

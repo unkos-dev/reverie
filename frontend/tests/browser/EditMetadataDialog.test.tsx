@@ -95,6 +95,7 @@ function intercept(handlers: {
         response({
           manifestation: {
             id,
+            lockedFields: [],
             work: { id: `work-${WORK}`, __typename: "Work" },
             metadata: handlers.read(id),
           },
@@ -117,6 +118,12 @@ async function renderDialog(fields: readonly EditableField[] = FIELDS) {
         load={vi.fn()}
         open
         onOpenChange={onOpenChange}
+        onDiscard={() => {
+          onOpenChange(false);
+        }}
+        onDraftChange={vi.fn()}
+        lockedFields={[]}
+        title="Original Title"
         fields={fields}
       />
     </RelayEnvironmentProvider>,
@@ -167,11 +174,11 @@ test("retains refused input and reloads the Book dialog onto the current revisio
     id: otherId,
   }).toPromise();
   expect(otherRead).toMatchObject({ manifestation: { id: otherId } });
-  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+  await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
   await expect
-    .element(page.getByRole("button", { name: "Save", exact: true }))
+    .element(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }))
     .toHaveAttribute("data-pending");
-  await expect.element(page.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
   await expect.element(page.getByLabelText("Subtitle")).toHaveAttribute("readonly");
   finish?.(
     refused({
@@ -188,14 +195,16 @@ test("retains refused input and reloads the Book dialog onto the current revisio
   await expect.element(page.getByLabelText("Publication date")).toHaveValue("unknown");
   await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Updated Subtitle");
   await page.getByLabelText("Publication date").fill("2024-06");
-  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+  await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
   const reload = page.getByRole("button", { name: "Discard edits and reload", exact: true });
   await expect.element(reload).toBeVisible();
   await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Updated Subtitle");
   expect(writes.map((write) => write.baseline)).toEqual([opening.etag, opening.etag]);
   await page.getByLabelText("Subtitle").fill("Revised draft");
-  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
-  await expect.element(page.getByText("The baseline is still stale.")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
+  await expect
+    .element(page.getByText("Another session changed this book. Your edits are kept."))
+    .toBeVisible();
   expect(writes[2]).toMatchObject({
     baseline: opening.etag,
     patch: { subtitle: "Revised draft" },
@@ -204,7 +213,7 @@ test("retains refused input and reloads the Book dialog onto the current revisio
   await expect.element(page.getByLabelText("Subtitle")).toHaveValue(current.subtitle);
   expect(writes).toHaveLength(3);
   await page.getByLabelText("Subtitle").fill("Updated Subtitle");
-  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+  await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
   await vi.waitFor(() => {
     expect(rendered.onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -225,9 +234,9 @@ test("retains refused input and reloads the Book dialog onto the current revisio
   });
   const dismissed = await renderDialog();
   await page.getByLabelText("Subtitle").fill("Dismissed edit");
-  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+  await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
   await expect
-    .element(page.getByRole("button", { name: "Save", exact: true }))
+    .element(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }))
     .toHaveAttribute("data-pending");
   await dismissed.unmount();
   await renderDialog();
@@ -237,7 +246,7 @@ test("retains refused input and reloads the Book dialog onto the current revisio
   await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Draft from reopened dialog");
 });
 
-// Data loss boundary: clearing a populated value requires explicit confirmation.
+// Data loss boundary and focus-loss incident: cancelling a clear preserves input and focus.
 test("cancelling a populated-field clear keeps the edit and sends nothing; confirmation saves null", async () => {
   const writes: z.infer<typeof saveSchema>[] = [];
   const current = snapshot();
@@ -250,13 +259,16 @@ test("cancelling a populated-field clear keeps the edit and sends nothing; confi
   });
   const rendered = await renderDialog();
   await page.getByLabelText("Subtitle").fill("");
-  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
-  const confirmation = page.getByRole("alertdialog", { name: "Clear populated field?" });
+  await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
+  const confirmation = page.getByRole("alertdialog", { name: "Confirm clearing Subtitle" });
   await expect.element(confirmation).toBeInTheDocument();
   await userEvent.click(confirmation.getByRole("button", { name: "Cancel", exact: true }));
   expect(writes).toHaveLength(0);
   await expect.element(page.getByLabelText("Subtitle")).toHaveValue("");
-  await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+  await expect
+    .element(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }))
+    .toHaveFocus();
+  await userEvent.click(page.getByRole("button", { name: /^(Save changes|Saving…)$/ }));
   await userEvent.click(confirmation.getByRole("button", { name: "Clear and save" }));
   await vi.waitFor(() => {
     expect(rendered.onOpenChange).toHaveBeenCalledWith(false);

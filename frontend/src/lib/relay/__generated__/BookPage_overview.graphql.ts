@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<6b9b61f9c9f1cd980c9e460514ccaeea>>
+ * @generated SignedSource<<b4fbebc2b6354963887d1fa533a8f757>>
  * @lightSyntaxTransform
  */
 
@@ -8,35 +8,20 @@
 // @ts-nocheck
 
 import { ReaderFragment } from "relay-runtime";
-export type EnrichmentStatus =
-  | "COMPLETE"
-  | "FAILED"
-  | "IN_PROGRESS"
-  | "PENDING"
-  | "SKIPPED"
-  | "%future added value";
-export type IngestionStatus =
-  | "COMPLETE"
-  | "FAILED"
-  | "PENDING"
-  | "PROCESSING"
-  | "SKIPPED"
-  | "%future added value";
-export type ValidationStatus =
-  | "CLEAN"
-  | "DEGRADED"
-  | "FAILED"
-  | "PENDING"
-  | "REPAIRED"
+export type ManifestationFormat =
+  | "AZW3"
+  | "CBR"
+  | "CBZ"
+  | "EPUB"
+  | "MOBI"
+  | "PDF"
   | "%future added value";
 import { FragmentRefs } from "relay-runtime";
 export type BookPage_overview$data = {
-  readonly enrichmentStatus: EnrichmentStatus;
-  readonly ingestionStatus: IngestionStatus;
-  readonly isbn10: string | null | undefined;
-  readonly isbn13: string | null | undefined;
-  readonly isbnMismatch: boolean;
-  readonly validationStatus: ValidationStatus;
+  readonly fileFormat: ManifestationFormat;
+  readonly pages: number | null | undefined;
+  readonly publicationDate: string | null | undefined;
+  readonly publisher: string | null | undefined;
   readonly work:
     | {
         readonly description: string | null | undefined;
@@ -64,42 +49,28 @@ const node: ReaderFragment = {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "isbn13",
+      name: "fileFormat",
       storageKey: null,
     },
     {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "isbn10",
+      name: "publisher",
       storageKey: null,
     },
     {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "isbnMismatch",
+      name: "publicationDate",
       storageKey: null,
     },
     {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "ingestionStatus",
-      storageKey: null,
-    },
-    {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "validationStatus",
-      storageKey: null,
-    },
-    {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "enrichmentStatus",
+      name: "pages",
       storageKey: null,
     },
     {
@@ -137,6 +108,6 @@ const node: ReaderFragment = {
   abstractKey: null,
 };
 
-(node as any).hash = "d9a15c4002879a42ece2f078b7d82f93";
+(node as any).hash = "faf4072479be75a011d4f30cad8aac40";
 
 export default node;

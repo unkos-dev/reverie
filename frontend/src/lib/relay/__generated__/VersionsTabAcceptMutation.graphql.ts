@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<6890fe77aa31ae571b62f0ecb742317a>>
- * @relayHash c59eb0984260bc87b8a08745aafaf00c
+ * @generated SignedSource<<a9ef3206516469656f91ac166fbb5564>>
+ * @relayHash 0c26e30aa7fb50fbd75fe8df71d155c4
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID b1f6f8a5ea3141e7e625dc6ca0c51dcf7b3a1a8830f7516cd5c4bb06538ba965
+// @relayRequestID bc62cd6fbba3581da1f4cef4f200cc26f38bc2682d89bf25f0531e18003bc6be
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -583,6 +583,34 @@ const node: ConcreteRequest = (function () {
                           storageKey: null,
                         },
                         v3 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "progressPct",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "startedAt",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "lastReadAt",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "finishedAt",
+                          storageKey: null,
+                        },
                       ],
                       storageKey: null,
                     },
@@ -665,6 +693,13 @@ const node: ConcreteRequest = (function () {
                                   selections: [
                                     v3 /*:: as any*/,
                                     v26 /*:: as any*/,
+                                    {
+                                      alias: null,
+                                      args: null,
+                                      kind: "ScalarField",
+                                      name: "fieldLockable",
+                                      storageKey: null,
+                                    },
                                     {
                                       alias: null,
                                       args: null,
@@ -796,30 +831,16 @@ const node: ConcreteRequest = (function () {
                       ],
                       storageKey: null,
                     },
-                    v23 /*:: as any*/,
-                    v22 /*:: as any*/,
-                    v24 /*:: as any*/,
                     {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "ingestionStatus",
+                      name: "fileFormat",
                       storageKey: null,
                     },
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "validationStatus",
-                      storageKey: null,
-                    },
-                    {
-                      alias: null,
-                      args: null,
-                      kind: "ScalarField",
-                      name: "enrichmentStatus",
-                      storageKey: null,
-                    },
+                    v20 /*:: as any*/,
+                    v21 /*:: as any*/,
+                    v25 /*:: as any*/,
                     {
                       alias: null,
                       args: v13 /*:: as any*/,
@@ -863,9 +884,30 @@ const node: ConcreteRequest = (function () {
                       kind: "LinkedHandle",
                       name: "tags",
                     },
-                    v20 /*:: as any*/,
-                    v21 /*:: as any*/,
-                    v25 /*:: as any*/,
+                    v24 /*:: as any*/,
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "ingestionStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "enrichmentStatus",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "validationStatus",
+                      storageKey: null,
+                    },
+                    v22 /*:: as any*/,
+                    v23 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
@@ -882,7 +924,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "b1f6f8a5ea3141e7e625dc6ca0c51dcf7b3a1a8830f7516cd5c4bb06538ba965",
+      id: "bc62cd6fbba3581da1f4cef4f200cc26f38bc2682d89bf25f0531e18003bc6be",
       metadata: {},
       name: "VersionsTabAcceptMutation",
       operationKind: "mutation",

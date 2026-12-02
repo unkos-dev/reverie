@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<6715c559eb1ca17f1e93d628c6954dab>>
- * @relayHash c245d34da0e70a4c3f96170490f1b02b
+ * @generated SignedSource<<832764c116ccbd9f391046e2ef3caa6e>>
+ * @relayHash 8188b9034248cedc51df28ff07e9c54d
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 396ae9842261d316e11085ef31a7d78f1178abee1b5329c6853acce6af65efcf
+// @relayRequestID b6026ad3297324c98421cd202de7d1261e3b367de476b81eca1af3a21e6762af
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -185,6 +185,13 @@ const node: ConcreteRequest = (function () {
                               args: null,
                               kind: "ScalarField",
                               name: "fieldName",
+                              storageKey: null,
+                            },
+                            {
+                              alias: null,
+                              args: null,
+                              kind: "ScalarField",
+                              name: "fieldLockable",
                               storageKey: null,
                             },
                             {
@@ -376,7 +383,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "396ae9842261d316e11085ef31a7d78f1178abee1b5329c6853acce6af65efcf",
+      id: "b6026ad3297324c98421cd202de7d1261e3b367de476b81eca1af3a21e6762af",
       metadata: {},
       name: "VersionsTabPaginationQuery",
       operationKind: "query",
@@ -385,6 +392,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "de638bcb620ced14b906fe4343de9079";
+(node as any).hash = "2752dbedba37e328dbed71b6fc3aa5b6";
 
 export default node;

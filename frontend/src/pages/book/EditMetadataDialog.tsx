@@ -8,10 +8,13 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
 } from "react";
 import { z } from "zod";
+import { Lock, X } from "lucide-react";
 import {
   Form,
+  Dialog as AriaDialog,
   FieldError as AriaFieldError,
   TextField,
   Text as AriaText,
@@ -19,6 +22,7 @@ import {
   Input as AriaInput,
   TextArea as AriaTextArea,
 } from "react-aria-components";
+import { FocusScope } from "react-aria/FocusScope";
 import { ErrorBoundary } from "react-error-boundary";
 import {
   fetchQuery,
@@ -37,6 +41,7 @@ import { ApiError, UpdateBookMetadataFieldsSchema, type UpdateBookMetadataFields
 import { editingFailureAction } from "@/api/graphql";
 import { invalidateAfterMetadataEdit } from "@/lib/relay/library-visit";
 import type { EditMetadataDialogQuery as FormQuery } from "@/lib/relay/__generated__/EditMetadataDialogQuery.graphql";
+import type { EditMetadataDialog_locks$key } from "@/lib/relay/__generated__/EditMetadataDialog_locks.graphql";
 import type {
   EditMetadataDialog_opening$data as FormSnapshot,
   EditMetadataDialog_opening$key,
@@ -46,15 +51,6 @@ import type {
   MetadataPatch,
   UpdateMetadataInput,
 } from "@/lib/relay/__generated__/EditMetadataDialogSaveMutation.graphql";
-import {
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -71,6 +67,7 @@ const formQuery = graphql`
   query EditMetadataDialogQuery($id: ID!) @throwOnFieldError {
     manifestation(id: $id) {
       id
+      ...EditMetadataDialog_locks
       work {
         id
       }
@@ -93,6 +90,12 @@ const openingFragment = graphql`
     isbn10
     isbn13
     isbnMismatch
+  }
+`;
+
+const locksFragment = graphql`
+  fragment EditMetadataDialog_locks on Manifestation @updatable {
+    lockedFields
   }
 `;
 
@@ -126,6 +129,7 @@ const saveFormMutation = graphql`
       }
       ... on FieldsLocked {
         message
+        fields
       }
       ... on NotFound {
         message
@@ -150,6 +154,10 @@ type EditMetadataDialogProps = {
   load: (fetchPolicy: FetchPolicy) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onDiscard: () => void;
+  onDraftChange: (dirty: boolean) => void;
+  lockedFields: readonly string[];
+  title: string;
   fields: readonly EditableField[];
 };
 
@@ -184,59 +192,95 @@ function canonicalValue(
 
 const FIELDS_AS_TEXTAREA: ReadonlySet<string> = new Set(["description"]);
 
-/**
- * The sheet wrapper. The form mounts fresh each time `open` flips true, so each opening starts from the
- * revision its own read returned.
- */
+type SheetState = Pick<EditMetadataDialogProps, "open" | "onOpenChange" | "title">;
+
+function MetadataSheet({
+  open,
+  onOpenChange,
+  title,
+  children,
+  pending = false,
+}: Readonly<SheetState & { children: ReactNode; pending?: boolean }>): ReactElement {
+  return (
+    <SheetContent
+      isOpen={open}
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}
+      isDismissable={!pending}
+      showCloseButton={false}
+      side="right"
+      overlayClassName="supports-backdrop-filter:backdrop-blur-none"
+      className="bg-sheet flex flex-col gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[540px]"
+    >
+      <SheetHeader className="border-hairline shrink-0 border-b px-5 pt-[18px] pb-3.5">
+        <SheetTitle className="text-[1.0625rem] font-[650]">Edit metadata</SheetTitle>
+        <SheetDescription>{title}</SheetDescription>
+        <Button
+          aria-label="Close Edit metadata"
+          variant="ghost"
+          size="icon-sm"
+          className="absolute top-3 right-3"
+          isDisabled={pending}
+          onPress={() => {
+            onOpenChange(false);
+          }}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </SheetHeader>
+      {children}
+    </SheetContent>
+  );
+}
+
 export function EditMetadataDialog({
   queryRef,
   load,
   open,
   onOpenChange,
+  onDiscard,
+  onDraftChange,
+  lockedFields,
+  title,
   fields,
 }: Readonly<EditMetadataDialogProps>): ReactElement {
+  const sheet = { open, onOpenChange, title };
+  const loading = (
+    <MetadataSheet {...sheet}>
+      <p className="text-fg-muted p-5 text-sm" role="status">
+        Loading current metadata…
+      </p>
+    </MetadataSheet>
+  );
   return (
-    <SheetContent
-      isOpen={open}
-      onOpenChange={onOpenChange}
-      side="right"
-      className="flex w-full flex-col sm:max-w-lg"
+    <ErrorBoundary
+      resetKeys={[queryRef]}
+      fallback={
+        <MetadataSheet {...sheet}>
+          <LoadFailure
+            onRetry={() => {
+              load("network-only");
+            }}
+          />
+        </MetadataSheet>
+      }
     >
-      <SheetHeader>
-        <SheetTitle>Edit metadata</SheetTitle>
-        <SheetDescription>
-          Empty an input to clear that field on save. Untouched fields stay as-is.
-        </SheetDescription>
-      </SheetHeader>
-      {open && queryRef != null ? (
-        <ErrorBoundary
-          resetKeys={[queryRef]}
-          fallback={
-            <LoadFailure
-              onRetry={() => {
-                load("network-only");
-              }}
-            />
-          }
-        >
-          <Suspense
-            fallback={
-              <div className="text-fg-muted flex flex-1 items-center justify-center px-4 py-8 text-sm">
-                Loading current metadata…
-              </div>
-            }
-          >
-            <EditMetadataForm
-              queryRef={queryRef}
-              fields={fields}
-              onDone={() => {
-                onOpenChange(false);
-              }}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      ) : null}
-    </SheetContent>
+      <Suspense fallback={loading}>
+        {queryRef != null ? (
+          <EditMetadataForm
+            queryRef={queryRef}
+            fields={fields}
+            sheet={sheet}
+            lockedFields={lockedFields}
+            onDiscard={onDiscard}
+            onDraftChange={onDraftChange}
+          />
+        ) : (
+          loading
+        )}
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 
@@ -254,16 +298,23 @@ function LoadFailure({ onRetry }: Readonly<{ onRetry: () => void }>): ReactEleme
 type EditMetadataFormProps = {
   queryRef: PreloadedQuery<FormQuery>;
   fields: readonly EditableField[];
-  onDone: () => void;
+  sheet: SheetState;
+  lockedFields: readonly string[];
+  onDiscard: () => void;
+  onDraftChange: (dirty: boolean) => void;
 };
 
 /** Owns the explicit Reload, which replaces the opening revision only once a fresh read has arrived. */
 function EditMetadataForm({
   queryRef,
   fields,
-  onDone,
+  sheet,
+  lockedFields,
+  onDiscard,
+  onDraftChange,
 }: Readonly<EditMetadataFormProps>): ReactElement {
   const environment = useRelayEnvironment();
+  const { manifestation: book } = usePreloadedQuery<FormQuery>(formQuery, queryRef);
   const [opening, setOpening] = useState<(OpeningValues & { generation: number }) | null>(null);
   const [captureReload, setCaptureReload] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -275,6 +326,7 @@ function EditMetadataForm({
     },
     [],
   );
+  if (book == null) throw new Error("Book not found.");
 
   const read = (
     <MetadataOpening
@@ -284,10 +336,19 @@ function EditMetadataForm({
         setCaptureReload(false);
         setReloading(false);
         setReloadError(false);
+        onDraftChange(false);
       }}
     />
   );
-  if (opening === null) return read;
+  if (opening === null)
+    return (
+      <MetadataSheet {...sheet}>
+        {read}
+        <p className="text-fg-muted p-5 text-sm" role="status">
+          Loading current metadata…
+        </p>
+      </MetadataSheet>
+    );
   const reload = (): void => {
     if (reloading) return;
     setReloading(true);
@@ -329,6 +390,7 @@ function EditMetadataForm({
         </ErrorBoundary>
       )}
       <EditMetadataFields
+        book={book}
         key={opening.generation}
         onReload={reload}
         reloading={reloading}
@@ -336,7 +398,10 @@ function EditMetadataForm({
         manifestationId={opening.manifestationId}
         fields={fields}
         metadata={opening.metadata}
-        onDone={onDone}
+        sheet={sheet}
+        lockedFields={lockedFields}
+        onDiscard={onDiscard}
+        onDraftChange={onDraftChange}
       />
     </>
   );
@@ -365,23 +430,31 @@ function MetadataOpening({
 }
 
 type EditMetadataFieldsProps = {
+  book: EditMetadataDialog_locks$key;
   onReload: () => void;
   reloading: boolean;
   reloadError: boolean;
   manifestationId: string;
   fields: readonly EditableField[];
   metadata: FormSnapshot;
-  onDone: () => void;
+  sheet: SheetState;
+  lockedFields: readonly string[];
+  onDiscard: () => void;
+  onDraftChange: (dirty: boolean) => void;
 };
 
 function EditMetadataFields({
+  book,
   onReload,
   reloading,
   reloadError,
   manifestationId,
   fields,
   metadata,
-  onDone,
+  sheet,
+  lockedFields,
+  onDiscard,
+  onDraftChange,
 }: Readonly<EditMetadataFieldsProps>): ReactElement {
   const environment = useRelayEnvironment();
   const controller = useRef<AbortController | null>(null);
@@ -393,17 +466,19 @@ function EditMetadataFields({
     };
   }, []);
   const finish = (): void => {
-    if (!controller.current?.signal.aborted) onDone();
+    if (!controller.current?.signal.aborted) onDiscard();
   };
   const [commitSave] = useMutation<SaveForm>(saveFormMutation);
   const attempt = useRef<MetadataPatch | null>(null);
-  const touched = useRef(new Set<keyof UpdateBookMetadataFields>());
-  const [pendingClearConfirm, setPendingClearConfirm] = useState(false);
+  const [draft, setDraft] = useState<Partial<Record<keyof UpdateBookMetadataFields, string>>>({});
+  const [clearingFields, setClearingFields] = useState<string[]>([]);
+  const hasLockedChanges = lockedFields.some((field) => Object.hasOwn(draft, field));
+  const clearingNames = new Intl.ListFormat(undefined).format(clearingFields);
   const formId = useId();
   function buildBody(values: Record<string, string>): { patch: MetadataPatch; fields: string[] } {
     const raw: Record<string, string | null> = {};
     for (const field of fields) {
-      if (!touched.current.has(field.name)) continue;
+      if (!Object.hasOwn(draft, field.name)) continue;
       const trimmed = (values[field.name] ?? "").trim();
       if (trimmed.length === 0) {
         raw[field.name] = null;
@@ -429,6 +504,17 @@ function EditMetadataFields({
     return new Promise((resolve, reject) => {
       commitSave({
         variables: { input },
+        updater: (store, response) => {
+          const result = response?.updateMetadata;
+          if (result?.__typename !== "FieldsLocked") return;
+          const { updatableData } = store.readUpdatableFragment<EditMetadataDialog_locks$key>(
+            locksFragment,
+            book,
+          );
+          updatableData.lockedFields = [
+            ...new Set([...updatableData.lockedFields, ...result.fields]),
+          ];
+        },
         onCompleted: (response) => {
           resolve(response.updateMetadata);
         },
@@ -442,7 +528,7 @@ function EditMetadataFields({
       values: Partial<Record<string, string>>;
       error: string | null;
       errors?: Readonly<Record<string, string>>;
-      recovery?: ReturnType<typeof editingFailureAction>;
+      recovery?: ReturnType<typeof editingFailureAction> | "locked";
     },
     FormData
   >(
@@ -457,14 +543,19 @@ function EditMetadataFields({
         return { values, error };
       }
       if (change.fields.length === 0) {
-        const error = "No fields touched — nothing to save.";
+        const error = "You haven't changed any fields yet.";
         return { values, error };
       }
-      setPendingClearConfirm(false);
+      setClearingFields([]);
       const { patch, fields: changedFields } = change;
       const previous = attempt.current;
       const unchanged = previous !== null && JSON.stringify(previous) === JSON.stringify(patch);
-      if (unchanged && _previous.recovery !== undefined && _previous.recovery !== "retry")
+      if (
+        unchanged &&
+        _previous.recovery !== undefined &&
+        _previous.recovery !== "retry" &&
+        _previous.recovery !== "locked"
+      )
         return { ..._previous, values };
       attempt.current = patch;
       let result: SaveForm["response"]["updateMetadata"];
@@ -473,9 +564,13 @@ function EditMetadataFields({
       } catch (error_) {
         const recovery = editingFailureAction(error_);
         const errors = error_ instanceof ApiError ? error_.errors : undefined;
+        const message =
+          recovery === "retry"
+            ? "Couldn't save your changes. Check your connection and try again. Your edits are kept."
+            : formatError(error_);
         return {
           values,
-          error: Object.keys(errors ?? {}).length > 0 ? null : formatError(error_),
+          error: Object.keys(errors ?? {}).length > 0 ? null : message,
           errors,
           recovery,
         };
@@ -488,7 +583,11 @@ function EditMetadataFields({
           return { values, error: null };
         }
         case "StaleBaseline":
-          return { values, error: result.message, recovery: "reload" };
+          return {
+            values,
+            error: "Another session changed this book. Your edits are kept.",
+            recovery: "reload",
+          };
         case "MetadataInvalid":
           return {
             values,
@@ -498,7 +597,15 @@ function EditMetadataFields({
             ),
             recovery: "correct",
           };
-        case "FieldsLocked":
+        case "FieldsLocked": {
+          const labels = result.fields.map(
+            (name) => fields.find((field) => field.name === name)?.label ?? name,
+          );
+          const names = new Intl.ListFormat(undefined).format(labels);
+          const plural = labels.length > 1;
+          const message = `Couldn't save. ${names} ${plural ? "were" : "was"} locked in another session. Close this sheet and unlock ${plural ? "these fields" : "this field"} on Metadata, then reopen your draft. Your edits are kept.`;
+          return { values, error: message, recovery: "locked" };
+        }
         case "NotFound":
           return { values, error: result.message, recovery: "none" };
         default:
@@ -508,8 +615,12 @@ function EditMetadataFields({
     { values: {}, error: null },
   );
 
+  const retrying = state.recovery === "retry";
+  const saveLabel = retrying ? "Retry save" : "Save changes";
+  const pendingLabel = retrying ? "Retrying…" : "Saving…";
+
   return (
-    <>
+    <MetadataSheet {...sheet} pending={pending}>
       <Form
         id={formId}
         action={action}
@@ -518,43 +629,93 @@ function EditMetadataFields({
             event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
           const data = new FormData(event.currentTarget, submitter);
           if (data.get("confirm_clear") === "true") return;
-          const clears = fields.some((field) => {
+          const clears = fields.filter((field) => {
             const value = data.get(field.name);
             return (
-              touched.current.has(field.name) &&
+              Object.hasOwn(draft, field.name) &&
               canonicalValue(metadata, field.name) !== null &&
               typeof value === "string" &&
               value.trim().length === 0
             );
           });
-          if (clears) {
+          if (clears.length > 0) {
             event.preventDefault();
-            setPendingClearConfirm(true);
+            setClearingFields(clears.map(({ label }) => label));
           }
         }}
         validationErrors={state.errors ?? {}}
-        className="flex flex-1 flex-col overflow-y-auto px-4"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5"
       >
-        <div className="space-y-4 py-2">
+        <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 py-5">
+          <p className="text-fg-muted col-span-2 text-[0.8125rem]">
+            To clear a field, empty it and save. Fields you leave alone stay as they are. Closing
+            this sheet keeps your draft while you stay on this book.
+          </p>
           {fields.map((field) => (
             <FieldRow
               key={field.name}
               field={field}
-              hasCanonicalValue={canonicalValue(metadata, field.name) !== null}
-              defaultValue={state.values[field.name] ?? canonicalValue(metadata, field.name) ?? ""}
+              defaultValue={
+                draft[field.name] ??
+                state.values[field.name] ??
+                canonicalValue(metadata, field.name) ??
+                ""
+              }
               isReadOnly={pending || state.recovery === "retry"}
-              onChange={() => {
-                touched.current.add(field.name);
+              locked={lockedFields.includes(field.name)}
+              onChange={(value) => {
+                setClearingFields([]);
+                setDraft((previous) => ({ ...previous, [field.name]: value }));
+                onDraftChange(true);
               }}
             />
           ))}
           {metadata.isbnMismatch ? (
-            <p className="text-fg-muted text-sm">
+            <p className="text-danger-text bg-danger-soft col-span-2 rounded-md p-3 text-sm">
               These ISBN-10 and ISBN-13 values do not correspond. Check both values.
             </p>
           ) : null}
         </div>
-        {state.error && !pending ? <FieldError>{state.error}</FieldError> : null}
+        {clearingFields.length > 0 ? (
+          <FocusScope restoreFocus>
+            <AriaDialog
+              role="alertdialog"
+              aria-label={`Confirm clearing ${clearingNames}`}
+              className="bg-surface border-border-control mb-4 flex flex-col gap-2.5 rounded-[10px] border p-3 text-[0.8125rem] outline-none"
+            >
+              <p>
+                Clear <strong>{clearingNames}</strong>? Saving removes{" "}
+                {clearingFields.length === 1 ? "its current value" : "their current values"}. While
+                a field is unlocked, enrichment can fill it again.
+              </p>
+              <div className="flex justify-end gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onPress={() => {
+                    setClearingFields([]);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  size="sm"
+                  name="confirm_clear"
+                  value="true"
+                  isPending={pending}
+                >
+                  Clear and save
+                </Button>
+              </div>
+            </AriaDialog>
+          </FocusScope>
+        ) : null}
+        {state.error && !pending && (state.recovery !== "locked" || hasLockedChanges) ? (
+          <FieldError>{state.error}</FieldError>
+        ) : null}
         {state.recovery === "reload" ? (
           <div className="space-y-2 py-2">
             <FieldError>
@@ -574,94 +735,83 @@ function EditMetadataFields({
             ) : null}
           </div>
         ) : null}
-        <SheetFooter className="mt-auto pt-4">
+        <SheetFooter className="border-hairline flex-row flex-wrap justify-end border-t px-0 pt-3.5">
+          <Button type="button" variant="ghost" onPress={onDiscard} isDisabled={pending}>
+            Discard
+          </Button>
           <Button
             type="button"
             variant="outline"
             onPress={() => {
-              onDone();
+              sheet.onOpenChange(false);
             }}
             isDisabled={pending}
           >
-            Cancel
+            Close
           </Button>
-          <Button type="submit" isPending={pending}>
-            {state.recovery === "retry" ? <>{pending ? "Retrying…" : "Retry"}</> : "Save"}
+          <Button type="submit" isPending={pending} isDisabled={hasLockedChanges}>
+            {pending ? pendingLabel : saveLabel}
           </Button>
         </SheetFooter>
       </Form>
-
-      <AlertDialogContent
-        isOpen={pendingClearConfirm}
-        onOpenChange={(o) => {
-          if (!o) setPendingClearConfirm(false);
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>Clear populated field?</AlertDialogTitle>
-          <AlertDialogDescription>
-            You&apos;re clearing a field that already has a value. The canonical column will be set
-            to NULL and an audit row recorded. Continue?
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            isDisabled={pending}
-            onPress={() => {
-              setPendingClearConfirm(false);
-            }}
-          >
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction
-            type="submit"
-            form={formId}
-            name="confirm_clear"
-            value="true"
-            isPending={pending}
-          >
-            Clear and save
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </>
+    </MetadataSheet>
   );
 }
 
 type FieldRowProps = {
   field: EditableField;
-  hasCanonicalValue: boolean;
+  locked: boolean;
   defaultValue: string;
   isReadOnly: boolean;
-  onChange: () => void;
+  onChange: (value: string) => void;
 };
 
 function FieldRow({
   field,
-  hasCanonicalValue,
+  locked,
   defaultValue,
   isReadOnly,
   onChange,
 }: Readonly<FieldRowProps>): ReactElement {
   const useTextarea = FIELDS_AS_TEXTAREA.has(field.name);
+  const half = ["publisher", "language", "isbn_13", "isbn_10"].includes(field.name);
   return (
     <TextField
       name={field.name}
       defaultValue={defaultValue}
-      isReadOnly={isReadOnly}
+      isReadOnly={isReadOnly || locked}
       onChange={onChange}
-      className="space-y-1.5"
+      className={
+        half
+          ? "col-span-2 min-w-0 space-y-1.5 min-[380px]:col-span-1"
+          : "col-span-2 min-w-0 space-y-1.5"
+      }
     >
-      <AriaLabel render={(props) => <Label {...props} />}>{field.label}</AriaLabel>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <AriaLabel render={(props) => <Label {...props} />}>{field.label}</AriaLabel>
+        {locked ? (
+          <span className="text-fg-muted flex items-center gap-1 text-xs">
+            <Lock aria-hidden="true" className="size-3" /> Locked
+          </span>
+        ) : null}
+      </div>
       {useTextarea ? (
-        <AriaTextArea render={(props) => <Textarea {...props} />} rows={4} />
+        <AriaTextArea
+          render={(props) => <Textarea {...props} className="min-h-[108px] text-base md:text-sm" />}
+          rows={5}
+        />
       ) : (
-        <AriaInput render={(props) => <Input {...props} />} />
+        <AriaInput render={(props) => <Input {...props} className="h-9 text-base md:text-sm" />} />
       )}
-      {field.name === "pub_date" && (
-        <>
+      {locked ? (
+        <AriaText slot="description" className="text-fg-muted block text-xs">
+          Locked against edits. Unlock {field.label} on the Metadata tab to change this value.
+        </AriaText>
+      ) : null}
+      {!locked && field.name === "pub_date" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <AriaText slot="description" className="text-fg-muted block text-xs">
-            Use YYYY-MM-DD or YYYY. Leave empty if unknown.
+            Use 2025, 2025-04 or 2025-04-10. Leave empty if unknown.
           </AriaText>
           <Popover>
             <Button type="button" variant="ghost" size="xs">
@@ -669,35 +819,27 @@ function FieldRow({
             </Button>
             <PopoverContent
               aria-label="Accepted publication date formats"
-              className="max-w-[calc(100vw-2rem)] space-y-3"
+              placement="bottom end"
+              className="w-max max-w-[calc(100vw-2rem)]"
             >
-              <ul className="space-y-1 break-all font-mono text-xs">
-                <li>YYYY</li>
-                <li>YYYY-MM</li>
-                <li>YYYY-MM-DD</li>
-                <li>YYYY-MM-DDThh:mmTZD</li>
-                <li>YYYY-MM-DDThh:mm:ssTZD</li>
-                <li>YYYY-MM-DDThh:mm:ss.sTZD</li>
-              </ul>
-              <p>
-                TZD is Z or an offset such as +01:00. Fractional seconds can contain one or more
-                digits.
+              <p className="mb-2 font-semibold">Accepted formats</p>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                <dt>Year</dt>
+                <dd className="font-mono">2025</dd>
+                <dt>Month</dt>
+                <dd className="font-mono">2025-04</dd>
+                <dt>Full date</dt>
+                <dd className="font-mono">2025-04-10</dd>
+                <dt>Date and time</dt>
+                <dd className="font-mono wrap-break-word">2025-04-10T09:30+10:00</dd>
+              </dl>
+              <p className="text-fg-muted mt-2 text-xs">
+                A time needs Z for UTC or an offset such as +10:00.
               </p>
-              <a
-                href="https://www.w3.org/TR/NOTE-datetime#Formats"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-4"
-              >
-                Format reference
-              </a>
             </PopoverContent>
           </Popover>
-        </>
-      )}
-      {field.name !== "pub_date" && !hasCanonicalValue && (
-        <p className="text-fg-muted text-xs">No canonical value yet.</p>
-      )}
+        </div>
+      ) : null}
       <AriaFieldError className="text-fg block text-sm font-normal" />
     </TextField>
   );

@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<3866f0d79950f283b899ad096df84b87>>
- * @relayHash de393e04b26f09cc11d4a65dffe2cb17
+ * @generated SignedSource<<fcdf578e52af550c3ea949323ae8b5c8>>
+ * @relayHash 287f677770dcbbbc6b4ee31d47911279
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID f586f40a6784f571f86c03d4a59f0ddfe110aeb5249ae0856c36f2d3c41175e5
+// @relayRequestID 9f1e04badf768335e6d281827a2f1b074d4932fc5c166f540a98d50d00c1416b
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -18,6 +18,7 @@ export type EditMetadataDialogQuery$variables = {
 export type EditMetadataDialogQuery$data = {
   readonly manifestation:
     | {
+        readonly $updatableFragmentSpreads: FragmentRefs<"EditMetadataDialog_locks">;
         readonly id: string;
         readonly metadata: {
           readonly " $fragmentSpreads": FragmentRefs<"EditMetadataDialog_opening">;
@@ -87,6 +88,11 @@ const node: ConcreteRequest = (function () {
           plural: false,
           selections: [
             v2 /*:: as any*/,
+            {
+              args: null,
+              kind: "FragmentSpread",
+              name: "EditMetadataDialog_locks",
+            },
             v3 /*:: as any*/,
             {
               alias: null,
@@ -126,6 +132,13 @@ const node: ConcreteRequest = (function () {
           plural: false,
           selections: [
             v2 /*:: as any*/,
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "__typename",
+              storageKey: null,
+            },
             v3 /*:: as any*/,
             {
               alias: null,
@@ -215,7 +228,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "f586f40a6784f571f86c03d4a59f0ddfe110aeb5249ae0856c36f2d3c41175e5",
+      id: "9f1e04badf768335e6d281827a2f1b074d4932fc5c166f540a98d50d00c1416b",
       metadata: {},
       name: "EditMetadataDialogQuery",
       operationKind: "query",
@@ -224,6 +237,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "5ecf3f389f5c693bb9f9ee2983888907";
+(node as any).hash = "4c76530ff0e84c97725c152717218278";
 
 export default node;

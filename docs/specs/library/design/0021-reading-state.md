@@ -88,14 +88,20 @@ for conflict detection.
   production readers.
 - `frontend/src/api/reading.ts` retains the HTTP snapshot boundary. Browser reading edits use selected generated GraphQL
   documents and raw validation in `frontend/src/api/graphql.ts`. The owning edit retains each starting pair.
-- `StatusCell` and `RatingCell` in `frontend/src/pages/library/table/cells.tsx` are the two reading controls a reader
-  interacts with. `StatusCell` opens a React Aria `ListBox` of the five statuses and "No status", and choosing one
-  commits it. `RatingCell` commits from the cell itself: a press on a star sets that rating, a press on the current
-  rating clears it, digit keys 1 to 5 set it, and 0, Delete or Backspace clear it. Enter or F2 opens a five-star
-  `ToggleButtonGroup` with a Clear button. The batch bar also offers the same five statuses and No status for selected
-  loaded books. Everything downstream of a commit, including conditional publication and recovery, belongs to the
-  Library table's generic cell-edit orchestration named in Purpose and boundaries. `frontend/src/api/reading.ts` above
-  is this subject's wire boundary, not a UI control.
+- `StatusCell` and `RatingCell` in `frontend/src/pages/library/table/cells.tsx` are the Library's reading controls.
+  `StatusCell` opens a React Aria `ListBox` of the five statuses and "No status", and choosing one commits it.
+  `RatingCell` commits from the cell itself: a press on a star sets that rating, a press on the current rating clears
+  it, digit keys 1 to 5 set it, and 0, Delete or Backspace clear it. Enter or F2 opens a five-star `ToggleButtonGroup`
+  with a Clear button. The batch bar also offers the same five statuses and No status for selected loaded books.
+  Everything downstream of a commit, including conditional publication and recovery, belongs to the Library table's
+  generic cell-edit orchestration named in Purpose and boundaries. `frontend/src/api/reading.ts` above is this subject's
+  wire boundary, not a UI control.
+- The Book page's reader strip commits a status or rating from the displayed `ReadingRevision`. The status control
+  offers the same five statuses and clear action as the Library. A successful acknowledgement publishes the new
+  revision. A stale refusal reloads the Book page's revision and leaves any new edit to the reader. The strip shows save
+  outcomes inline and retains the submitted baseline for a transport retry.
+- Overview shows the dates present in the reading revision. The cover shows a progress rule at `progressPct = 100` and
+  shows "Finished previously" when the current status differs from Finished.
 
 ## Interfaces and dependencies
 

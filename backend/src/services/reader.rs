@@ -16,8 +16,9 @@ use crate::models::series::{SeriesDetail, SeriesWork};
 use crate::models::{
     content_rating::ContentRating, contributor_role::ContributorRole,
     enrichment_status::EnrichmentStatus, external_identifier::IdentifierLevel,
-    ingestion_status::IngestionStatus, reading_state::ReadingStateSummary,
-    reading_status::ReadingStatus, validation_status::ValidationStatus,
+    ingestion_status::IngestionStatus, manifestation_format::ManifestationFormat,
+    reading_state::ReadingStateSummary, reading_status::ReadingStatus,
+    validation_status::ValidationStatus,
 };
 use crate::routes::{
     cursor::{CursorApi, CursorValue, SeriesPosition, SortCursor},
@@ -669,6 +670,9 @@ async fn fetch_detail_rows(
                m.publisher            AS publisher,
                m.pub_date             AS pub_date,
                m.pages                AS pages,
+               m.format                AS "file_format!: ManifestationFormat",
+               m.file_size_bytes::float8 AS "file_size_bytes!",
+               m.file_path             AS "managed_path!",
                m.created_at           AS "created_at!",
                m.updated_at           AS "updated_at!",
                m.ingestion_status::text  AS "ingestion_status!",
@@ -916,6 +920,9 @@ pub struct DetailRow {
     pub publisher: Option<String>,
     pub pub_date: Option<String>,
     pub pages: Option<i32>,
+    pub file_format: ManifestationFormat,
+    pub file_size_bytes: f64,
+    pub managed_path: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     pub ingestion_status: String,
@@ -2467,6 +2474,7 @@ pub enum RelationKind {
     Manifestations,
     SeriesWorks,
     ShelfItems,
+    ManualShelves,
     Authors,
     Contributors,
     Genres,
@@ -2483,7 +2491,7 @@ pub const PENDING_MAX: u32 = 50;
 impl RelationKind {
     pub const fn max_first(self) -> u32 {
         match self {
-            Self::SeriesWorks | Self::ShelfItems => PAGE_MAX,
+            Self::SeriesWorks | Self::ShelfItems | Self::ManualShelves => PAGE_MAX,
             Self::Tags => 50,
             _ => 20,
         }
@@ -2619,7 +2627,7 @@ fn relation_input(key: &RelationKey, request: i32) -> Result<RelationInput, AppE
             RelationKind::Manifestations | RelationKind::ShelfItems => {
                 boundary.id.is_some() && boundary.created_at.is_some()
             }
-            RelationKind::SeriesWorks => boundary.id.is_some(),
+            RelationKind::SeriesWorks | RelationKind::ManualShelves => boundary.id.is_some(),
             RelationKind::Authors | RelationKind::Contributors => {
                 boundary.id.is_some()
                     && boundary.ordinal.is_some()
@@ -2815,6 +2823,7 @@ pub async fn relation_pages_in_tx(
         RelationKind::Manifestations,
         RelationKind::SeriesWorks,
         RelationKind::ShelfItems,
+        RelationKind::ManualShelves,
         RelationKind::Authors,
         RelationKind::Contributors,
         RelationKind::Genres,
@@ -2840,6 +2849,9 @@ pub async fn relation_pages_in_tx(
             }
             RelationKind::SeriesWorks => relation_seriesworks(tx, &payload, user, &hidden).await?,
             RelationKind::ShelfItems => relation_shelfitems(tx, &payload, user, &hidden).await?,
+            RelationKind::ManualShelves => {
+                super::shelves::manual_shelves(user, tx, &payload).await?
+            }
             RelationKind::Authors => relation_authors(tx, &payload, user, &hidden).await?,
             RelationKind::Contributors => {
                 relation_contributors(tx, &payload, user, &hidden).await?

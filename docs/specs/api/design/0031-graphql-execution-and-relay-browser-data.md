@@ -113,7 +113,7 @@ The Library route module `frontend/src/routes/library.tsx` defines `libraryBoots
 `LibraryPageQuery`, the books and label fragments, and the batch shelf add mutation. `TypeaheadMultiSelect.tsx` defines
 the suggestions fragment and `use-library-preferences.ts` defines the preferences fragment and mutation. The Book,
 Series, Shelves and shelf detail pages and the command palette declare their queries and masked fragments beside the
-readers. The basic Book query selects the pending-version count. Selecting Versions starts `VersionsTabQuery` and its
+readers. The basic Book query selects the pending-version count. Selecting Metadata starts `VersionsTabQuery` and its
 native pagination. Work authors, tags, shelves, shelf items and series works complete their bounded pages through their
 own pagination fragments. The confirmed-account provider owns the shared environment.
 
@@ -137,9 +137,10 @@ operation begins no write. Output values come from typed server state. ISBN-10, 
 are `String`. Domain validation checks their input and returns field feedback, and a stored year-only publication date
 reads as written. Reading revisions use `ETag` for validators and `DateTime` for timestamps. Reading status and
 contributor role are enums, as are content rating, identifier level, manifestation ingestion, validation and enrichment
-status, and metadata review status. Reading status filters have their own enum with `UNREAD` for a missing status.
-Provider and identifier scheme keys remain strings from their registries. Identifier values depend on scheme and level.
-Metadata field paths retain their spelling for per-field feedback.
+status, and metadata review status. `Manifestation.fileFormat` uses the `ManifestationFormat` enum backed by the stored
+format, with `EPUB`, `PDF`, `MOBI`, `AZW3`, `CBZ` and `CBR` values. Reading status filters have their own enum with
+`UNREAD` for a missing status. Provider and identifier scheme keys remain strings from their registries. Identifier
+values depend on scheme and level. Metadata field paths retain their spelling for per-field feedback.
 
 Search returns nullable `SearchHit.snippet` with ordered `SearchSnippetPart` runs. The server translates search headline
 delimiters into the runs' `text` and `highlighted` fields. The command palette renders the text in ordinary text nodes,
@@ -198,15 +199,15 @@ so nothing is silently truncated. Continuation cursors keep the remainder reacha
 validation. Validation and execution share the same bounds and size validators. Every connection requires an explicit
 non-null `first`. GraphQL ignores `REVERIE_OPDS_PAGE_SIZE`.
 
-| Connection                                           | Maximum `first` |
-| ---------------------------------------------------- | --------------: |
-| Work manifestations                                  |              20 |
-| Work authors and contributors                        |              20 |
-| Work identifiers                                     |              20 |
-| Manifestation genres, moods, identifiers and ratings |              20 |
-| Manifestation tags                                   |              50 |
-| Pending metadata versions                            |              50 |
-| Root books and shelves, series works and shelf items |             100 |
+| Connection                                                           | Maximum `first` |
+| -------------------------------------------------------------------- | --------------: |
+| Work manifestations                                                  |              20 |
+| Work authors and contributors                                        |              20 |
+| Work identifiers                                                     |              20 |
+| Manifestation genres, moods, identifiers and ratings                 |              20 |
+| Manifestation tags                                                   |              50 |
+| Pending metadata versions                                            |              50 |
+| Root books and shelves, manual shelves, series works and shelf items |             100 |
 
 Search costs its shared 20-result bound, suggestions their shared 10-result default and 1-20 clamp, and labels the
 number of IDs requested, with no cap of their own. `librarySummary` validates at most 20 shelf IDs and weights its
@@ -324,18 +325,20 @@ fetches. The store sets `queryCacheExpirationTime` to five minutes. A fresh reta
 connection. Deleting a shelf invalidates the deleted shelf's record, so the next check of an operation that reads that
 record reports it stale and fetches.
 
-Book, Series, Shelves and shelf detail loaders confirm the account and start one retained `loadQuery` with
+Book, Series, Shelves and shelf detail loaders confirm the account and start a retained `loadQuery` with
 `store-or-network`. An aborted navigation releases its reference. The mounted page owns the reference through
 `useQueryLoader` and reads it under Suspense with `usePreloadedQuery`. A null detail entity renders the branded Not
 found screen. Network and execution errors reach the route error boundary.
 
-The Book tab selection handler starts `VersionsTabQuery` with `useQueryLoader`. When `?tab=versions` is present, the
-Book loader also starts `VersionsTabQuery`, and the page adopts it as that hook's initial reference. The command palette
-uses the same hook from its input handler. A new search or a closed palette releases the preceding reference, so an
-obsolete search contributes no result. The Versions Edit metadata action starts `EditMetadataDialogQuery`. The edit
-sheet reads it under Suspense and a local error boundary. Explicit Reload uses a `network-only` `fetchQuery` to keep the
-form mounted until the refreshed revision arrives. The Design "Conditional requests and optimistic concurrency"
-describes how the dialog captures its baseline.
+The Book loader also starts the adult account's active tab query. Metadata uses `VersionsTabQuery` and the
+`?tab=versions` parameter. Overview uses `BookPageShelvesQuery` for shelf membership and the shared shelf list. The tab
+selection handler starts the other query with `useQueryLoader` on first selection. The command palette uses the same
+hook from its input handler. A new search or a closed palette releases the preceding reference, so an obsolete search
+contributes no result. The Book edit action starts a network-only `EditMetadataDialogQuery` unless a dirty draft is
+retained. An untouched close releases its reference and opening snapshot. The edit sheet reads it under Suspense and a
+local error boundary. Explicit Reload uses a `network-only` `fetchQuery` to keep the form mounted until the refreshed
+revision arrives. The Design "Conditional requests and optimistic concurrency" describes how the dialog captures its
+baseline.
 
 Book form and review operations live beside their components. Success payloads spread the live Book and Versions
 fragments. Saves, Accept and Clear also publish the selected opening revision for the next edit. Library writes keep
