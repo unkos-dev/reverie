@@ -144,12 +144,6 @@ pub struct OpfData {
     pub series_meta: Option<SeriesMeta>,
 }
 
-/// Extract the local name from a possibly-namespaced element name.
-/// e.g. `dc:title` → `title`, `title` → `title`
-fn local_name(name: &str) -> &str {
-    name.split_once(':').map_or(name, |(_, local)| local)
-}
-
 /// Resolve a named entity reference in `OPF` metadata text.
 ///
 /// The five predefined XML entities plus `nbsp`, the one HTML entity this
@@ -452,7 +446,7 @@ pub fn validate(
             // EPUB 3 text-content meta: <meta property="schema:accessMode">textual</meta>
             // Also handles belongs-to-collection and group-position.
             // Must come BEFORE general Event::Start arm to avoid shadowing.
-            Event::Start(e) if e.name().as_ref() == "meta" => {
+            Event::Start(e) if e.local_name().as_ref() == "meta" => {
                 let e = e.into_owned(); // release reader buffer borrow before read_element_text
                 let prop = e
                     .attributes()
@@ -589,7 +583,7 @@ pub fn validate(
                 }
             }
             // EPUB 2 attribute-style meta: <meta name="..." content="..."/>
-            Event::Empty(e) if e.name().as_ref() == "meta" => {
+            Event::Empty(e) if e.local_name().as_ref() == "meta" => {
                 let prop = e
                     .attributes()
                     .flatten()
@@ -702,7 +696,7 @@ pub fn validate(
             // Dublin Core elements: <dc:title>, <dc:creator>, <dc:contributor>, etc.
             Event::Start(e)
                 if matches!(
-                    local_name(e.name().as_ref()),
+                    e.local_name().as_ref(),
                     "title"
                         | "creator"
                         | "contributor"
@@ -712,9 +706,9 @@ pub fn validate(
                         | "language"
                         | "identifier"
                         | "subject"
-                ) && e.name().as_ref() != "meta" =>
+                ) =>
             {
-                let local = local_name(e.name().as_ref()).to_owned();
+                let local = e.local_name().as_ref().to_owned();
                 // opf:role/role attribute: EPUB2 relator code. Kept as a plain,
                 // non-namespace-aware attribute match (not `NsReader`) because
                 // real-world EPUB2 files routinely omit the `xmlns:opf`
@@ -737,13 +731,13 @@ pub fn validate(
                     .map(|a| a.value.into_owned());
 
                 let declared_isbn = e.attributes().flatten().any(|a| {
-                    local_name(a.key.as_ref()) == "scheme"
+                    a.key.local_name().as_ref() == "scheme"
                         && attr_text(&a).eq_ignore_ascii_case("isbn")
                 });
                 let publication_event = e
                     .attributes()
                     .flatten()
-                    .find(|attribute| local_name(attribute.key.as_ref()) == "event")
+                    .find(|attribute| attribute.key.local_name().as_ref() == "event")
                     .map(|attribute| attribute.value.into_owned());
                 let e = e.into_owned();
                 let text = read_element_text(&mut reader, e.name())
@@ -787,8 +781,8 @@ pub fn validate(
                 }
             }
             // General arm — meta and DC already handled by guarded arms above
-            Event::Empty(e) | Event::Start(e) => match e.name().as_ref() {
-                name if local_name(name) == "package" => {
+            Event::Empty(e) | Event::Start(e) => match e.local_name().as_ref() {
+                "package" => {
                     package_identifier = e
                         .attributes()
                         .flatten()
@@ -973,4 +967,36 @@ pub fn validate(
         subjects,
         series_meta,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_prefixed_opf_elements() {
+        let xml = br#"
+<opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="3.0">
+  <opf:metadata>
+    <opf:meta name="cover" content="jacket"/>
+    <opf:meta property="belongs-to-collection">Example Series</opf:meta>
+  </opf:metadata>
+  <opf:manifest>
+    <opf:item id="jacket" href="images/jacket.jpg" media-type="image/jpeg"/>
+    <opf:item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/>
+  </opf:manifest>
+  <opf:spine>
+    <opf:itemref idref="chapter"/>
+  </opf:spine>
+</opf:package>"#;
+        let path = "content.opf";
+        let bytes =
+            crate::test_support::zip_fixture(&[(path, xml, rawzip::CompressionMethod::STORE)]);
+        let handle = ZipHandle::from_bytes(&bytes);
+        let opf = validate(&handle, Some(path), &mut Vec::new()).unwrap();
+
+        assert_eq!(opf.meta_cover_href.as_deref(), Some("images/jacket.jpg"));
+        assert_eq!(opf.series_meta.unwrap().name, "Example Series");
+        assert_eq!(opf.spine_idrefs, ["chapter"]);
+    }
 }
