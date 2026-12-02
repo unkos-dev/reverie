@@ -20,6 +20,7 @@ import type { VersionsTab_editions$key } from "@/lib/relay/__generated__/Version
 import type { VersionsTabLockMutation } from "@/lib/relay/__generated__/VersionsTabLockMutation.graphql";
 import type { VersionsTabUnlockMutation } from "@/lib/relay/__generated__/VersionsTabUnlockMutation.graphql";
 import type { VersionsTabQuery } from "@/lib/relay/__generated__/VersionsTabQuery.graphql";
+import type { VersionsTab_fileRecord$key } from "@/lib/relay/__generated__/VersionsTab_fileRecord.graphql";
 import type {
   VersionsTab_book$data,
   VersionsTab_book$key,
@@ -79,15 +80,21 @@ function fieldLabel(field: string): string {
 const versionsQuery = graphql`
   query VersionsTabQuery($id: ID!, $count: Int = 20, $cursor: String) @throwOnFieldError {
     manifestation(id: $id) {
-      fileRecord {
-        sizeBytes
-        managedPath
-      }
+      ...VersionsTab_fileRecord
       work {
         id
         ...VersionsTab_editions
       }
       ...VersionsTab_proposals @arguments(count: $count, cursor: $cursor)
+    }
+  }
+`;
+
+const fileRecordFragment = graphql`
+  fragment VersionsTab_fileRecord on Manifestation @throwOnFieldError {
+    fileRecord {
+      sizeBytes
+      managedPath
     }
   }
 `;
@@ -353,6 +360,10 @@ export function VersionsTab({
 }: Readonly<VersionsTabProps>): ReactElement {
   const book = useFragment(versionsBook, bookKey);
   const query = usePreloadedQuery<VersionsTabQuery>(versionsQuery, reference);
+  const fileRecord = useFragment<VersionsTab_fileRecord$key>(
+    fileRecordFragment,
+    query.manifestation,
+  )?.fileRecord;
   const { data, hasNext, isLoadingNext, loadNext, refetch } = usePaginationFragment<
     VersionsTabPaginationQuery,
     VersionsTab_proposals$key
@@ -418,7 +429,7 @@ export function VersionsTab({
     { label: "Format", value: book.fileFormat.toUpperCase(), mono: true },
     {
       label: "File size",
-      value: formatFileSize(query.manifestation?.fileRecord.sizeBytes),
+      value: formatFileSize(fileRecord?.sizeBytes),
       mono: true,
     },
     {
@@ -515,11 +526,11 @@ export function VersionsTab({
                 </div>
               ),
             )}
-            {query.manifestation?.fileRecord.managedPath ? (
+            {fileRecord?.managedPath ? (
               <div className="col-span-2">
                 <dt className="text-fg-muted mb-1 text-xs font-medium">Managed path</dt>
                 <dd className="text-fg font-mono text-xs wrap-break-word">
-                  {query.manifestation.fileRecord.managedPath}
+                  {fileRecord.managedPath}
                 </dd>
               </div>
             ) : null}
