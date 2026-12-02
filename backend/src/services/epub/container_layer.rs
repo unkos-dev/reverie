@@ -16,6 +16,8 @@ use super::{
 };
 
 pub(super) const CONTAINER_PATH: &str = "META-INF/container.xml";
+const CONTAINER_NAMESPACE: Namespace<'static> =
+    Namespace("urn:oasis:names:tc:opendocument:xmlns:container");
 
 /// Parse `container.xml` and return the `OPF` path.
 ///
@@ -99,12 +101,13 @@ fn extract_opf_path(bytes: &[u8], issues: &mut Vec<Issue>) -> Option<String> {
             Event::Text(_) | Event::CData(_) | Event::GeneralRef(_) if depth == 0 => return None,
             _ => {}
         }
-        match (namespace, event) {
-            (
-                ResolveResult::Unbound
-                | ResolveResult::Bound(Namespace("urn:oasis:names:tc:opendocument:xmlns:container")),
-                Event::Empty(e) | Event::Start(e),
-            ) if selected_path.is_none() && e.local_name().as_ref() == "rootfile" => {
+        match event {
+            Event::Empty(e) | Event::Start(e)
+                if selected_path.is_none()
+                    && e.local_name().as_ref() == "rootfile"
+                    && (e.name().prefix().is_none()
+                        || namespace == ResolveResult::Bound(CONTAINER_NAMESPACE)) =>
+            {
                 if let Some(path) = e
                     .attributes()
                     .flatten()
