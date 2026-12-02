@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-01T04:57:00+00:00",
+  "generatedAt": "2026-12-02T05:14:54+00:00",
   "title": "Design System: Reverie",
   "extensions": {
     "colorMeta": {
@@ -23,6 +23,10 @@
       "surface-3": {
         "role": "neutral",
         "displayName": "Pressed surface"
+      },
+      "canvas-2": {
+        "role": "neutral",
+        "displayName": "Recessed well"
       },
       "hairline": {
         "role": "neutral",
@@ -299,7 +303,32 @@
       {
         "name": "cover-light",
         "value": "0 8px 16px color-mix(in oklab, var(--fg) 15%, transparent)",
-        "purpose": "Cover artwork in light; absent in dark."
+        "purpose": "Library cover artwork in light; absent in dark."
+      },
+      {
+        "name": "book-cover",
+        "value": "0 16px 38px rgb(0 0 0 / 48%), 0 2px 8px rgb(0 0 0 / 32%)",
+        "purpose": "Book page cover in dark and Monochrome."
+      },
+      {
+        "name": "book-cover-light",
+        "value": "0 12px 30px rgb(18 24 49 / 13%), 0 2px 7px rgb(18 24 49 / 8%)",
+        "purpose": "Book page cover in light."
+      },
+      {
+        "name": "book-cover-print",
+        "value": "0 6px 18px rgb(0 0 0 / 42%)",
+        "purpose": "The image inside a matted Book page cover; light uses 0 4px 14px rgb(18 24 49 / 12%)."
+      },
+      {
+        "name": "book-track-inset",
+        "value": "inset 0 1px 2px color-mix(in srgb, var(--shell-ground) 42%, transparent)",
+        "purpose": "Recessed status track and matted cover well; light mixes 9% foreground."
+      },
+      {
+        "name": "book-chrome-specular",
+        "value": "inset 0 1px 0 color-mix(in srgb, var(--fg) 7%, transparent)",
+        "purpose": "Top highlight added to the raised shadow on the reader strip; light mixes 85% sheet ground."
       }
     ],
     "motion": [
@@ -473,7 +502,8 @@
       "Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.",
       "Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.",
       "Do cap reading prose at 65 to 75ch and bound study and form views on ultrawide displays while letting collection grids use the width.",
-      "Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion."
+      "Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.",
+      "Do confirm a field-level destructive action in an inline panel beside the field, not in a modal dialog."
     ],
     "donts": [
       "Don't apply the generated covers' decorative texture or metallic detail to interface controls.",

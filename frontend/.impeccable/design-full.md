@@ -7,6 +7,7 @@ colors:
   surface: "var(--surface)"
   surface-2: "var(--surface-2)"
   surface-3: "var(--surface-3)"
+  canvas-2: "var(--canvas-2)"
   hairline: "var(--hairline)"
   control-border: "var(--border-control)"
   foreground: "var(--fg)"
@@ -186,7 +187,8 @@ uses `accent-text`.
 `shell` surrounds the darker `sheet` in dark mode. Light keeps the same structure with a pale blue shell and near-white
 sheet. `surface`, `surface-2`, and `surface-3` supply control fills and state changes. `hairline` separates content;
 `control-border` identifies fields, checkboxes, radio buttons, switches, and selected controls. Foreground, muted, and
-faint text retain distinct roles.
+faint text retain distinct roles. `canvas-2` is the recessed well beneath segmented-control and tab tracks, matted
+covers, metadata proposals, and links to other editions.
 
 The native theme menu offers System, Light, Dark, and Monochrome. System follows the device preference with a dark
 fallback. The first three options use periwinkle. Monochrome selects the dark account theme and stores its palette in a
@@ -213,6 +215,12 @@ text; compact labels and cover metadata use 12px. Cover titles below artwork use
 Generated-cover titles use 14, 17, or 22 SVG units according to line length, within a 240 by 360 viewBox.
 
 Text fields use 16px below the 768px breakpoint and 14px above it. Long table values truncate within their columns.
+
+The Book title uses the display face at `clamp(1.85rem, 1.3rem + 2.2vw, 3.25rem)`, weight 780, 1.06 line height, and
+-0.032em tracking, with balanced wrapping and hyphenation. The Metadata tab heading uses the same treatment at
+`clamp(1.35rem, 1.05rem + 1vw, 1.85rem)`. Description prose is 16.5px at 1.7 line height within 65ch; its first
+paragraph is 18.5px in the foreground colour, and later paragraphs are muted. Section headings on the Metadata tab are
+18px at weight 600. The publication imprint, field names, and proposal sources use JetBrains Mono at 11 to 12px.
 
 **The fluid heading rule.** Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
 
@@ -242,17 +250,33 @@ Covers keep a 2:3 aspect ratio. Their chosen pixel width stays fixed as the grid
 horizontal and 28px vertical gaps. The default 180px width gives nine columns at 1920px with Filters closed. The batch
 bar takes real space beneath the collection, keeping pagination clear when its contents wrap.
 
+The Book page is a study layout centred at a maximum of 1248px, with padding of `clamp(16px, 2.4vw, 32px)`. A row above
+the content holds the Library back link and, for adults, the Overview and Metadata tabs. Below 560px the cover stacks
+above the text, centred and up to 172px wide. From 560px the cover takes a 140 to 184px column beside the study column;
+from 860px that column grows to 212 to 244px and the cover stays in view while the page scrolls. The study column stops
+at 904px. Its reader strip responds to the column's own width: below 810px the status buttons become one menu, below
+620px the controls stack and Read and Download share the row, and below 480px the rating spans the full width.
+
+From 960px the Metadata tab splits into the field list and the file record, at roughly 1.35 to 0.75. Below that the
+file record follows the field list. Edit metadata opens a right-hand sheet up to 540px wide with a two-column field
+grid.
+
 ## Elevation & Depth
 
 Resting content stays flat, separated by spacing, tonal steps, and typographic scale rather than nested bordered cards.
-Existing cards keep hairline borders on resting grounds; floating navigation, batch bars, menus, dialogs, and
-`TooltipContent` use the raised shadow. The default raised shadow is `0 20px 60px rgb(0 0 0 / 35%)`; light uses
-`0 4px 16px rgb(0 0 0 / 10%)`. Navigation, batch bars, and the detached filter panel use a 22px backdrop blur.
-`TooltipContent` uses an opaque surface rather than blurred bar material.
+Existing cards keep hairline borders on resting grounds; floating navigation, batch bars, the Book reader strip, menus,
+dialogs, and `TooltipContent` use the raised shadow. The default raised shadow is `0 20px 60px rgb(0 0 0 / 35%)`; light
+uses `0 4px 16px rgb(0 0 0 / 10%)`. Navigation, batch bars, the reader strip, and the detached filter panel use a 22px
+backdrop blur. The reader strip adds a 1px top highlight to the raised shadow. `TooltipContent` uses an opaque surface
+rather than blurred bar material.
 
-The normal modal scrim uses navy at 88% opacity. Monochrome derives the same opacity from its sheet ground. Cover
-artwork currently uses a light-theme shadow and no dark-theme shadow; new views may apply restrained shadow to media
-objects when it separates artwork from the sheet.
+The normal modal scrim uses navy at 88% opacity. Monochrome derives the same opacity from its sheet ground. The Edit
+metadata sheet keeps the scrim but removes its backdrop blur.
+
+Library cover artwork uses a light-theme shadow and no dark-theme shadow. On the Book page, a cover image narrower than
+280px or away from 2:3 is matted: it sits in a recessed `canvas-2` well with a hairline border, 14px padding and an inner
+shadow, with no outer shadow or rim, and the image inside carries a smaller print shadow. Every other cover, including
+the generated artwork, casts a two-layer shadow in every theme and carries a 1px inset rim.
 
 Panels and bars enter with a short slide and fade. The Library panel transition lasts 180ms with the emphasised ease.
 Reduced motion removes these transitions and the ingestion sweep, pending sweep, and saved fade.
@@ -267,7 +291,8 @@ Reduced motion removes these transitions and the ingestion sweep, pending sweep,
 
 The main radius scale is concentric, from 9px controls to an 18px sheet and filter panel. Compact segmented controls
 nest a 7px item inside a 10px track. Small badges use 8px corners. Thin borders follow these shapes. Cover artwork clips
-to its rounded container; progress follows the cover's bottom edge.
+to its rounded container; progress follows the cover's bottom edge. The Book page uses 10px corners for the cover,
+matted wells, proposals, and inline confirmations, and 14px for the reader strip.
 
 ## Components
 
@@ -334,6 +359,45 @@ each book in sequence and reports how many books saved and how many could not be
 navigation at narrow widths. Subtitle is hidden by default; an explicit column override, including an empty array,
 controls its visibility.
 
+### Book overview
+
+The header gives the title, a muted subtitle up to 58ch, the authors in the foreground at weight 500, and the series as
+an accent-text link with an arrow. A finished book draws a 3px accent bar along the cover's bottom edge; when its status
+has since changed, "Finished previously" sits below the cover.
+
+The reader strip is floating bar material that stays below the top bar on displays at least 1024px wide and 600px tall.
+Reading status is a segmented group of Want to read, Reading, and Finished. Each item carries a 7px dot that turns accent
+when selected, and the selected item takes the raised surface and control boundary. On hold and Abandoned sit in an
+adjacent menu. Rating is five star toggles: filled stars use accent-text, and hover previews the rating. The Shelves
+button opens a popover of shelves and shows the membership count in a soft-accent badge. Read and Download share one
+muted explanation line while they are unavailable. Save results appear inside the strip as a pulsing accent dot while
+pending, an accent check on success, or an error icon with Retry and Dismiss.
+
+Below the strip, recorded reading dates sit in a muted 12px row. The description follows. Below a hairline rule, the
+publication imprint (publisher, year, pages, language, and format) runs as one muted JetBrains Mono line with faint
+slash separators, then shelf memberships as soft-accent pills with 16px corners, and tags as outline badges.
+
+### Book metadata and edit sheet
+
+The Metadata tab carries a pending-proposal count in an accent badge. Its header pairs a 48px cover thumbnail with the
+title and the Edit button above a hairline rule. From 641px each field is one row: its name in JetBrains Mono in a 140px
+column, the current value or a muted "Unset", and a Lock toggle with a Clear button at the end. Below 641px the name and
+controls share the first line and the value wraps beneath them. A locked toggle takes the soft-accent fill and readable
+accent text. Clear opens a confirmation inline beneath the field on a surface panel with the control boundary; its Clear
+value button uses the destructive variant. Pending proposals sit under the value in `canvas-2` cards, aligned with the
+value column from 641px, each with its source line in JetBrains Mono, a primary Accept button and an outline Reject
+button. A field reached from a
+Library draft link takes a soft-accent highlight.
+
+The file record lists format, file size, cover artwork, and the ingestion, enrichment, and validation states as a
+two-column definition list, with the managed path in JetBrains Mono across both columns. An ISBN mismatch appears above the
+list in a soft-error panel. Other editions of the work appear beneath it as `canvas-2` link cards that lift to `surface-2`
+on hover.
+
+The Edit metadata sheet rests on the sheet ground, with hairline rules under its header and above its footer. Locked
+fields show a Locked label with a lock icon. An ISBN mismatch appears below the fields in a soft-error panel. Saving a
+cleared field asks for confirmation in the same inline panel as Clear, with a destructive Clear and save button.
+
 ## Do's and Don'ts
 
 ### Do
@@ -345,6 +409,7 @@ controls its visibility.
 - Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
 - Do cap reading prose at 65 to 75ch and bound study and form views on ultrawide displays while letting collection grids use the width.
 - Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.
+- Do confirm a field-level destructive action in an inline panel beside the field, not in a modal dialog.
 
 ### Don't
 
