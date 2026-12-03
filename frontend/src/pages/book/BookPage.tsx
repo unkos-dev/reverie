@@ -413,10 +413,11 @@ function BookInformation({
         <header>
           <h1
             className={cn(
-              "font-book text-fg font-medium leading-[1.12] tracking-[0.01em] [font-variant-caps:small-caps] [font-synthesis-small-caps:none] text-balance wrap-break-word hyphens-auto",
+              "font-book text-fg font-medium tracking-[0.01em] [font-variant-caps:small-caps] [font-synthesis-small-caps:none] text-balance wrap-break-word hyphens-auto",
               title.length > 50
                 ? "text-[clamp(1.4rem,1.05rem+1.5vw,2.35rem)]"
                 : "text-[clamp(1.6rem,1.15rem+1.8vw,2.75rem)]",
+              "leading-[1.12]",
             )}
           >
             {title}
