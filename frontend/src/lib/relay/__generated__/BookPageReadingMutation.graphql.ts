@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<c212c7ecc6ed7a3482c2b98c47bd01bf>>
- * @relayHash d7b0a0e18178a02f0c357670dfadd205
+ * @generated SignedSource<<ed8904c3b526c9325b94ee7e22860908>>
+ * @relayHash fd2a397affa87af322c1fd8529dc0301
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID f3789ad8645a6dc93c8945ec96f8907ae4c56d3bc26c7b7d2a919448847b5d1f
+// @relayRequestID 69511258dcd9bc08006770728d8b34ca2b0d97171fc7a59b067ba079b915e22c
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -298,6 +298,7 @@ const node: ConcreteRequest = (function () {
                       ],
                       storageKey: null,
                     },
+                    v2 /*:: as any*/,
                     {
                       alias: null,
                       args: null,
@@ -480,7 +481,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "f3789ad8645a6dc93c8945ec96f8907ae4c56d3bc26c7b7d2a919448847b5d1f",
+      id: "69511258dcd9bc08006770728d8b34ca2b0d97171fc7a59b067ba079b915e22c",
       metadata: {},
       name: "BookPageReadingMutation",
       operationKind: "mutation",

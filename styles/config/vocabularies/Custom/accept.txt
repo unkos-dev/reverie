@@ -120,6 +120,7 @@ creds
 cron
 crossfade
 crossfades
+crossfading
 cryptographic
 cryptographically
 cssMinify

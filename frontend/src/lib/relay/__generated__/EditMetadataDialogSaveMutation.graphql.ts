@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<fa21304fd99c1e842958db2551445ee0>>
- * @relayHash c63df0cee51571f1a66ca4d4cee8ae8b
+ * @generated SignedSource<<95f8ac8f3d5f0c33871550336e547230>>
+ * @relayHash 56503bbfba2fb7709bdb2293d7e0d0e9
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 3b8600b3e5d11769bc4775ef80555203f12bef636d55f9d2e7435cada94486da
+// @relayRequestID cb1eb8bfe6a192139c0290a71cd8baab36acf166f26addc7084b74694ed8c07d
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -931,6 +931,7 @@ const node: ConcreteRequest = (function () {
                       kind: "LinkedHandle",
                       name: "tags",
                     },
+                    v2 /*:: as any*/,
                     v19 /*:: as any*/,
                     {
                       alias: null,
@@ -972,7 +973,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "3b8600b3e5d11769bc4775ef80555203f12bef636d55f9d2e7435cada94486da",
+      id: "cb1eb8bfe6a192139c0290a71cd8baab36acf166f26addc7084b74694ed8c07d",
       metadata: {},
       name: "EditMetadataDialogSaveMutation",
       operationKind: "mutation",

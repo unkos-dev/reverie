@@ -214,7 +214,9 @@ function MetadataSheet({
       className="bg-sheet flex flex-col gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[540px]"
     >
       <SheetHeader className="border-hairline shrink-0 border-b px-5 pt-[18px] pb-3.5">
-        <SheetTitle className="text-[1.0625rem] font-[650]">Edit metadata</SheetTitle>
+        <SheetTitle className="text-[clamp(1rem,0.93rem+0.3vw,1.125rem)] font-semibold">
+          Edit metadata
+        </SheetTitle>
         <SheetDescription>{title}</SheetDescription>
         <Button
           aria-label="Close Edit metadata"
