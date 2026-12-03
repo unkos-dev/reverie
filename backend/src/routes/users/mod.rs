@@ -43,7 +43,7 @@ use crate::models::account_email_proof::{self, ProofPurpose};
 use crate::models::mail_job::{self, JobState};
 use crate::models::role::Role;
 use crate::models::user::is_addr_spec;
-use crate::services::mail::dispatch::{Outbox, Requested};
+use crate::services::account::{self, outbox};
 use crate::services::mail::render::Notice;
 use crate::state::AppState;
 
@@ -72,21 +72,6 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(email_verification_status))
         .routes(routes!(request_email_verification))
         .routes(routes!(confirm_email_verification))
-}
-
-/// Enforce the configured password policy (length bounds, zxcvbn floor, HIBP
-/// breach check) against a candidate, mapping a rejection to a 422. The breach
-/// client is built per call from the configured user-agent and carries the SSRF
-/// resolver, so the operator-overridable HIBP URL cannot be aimed at an internal
-/// address.
-async fn enforce_password_policy(
-    state: &AppState,
-    password: &str,
-    user_inputs: &[&str],
-) -> Result<(), AppError> {
-    crate::auth::password_policy::enforce_from_config(&state.config, password, user_inputs)
-        .await
-        .map_err(|e| AppError::Validation(e.to_string()))
 }
 
 /// Wire-format user row returned by list and mutation endpoints.
@@ -786,11 +771,6 @@ async fn cancel_credential_link(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn outbox(state: &AppState) -> Result<Option<Outbox>, AppError> {
-    Outbox::new(state.mail.as_ref(), state.config.public_url.as_ref())
-        .map_err(|e| AppError::Internal(e.into()))
-}
-
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 struct CredentialLinkEmailRequest {
     /// The link token the administrator holds; it must match the account's live link.
@@ -985,19 +965,12 @@ async fn email_verification_status(
 ) -> Result<impl IntoResponse, AppError> {
     current_user.require_scope(Scope::Read)?;
     current_user.require_browser_session()?;
-    let row = sqlx::query!(
-        "SELECT email, email_verified_at FROM users WHERE id = $1",
-        current_user.user_id,
-    )
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?
-    .ok_or(AppError::Unauthorized)?;
+    let profile = account::get_profile(&state.pool, current_user.user_id).await?;
     Ok((
         [(header::CACHE_CONTROL, "no-store")],
         axum::Json(EmailVerificationStatus {
-            email: row.email,
-            email_verified: row.email_verified_at.is_some(),
+            email: profile.email,
+            email_verified: profile.email_verified,
             mail_enabled: state.mail.is_some(),
         }),
     ))
@@ -1020,50 +993,7 @@ async fn request_email_verification(
     current_user: CurrentUser,
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, AppError> {
-    current_user.require_scope(Scope::Write)?;
-    current_user.require_browser_session()?;
-    let outbox = outbox(&state)?.ok_or(AppError::MailUnavailable)?;
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    let account = account_email_proof::lock_account(&mut tx, current_user.user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
-        .ok_or(AppError::Unauthorized)?;
-    if account.disabled {
-        return Err(AppError::Unauthorized);
-    }
-    let address = account
-        .email
-        .as_deref()
-        .ok_or_else(|| AppError::Validation("the account has no email address".into()))?;
-    if account.email_verified_at.is_some() {
-        return Err(AppError::Validation(
-            "the email address is already verified".into(),
-        ));
-    }
-    let outcome = outbox
-        .request_proof(
-            &mut tx,
-            current_user.user_id,
-            ProofPurpose::Verification,
-            address,
-        )
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    if let Requested::Queued(job_id) = outcome {
-        tracing::info!(
-            action = "email_verification_queued",
-            user_id = %current_user.user_id,
-            job_id = %job_id,
-            "email verification queued"
-        );
-    }
+    account::request_email_verification(&state, &current_user).await?;
     Ok((StatusCode::ACCEPTED, [(header::CACHE_CONTROL, "no-store")]))
 }
 
@@ -1179,97 +1109,13 @@ async fn change_own_password(
     State(state): State<AppState>,
     ApiJson(req): ApiJson<ChangePasswordRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    current_user.require_scope(Scope::Write)?;
-    let user_id = current_user.user_id;
-
-    crate::auth::password_policy::enforce_max_length(
-        &req.current_password,
-        crate::auth::password_policy::MAX_PASSWORD_LENGTH,
+    account::change_own_password(
+        &state,
+        &current_user,
+        req.current_password,
+        req.new_password,
     )
-    .map_err(|e| AppError::Validation(e.to_string()))?;
-    crate::auth::password_policy::enforce_max_length(
-        &req.new_password,
-        state.config.password_max_length,
-    )
-    .map_err(|e| AppError::Validation(e.to_string()))?;
-
-    let credential = crate::models::local_credentials::find_by_user_id(&state.pool, user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
-        .ok_or_else(|| {
-            AppError::Validation(
-                "this account has no password to change; it signs in through an identity provider"
-                    .to_owned(),
-            )
-        })?;
-
-    let verified = {
-        let permit = state.hash_limiter.acquire().await?;
-        permit
-            .verify(req.current_password, credential.password_hash.clone())
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?
-    };
-    if !verified {
-        return Err(AppError::Validation(
-            "current password is incorrect".to_owned(),
-        ));
-    }
-
-    // Same context-word treatment as the other credential-setting paths: the
-    // caller's own email and display name penalize a password that echoes them.
-    let me = crate::models::user::find_by_id(&state.pool, user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
-        .ok_or(AppError::Unauthorized)?;
-    let mut context: Vec<&str> = vec![me.display_name.as_str()];
-    if let Some(email) = me.email.as_deref() {
-        context.push(email);
-    }
-    enforce_password_policy(&state, &req.new_password, &context).await?;
-    let phc = state
-        .hash_limiter
-        .hash(req.new_password)
-        .await?
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("password hash failed: {e}")))?;
-
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    // THREAT: user-before-credential locking prevents inversion with recovery writers.
-    let account = crate::models::account_email_proof::lock_account(&mut tx, user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
-        .ok_or(AppError::Unauthorized)?;
-    let replaced = crate::models::local_credentials::replace_verified_password(
-        &mut *tx,
-        user_id,
-        &credential.password_hash,
-        &phc,
-    )
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
-    if !replaced {
-        return Err(AppError::Validation(
-            "password changed while this request was in progress; sign in again before retrying"
-                .to_owned(),
-        ));
-    }
-    crate::models::user::increment_session_version(&mut *tx, user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    if let Some(outbox) = outbox(&state)? {
-        outbox
-            .notice_to_verified_address(&mut tx, user_id, &account, Notice::PasswordChanged)
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?;
-    }
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-
+    .await?;
     Ok(StatusCode::OK)
 }
 

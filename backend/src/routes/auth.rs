@@ -1180,10 +1180,7 @@ async fn me(
     session: Session,
     State(state): State<AppState>,
 ) -> Result<Json<MeResponse>, AppError> {
-    let u = user::find_by_id(&state.pool, current_user.user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?
-        .ok_or(AppError::Unauthorized)?;
+    let profile = crate::services::account::get_profile(&state.pool, current_user.user_id).await?;
     // THREAT: surfaces the session-bound CSRF synchronizer token to the
     // first-party SPA (see docs/adr/0011-json-api-conventions-for-the-browser-facing-rest-surface.md). The
     // session key `csrf_token` is disjoint from the OIDC transient
@@ -1197,17 +1194,14 @@ async fn me(
         .get("csrf_token")
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
-    let has_local_password = crate::models::local_credentials::exists_for_user(&state.pool, u.id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
     Ok(Json(MeResponse {
-        id: u.id,
-        display_name: u.display_name,
-        email: u.email,
-        role: u.role,
-        is_child: u.is_child,
-        has_local_password,
-        theme_preference: u.theme_preference,
+        id: current_user.user_id,
+        display_name: profile.display_name,
+        email: profile.email,
+        role: profile.role,
+        is_child: profile.is_child,
+        has_local_password: profile.has_local_password,
+        theme_preference: profile.theme_preference,
         csrf_token,
     }))
 }
@@ -1251,20 +1245,15 @@ async fn update_theme(
     jar: CookieJar,
     ApiJson(body): ApiJson<UpdateThemeRequest>,
 ) -> Result<(CookieJar, Json<ThemeResponse>), AppError> {
-    sqlx::query!(
-        "UPDATE users SET theme_preference = $1, updated_at = now() WHERE id = $2",
-        body.theme_preference as ThemePreference,
+    let theme_preference = crate::services::account::update_theme_preference(
+        &state.pool,
         current_user.user_id,
+        body.theme_preference,
     )
-    .execute(&state.pool)
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
-    let jar = set_theme_cookie(jar, body.theme_preference);
+    .await?;
     Ok((
-        jar,
-        Json(ThemeResponse {
-            theme_preference: body.theme_preference,
-        }),
+        set_theme_cookie(jar, theme_preference),
+        Json(ThemeResponse { theme_preference }),
     ))
 }
 
