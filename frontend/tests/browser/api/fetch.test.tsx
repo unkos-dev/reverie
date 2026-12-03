@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { __resetCsrfTokenForTesting } from "@/api/csrf";
+import CsrfDocument from "@/lib/relay/__generated__/csrfTokenQuery.graphql";
 import { ApiError } from "@/api/errors";
 import { apiFetch } from "@/api/fetch";
 
@@ -79,7 +80,7 @@ afterEach(() => {
 async function seedCsrf(token: string): Promise<void> {
   const fetchSpy = vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(jsonResponse({ csrf_token: token }));
+    .mockResolvedValueOnce(jsonResponse({ data: { viewer: { csrfToken: token } } }));
   const mod = await import("@/api/csrf");
   await mod.refreshCsrfToken();
   fetchSpy.mockRestore();
@@ -101,27 +102,34 @@ describe("apiFetch — CSRF header injection", () => {
     },
   );
 
-  test("POST with no cached token hydrates once; still omits the header when none is issued", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(jsonResponse({}))
-      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+  test.each([null, undefined, ""])(
+    "cold hydration omits the header for token %j",
+    async (csrfToken) => {
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(jsonResponse({ data: { viewer: { csrfToken } } }))
+        .mockResolvedValueOnce(jsonResponse({ ok: true }));
 
-    await apiFetch("/api/v1/books", { method: "POST" });
+      await apiFetch("/api/v1/books", { method: "POST" });
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe("/auth/me");
-    const headers = new Headers(fetchSpy.mock.calls[1]?.[1]?.headers);
-    expect(headers.has("X-CSRF-Token")).toBe(false);
-  });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls[0]?.[0]).toBe("/api/graphql");
+      expect(fetchSpy.mock.calls[0]?.[1]?.body).toBe(
+        JSON.stringify({
+          id: getRequest(CsrfDocument).params.id,
+          variables: {},
+        }),
+      );
+      const headers = new Headers(fetchSpy.mock.calls[1]?.[1]?.headers);
+      expect(headers.has("X-CSRF-Token")).toBe(false);
+    },
+  );
 });
 
 describe("apiFetch — CSRF rejection retry", () => {
   test.each([
     [403, "csrf-mismatch"],
-    [403, "csrf-missing"],
     [428, "csrf-missing"],
-    [428, "csrf-mismatch"],
   ])("a %i %s rejection refreshes once and retries with the new token", async (status, slug) => {
     await seedCsrf(SAMPLE_TOKEN);
     const fetchSpy = vi
@@ -133,19 +141,19 @@ describe("apiFetch — CSRF rejection retry", () => {
           status,
         }),
       )
-      .mockResolvedValueOnce(jsonResponse({ csrf_token: REFRESHED_TOKEN }))
+      .mockResolvedValueOnce(jsonResponse({ data: { viewer: { csrfToken: REFRESHED_TOKEN } } }))
       .mockResolvedValueOnce(jsonResponse({ ok: true }));
 
     const result = await apiFetch("/api/v1/books", { method: "POST", body: "{}" });
 
     expect(result).toEqual({ ok: true });
     expect(fetchSpy).toHaveBeenCalledTimes(3);
-    expect(fetchSpy.mock.calls[1]?.[0]).toBe("/auth/me");
+    expect(fetchSpy.mock.calls[1]?.[0]).toBe("/api/graphql");
     const retriedHeaders = new Headers(fetchSpy.mock.calls[2]?.[1]?.headers);
     expect(retriedHeaders.get("X-CSRF-Token")).toBe(REFRESHED_TOKEN);
   });
 
-  test("an empty refreshed token drops the stale header, and the retry's rejection reaches the caller", async () => {
+  test("a second CSRF refusal is surfaced without another replay", async () => {
     await seedCsrf(SAMPLE_TOKEN);
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -156,7 +164,7 @@ describe("apiFetch — CSRF rejection retry", () => {
           status: 403,
         }),
       )
-      .mockResolvedValueOnce(jsonResponse({ csrf_token: "" }))
+      .mockResolvedValueOnce(jsonResponse({ data: { viewer: { csrfToken: REFRESHED_TOKEN } } }))
       .mockResolvedValueOnce(
         problemResponse({
           type: "https://reverie.example/probs/csrf-missing",
@@ -172,7 +180,56 @@ describe("apiFetch — CSRF rejection retry", () => {
     expect(err.status).toBe(428);
     expect(err.problemSlug).toBe("csrf-missing");
     expect(fetchSpy).toHaveBeenCalledTimes(3);
-    expect(new Headers(fetchSpy.mock.calls[2]?.[1]?.headers).has("X-CSRF-Token")).toBe(false);
+    expect(new Headers(fetchSpy.mock.calls[2]?.[1]?.headers).get("X-CSRF-Token")).toBe(
+      REFRESHED_TOKEN,
+    );
+  });
+
+  test.each([null, ""])(
+    "a refresh with token %j surfaces the original refusal",
+    async (csrfToken) => {
+      await seedCsrf(SAMPLE_TOKEN);
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          problemResponse({
+            type: "https://reverie.example/probs/csrf-mismatch",
+            title: "Forbidden",
+            status: 403,
+          }),
+        )
+        .mockResolvedValueOnce(jsonResponse({ data: { viewer: { csrfToken } } }));
+      await expect(apiFetch("/api/v1/books", { method: "POST" })).rejects.toMatchObject({
+        status: 403,
+        problemSlug: "csrf-mismatch",
+      });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  test("a 401 refresh surfaces session lapse without replaying", async () => {
+    await seedCsrf(SAMPLE_TOKEN);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        problemResponse({
+          type: "https://reverie.example/probs/csrf-mismatch",
+          title: "Forbidden",
+          status: 403,
+        }),
+      )
+      .mockResolvedValueOnce(
+        problemResponse({
+          type: "https://reverie.example/probs/unauthorized",
+          title: "Unauthorized",
+          status: 401,
+        }),
+      );
+    await expect(apiFetch("/api/v1/books", { method: "POST" })).rejects.toMatchObject({
+      status: 401,
+      problemSlug: "unauthorized",
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   test("a non-CSRF 428 throws without a retry", async () => {
@@ -314,8 +371,10 @@ describe("apiFetch — body decoding", () => {
         status: 403,
       }),
     );
-    // /auth/me refresh.
-    fetchSpy.mockResolvedValueOnce(jsonResponse({ csrf_token: REFRESHED_TOKEN }));
+    // Refresh the synchronizer token.
+    fetchSpy.mockResolvedValueOnce(
+      jsonResponse({ data: { viewer: { csrfToken: REFRESHED_TOKEN } } }),
+    );
     // Retry: succeeds with 204 (typical for DELETE after rotation).
     fetchSpy.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
@@ -401,7 +460,7 @@ test("metadata and reading edits keep their baseline", async () => {
       status: 403,
     }),
   );
-  fetch.mockResolvedValueOnce(jsonResponse({ csrf_token: REFRESHED_TOKEN }));
+  fetch.mockResolvedValueOnce(jsonResponse({ data: { viewer: { csrfToken: REFRESHED_TOKEN } } }));
   fetch.mockResolvedValueOnce(
     jsonResponse({
       data: {
@@ -442,7 +501,11 @@ test("metadata and reading edits keep their baseline", async () => {
   });
   expect(saved.updateMetadata.__typename).toBe("MetadataSaved");
   expect(currentOpening().data).toMatchObject({ title: "Saved", etag: latest });
-  const writes = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+  const writes = fetch.mock.calls.filter(
+    ([, init]) =>
+      init?.method === "POST" &&
+      init.body !== JSON.stringify({ id: getRequest(CsrfDocument).params.id, variables: {} }),
+  );
   expect(writes).toHaveLength(2);
   expect(writes[0][1]?.body).toBe(writes[1][1]?.body);
   expect(
@@ -530,7 +593,7 @@ test("metadata and reading edits keep their baseline", async () => {
       status: 403,
     }),
   );
-  fetch.mockResolvedValueOnce(jsonResponse({ csrf_token: SAMPLE_TOKEN }));
+  fetch.mockResolvedValueOnce(jsonResponse({ data: { viewer: { csrfToken: SAMPLE_TOKEN } } }));
   fetch.mockResolvedValueOnce(
     jsonResponse({
       data: {
@@ -552,7 +615,11 @@ test("metadata and reading edits keep their baseline", async () => {
       onError: reject,
     });
   });
-  const readingWrites = fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+  const readingWrites = fetch.mock.calls.filter(
+    ([, init]) =>
+      init?.method === "POST" &&
+      init.body !== JSON.stringify({ id: getRequest(CsrfDocument).params.id, variables: {} }),
+  );
   expect(readingWrites).toHaveLength(2);
   expect(readingWrites[0][1]?.body).toBe(readingWrites[1][1]?.body);
   const readingBody = readingWrites[0][1]?.body;

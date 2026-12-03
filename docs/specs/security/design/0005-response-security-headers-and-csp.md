@@ -45,8 +45,7 @@ and the OPDS router mounted under `/api`, `/auth` and `/opds`; `crate::state::Ap
 layer here reads.
 
 Depended on by: every response the server sends, including every handler under the reserved prefixes and every file in
-the built frontend; and the CSRF layer, whose rejection responses carry no policy because of where it sits in the layer
-order.
+the built frontend, and the HTTP and GraphQL CSRF checks, whose position determines the policy on refusals.
 
 ## Structure
 
@@ -98,7 +97,8 @@ One function writes the header on any given response, and the response's class d
 | An unmatched request under a reserved prefix | API | `api_404_with_csp`, called from `composite_fallback` |
 | An unmatched request naming a real file elsewhere in the build (fonts, brand assets, favicons Vite copies from `public/`) | HTML | `composite_fallback`'s file arm (`attach_html_csp`) |
 | An unmatched request answered with the application's `index.html` | HTML | `spa_fallback_response` (`attach_html_csp`) |
-| A session-authenticated mutation the CSRF layer rejects (`428`, `403` or `500`) | None | Nothing reaches this response |
+| An HTTP request rejected by the outer `csrf_required` layer | None | No CSP writer runs |
+| A GraphQL request rejected by `verify_session_csrf` | API | `api_csp_layer` |
 | The plain `404` from the fallback when no build is configured or `index.html` cannot be read | None | Nothing reaches this response |
 | An empty `500` the session layer substitutes when saving the session fails | None | Nothing reaches this response, including `security_headers` |
 
@@ -151,9 +151,10 @@ these headers.
 
 ## Runtime behaviour
 
-`/api/graphql` belongs to the reserved `/api` class. Its router joins the documented API router before the API CSP and
-CSRF layers, and the composite session and security-header layers wrap it. The adapter adds `Cache-Control: no-store`.
-Unmatched GraphQL paths and unsupported methods retain the API Problem Details fallbacks.
+`/api/graphql` belongs to the reserved `/api` class. It mounts under `api_csp_layer` outside the method-only
+`csrf_required` layer. GraphQL execution checks CSRF for non-query requests, so those refusals carry the API policy.
+Successful execution responses also carry `Cache-Control: no-store`. Unmatched paths and unsupported methods retain the
+API Problem Details fallbacks.
 
 **From a build to an enforced policy**, from `vite build` to the first request the server accepts:
 
@@ -212,8 +213,8 @@ Unmatched GraphQL paths and unsupported methods retain the API Problem Details f
   startup (removed, or its permissions changed, while the process runs; logged at `warn` with the path and the I/O
   error). Both return a bare "not found" body with no `Content-Security-Policy`; the uniform headers from
   `security_headers` still apply.
-- **A CSRF rejection carries no policy**, for the layering reason in Runtime behaviour. This applies to every
-  session-authenticated mutation the CSRF layer refuses.
+- **An HTTP middleware CSRF refusal carries no policy.** A GraphQL CSRF refusal comes from the handler and carries the
+  API policy.
 - **A failed session save.** `build_router_with_session_store` adds the `SessionManagerLayer` outside
   `security_headers`. Sessions are saved on every request (`with_always_save(true)`), so when a request carries a
   non-empty session, its response is not already a `5xx`, and the save fails, the session layer discards the response

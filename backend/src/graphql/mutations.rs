@@ -1,13 +1,15 @@
 //! Write-scoped adapters for the canonical editing operations.
 
 use super::id::Kind as _;
-use super::{WriteScope, id, library, safe_error};
+use super::{BrowserSession, ThemePreference, Viewer, WriteScope, id, library, safe_error};
 use crate::auth::middleware::CurrentUser;
+use crate::auth::theme_cookie::theme_cookie;
 use crate::error::AppError;
 use crate::routes::etag::Conditional;
-use crate::services::{metadata::editing, reading, shelves};
+use crate::services::{account, metadata::editing, reading, shelves};
 use async_graphql::connection::{Edge, EmptyFields};
 use async_graphql::{Context, ID, InputObject, MaybeUndefined, Object, SimpleObject, Union};
+use axum::http::header::SET_COOKIE;
 use std::collections::BTreeMap;
 
 pub struct Mutation;
@@ -182,6 +184,71 @@ struct LibraryPreferencesInvalid {
 enum UpdateLibraryPreferencesResult {
     LibraryPreferencesUpdated(LibraryPreferencesUpdated),
     LibraryPreferencesInvalid(LibraryPreferencesInvalid),
+}
+
+#[derive(InputObject)]
+struct UpdateThemePreferenceInput {
+    theme_preference: ThemePreference,
+}
+
+#[derive(SimpleObject)]
+struct ThemePreferenceUpdated {
+    viewer: Viewer,
+}
+
+#[derive(Union)]
+enum UpdateThemePreferenceResult {
+    ThemePreferenceUpdated(ThemePreferenceUpdated),
+}
+
+#[derive(SimpleObject)]
+struct EmailVerificationRequested {
+    viewer: Viewer,
+}
+
+#[derive(SimpleObject)]
+struct MailUnavailable {
+    message: String,
+}
+
+#[derive(SimpleObject)]
+struct EmailVerificationRefused {
+    message: String,
+}
+
+#[derive(Union)]
+enum RequestEmailVerificationResult {
+    EmailVerificationRequested(EmailVerificationRequested),
+    MailUnavailable(MailUnavailable),
+    EmailVerificationRefused(EmailVerificationRefused),
+}
+
+#[derive(InputObject)]
+struct ChangeOwnPasswordInput {
+    current_password: String,
+    new_password: String,
+}
+
+#[derive(SimpleObject)]
+struct PasswordChanged {
+    changed: bool,
+}
+
+#[derive(SimpleObject)]
+struct PasswordChangeRefused {
+    message: String,
+}
+
+#[derive(SimpleObject)]
+struct AuthBusy {
+    message: String,
+}
+
+#[derive(Union)]
+enum ChangeOwnPasswordResult {
+    PasswordChanged(PasswordChanged),
+    PasswordChangeRefused(PasswordChangeRefused),
+    AuthBusy(AuthBusy),
 }
 
 #[derive(InputObject)]
@@ -687,6 +754,70 @@ fn adult(ctx: &Context<'_>) -> async_graphql::Result<()> {
 
 #[Object]
 impl Mutation {
+    #[graphql(guard = "WriteScope")]
+    async fn update_theme_preference(
+        &self,
+        ctx: &Context<'_>,
+        input: UpdateThemePreferenceInput,
+    ) -> async_graphql::Result<UpdateThemePreferenceResult> {
+        let user = ctx.data::<CurrentUser>()?;
+        let value = account::update_theme_preference(
+            ctx.data()?,
+            user.user_id,
+            input.theme_preference.into(),
+        )
+        .await
+        .map_err(safe_error)?;
+        ctx.append_http_header(SET_COOKIE, theme_cookie(value).to_string());
+        let mut viewer = Viewer::new(user, None);
+        viewer.saved_theme = Some(value.into());
+        Ok(ThemePreferenceUpdated { viewer }.into())
+    }
+
+    #[graphql(guard = "WriteScope.and(BrowserSession)")]
+    async fn request_email_verification(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<RequestEmailVerificationResult> {
+        let user = ctx.data::<CurrentUser>()?;
+        match account::request_email_verification(ctx.data()?, user).await {
+            Ok(()) => Ok(EmailVerificationRequested {
+                viewer: Viewer::new(user, None),
+            }
+            .into()),
+            Err(AppError::MailUnavailable) => Ok(MailUnavailable {
+                message: "Email is not available on this server.".to_owned(),
+            }
+            .into()),
+            Err(AppError::Validation(message)) => Ok(EmailVerificationRefused { message }.into()),
+            Err(error) => Err(safe_error(error)),
+        }
+    }
+
+    #[graphql(guard = "WriteScope")]
+    async fn change_own_password(
+        &self,
+        ctx: &Context<'_>,
+        input: ChangeOwnPasswordInput,
+    ) -> async_graphql::Result<ChangeOwnPasswordResult> {
+        match account::change_own_password(
+            ctx.data()?,
+            ctx.data()?,
+            input.current_password,
+            input.new_password,
+        )
+        .await
+        {
+            Ok(()) => Ok(PasswordChanged { changed: true }.into()),
+            Err(AppError::Validation(message)) => Ok(PasswordChangeRefused { message }.into()),
+            Err(AppError::HashBusy) => Ok(AuthBusy {
+                message: "The server is busy. Try again in a moment.".to_owned(),
+            }
+            .into()),
+            Err(error) => Err(safe_error(error)),
+        }
+    }
+
     #[graphql(guard = "WriteScope")]
     async fn update_library_preferences(
         &self,

@@ -9,10 +9,10 @@ title: "The browser GraphQL client surfaces every non-2xx response as an error w
 
 ## Statement
 
-WHEN the browser GraphQL client receives a response to `/api/graphql` whose status is outside the 200-299 range, it MUST
-surface an error carrying that status, whether the body is a Problem Details document, some other JSON, non-JSON text,
-or absent. For a well-formed Problem Details body, the error MUST also carry the body's `type`, `title` and `detail`,
-and its `errors` object when present.
+WHEN the browser GraphQL client receives a response for an application operation at `/api/graphql` whose status is
+outside the 200-299 range, it MUST surface an error carrying that status, whether the body is a Problem Details
+document, some other JSON, non-JSON text, or absent. For a well-formed Problem Details body, the error MUST also carry
+the body's `type`, `title` and `detail`, and its `errors` object when present.
 
 ## Rationale
 
@@ -28,3 +28,8 @@ body's shape, keeps transport faults separate from execution faults.
   `"GraphQL network preserves failures, CSRF recovery and account isolation"` in
   `frontend/tests/browser/api/graphql.test.tsx`.
 - A 422 Problem Details body surfaces its `type`, `title`, `detail` and `errors` unchanged. Checked by the same test.
+
+## More information
+
+The best-effort CSRF token bootstrap in `frontend/src/api/csrf.ts` returns no token on a non-2xx response. The
+subsequent application mutation surfaces its transport error.

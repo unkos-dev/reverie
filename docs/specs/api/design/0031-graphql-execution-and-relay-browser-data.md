@@ -7,8 +7,11 @@ satisfies:
   - "REV-REQ-0100"
   - "REV-REQ-0019"
   - "REV-REQ-0021"
+  - "REV-REQ-0022"
   - "REV-REQ-0023"
   - "REV-REQ-0035"
+  - "REV-REQ-0041"
+  - "REV-REQ-0074"
   - "REV-REQ-0079"
   - "REV-REQ-0082"
   - "REV-REQ-0083"
@@ -43,22 +46,28 @@ adapters call. The Designs that own those operations, such as "Books list query 
 review and editing", describe their domain rules. The Design "API error contract and OpenAPI" owns the HTTP envelope and
 the execution error codes, and the Design "Conditional requests and optimistic concurrency" owns editing baselines.
 
-The account, administration, authentication, settings and token screens, and the Library's empty-state ingestion
-summary, read HTTP endpoints through TanStack Query. Authentication protocols, OPDS, binary delivery and `/api/v1` are
-HTTP contracts outside this subject.
+Authenticated account data, theme saves and the account email and password screens use GraphQL. Administration,
+pre-authentication, settings, token screens and the Library's empty-state ingestion summary use HTTP. Authentication
+protocols, OPDS, binary delivery and `/api/v1` are HTTP contracts outside this subject.
 
 ## Structure
 
 `backend/src/graphql/mod.rs` builds one async-graphql schema with query and mutation roots and no subscriptions.
 Ordinary queries use `ReadScope`; mutations use `WriteScope`, independently of HTTP POST. The adapter uses
-`ApiJson<Envelope>` and async-graphql-axum's `GraphQLResponse`. Its OpenAPI router joins `pilot_router` before the API
-CSP, CSRF and session layers. OpenAPI describes the HTTP envelope; the generated GraphQL schema describes application
-fields.
+`ApiJson<Envelope>` and async-graphql-axum's `GraphQLResponse`. The router mounts under the API CSP and session layers.
+It sits outside the HTTP `csrf_required` layer and validates CSRF for non-query operations in the handler. OpenAPI
+describes the HTTP envelope. The generated GraphQL schema describes the application fields.
 
-The schema holds the execution policy, never caller identity. Each request supplies its own `CurrentUser` and
-application state, pool and request-local DataLoader to the executor. The viewer returns the encoded `User` identity.
-Its `displayName` reads the caller's display name through a transaction from `acquire_with_rls`, and its
-`libraryPreferences` reads the caller's preferences under read scope. It exposes no other account's data.
+The schema holds the execution policy. Each request supplies `CurrentUser`, application state, the pool, the session and
+a request-local DataLoader. The Viewer exposes the caller's TypeID, display name, email, role, child status,
+local-password status, theme preference, mailbox status, mail availability, CSRF token and library preferences.
+`services::account::get_profile` uses the plain pool because `users` and `local_credentials` have no row-level security.
+On the request loader, a `OnceCell` shares the profile or its safe error across fields. Selecting only `id`, `isChild`
+or `csrfToken` needs no account profile query. `UserRole` is `ADMIN`, `ADULT` or `CHILD`, and `ThemePreference` is
+`SYSTEM`, `LIGHT` or `DARK`.
+
+The `BrowserSession` guard confines `emailVerified`, `mailEnabled` and `requestEmailVerification` to browser sessions.
+The CSRF field returns null to Basic or device-token callers. Library preferences use read scope.
 
 `backend/src/graphql/library.rs` defines Work, Manifestation, Shelf and Series objects and their connections.
 `backend/src/services/reader.rs` owns the transport-independent reads used by HTTP adapters and graph fields.
@@ -163,7 +172,8 @@ resolves only the caller. A `reading_rev` ID derives from the caller, manifestat
 Browser routes carry these IDs: `/b/:id`, `/series/:id` and `/shelves/:id` loaders pass the path parameter unaltered to
 their query, and a null result is a not-found route. Links, Library rows, visit filters and the restoration anchor use
 the IDs that queries return. The shelf item row decodes its ID to display a short UUID. Ingestion passes the UUID of
-each retained HTTP result to `bookPath`.
+each retained HTTP result to `bookPath`. `UsersPage` encodes the HTTP user UUID with `userGraphQLId` before comparing it
+with `Viewer.id` to identify the caller's row.
 
 Work, Series, Shelf and Manifestation declare `@fetchable(field_name: "id")`. Their nullable concrete lookup roots are
 `fetch__Work(id: ID!)`, `fetch__Series(id: ID!)`, `fetch__Shelf(id: ID!)` and `fetch__Manifestation(id: ID!)`. They
@@ -174,16 +184,23 @@ Query root directly.
 
 ## Data and state
 
-`backend/graphql-documents.json` maps Relay's SHA256 operation IDs to query text for the 33 trusted documents. The
+`backend/graphql-documents.json` maps Relay's SHA256 operation IDs to query text for the 50 trusted documents. The
 server embeds it at compile time. The image's backend stage copies the backend directory, carrying the matching map
 without a runtime registry. Cached clients with unknown IDs receive a refusal; the network never falls back to text. The
 Relay compiler's `noSourceControl: true` leaves staging to explicit Git commands.
 
-`active-user.ts` owns account confirmation and loss. Confirmation establishes an account-scoped Relay environment;
-repeated confirmation of that account reuses it. Account replacement or loss aborts its requests, clears its records and
-releases that environment before creating another. An identity epoch prevents a delayed `/auth/me` completion from
-re-establishing an account after sign-out. TanStack Query owns the HTTP application data. CSRF state lives in
-`api/csrf.ts`, outside Relay records.
+`active-user.ts` confirms `activeUserQuery`, seeds one account-scoped Relay environment and retains a store-only query
+reference. Account replacement or loss aborts requests, clears records and disposes the query reference. The identity
+epoch guards delayed responses. TanStack Query owns the remaining HTTP application data.
+
+`AuthenticatedBoundary` mounts `RelayEnvironmentProvider` above the shell and account routes. The provider in
+`frontend/src/lib/relay/ViewerProvider.tsx` supplies the Viewer fragment key through the context and hook in
+`frontend/src/lib/relay/viewer-context.ts`. `ThemeSync` reads that key once per confirmed account. Pre-authentication
+routes use the theme cookie without a GraphQL read.
+
+`api/csrf.ts` fetches the compiled token query outside Relay records. The password screen executes the compiled
+`accountPasswordMutation` through `executeDirectMutation`, also outside Relay. The current and new passwords stay out of
+the normalised `RecordSource` including its field keys.
 
 ## Runtime behaviour
 
@@ -235,9 +252,9 @@ Scope, adult status, caller visibility, shelf ownership and credential ceilings 
 
 ### Mutation results
 
-Shelf, metadata editing, reading, metadata refresh and library preference mutations take one `input` object named
-`<Mutation>Input` and return a `<Mutation>Result` union of one success member, named for the event, and their expected
-outcomes:
+Mutations with arguments take one `input` object named `<Mutation>Input`. A mutation without arguments, such as
+`requestEmailVerification`, omits the input because GraphQL forbids empty input objects. Each `<Mutation>Result` union
+carries a success member named for the event and any expected refusals.
 
 | Mutation | Success member and its fields | Outcome members |
 | -------- | ----------------------------- | --------------- |
@@ -255,6 +272,14 @@ outcomes:
 | `updateReadingState` | `ReadingStateUpdated`: `manifestation` | `StaleBaseline`, `MetadataInvalid`, `NotFound` |
 | `refreshMetadata` | `MetadataRefreshQueued`: `manifestationId` | `NotFound` |
 | `updateLibraryPreferences` | `LibraryPreferencesUpdated`: `viewer` | `LibraryPreferencesInvalid` |
+| `updateThemePreference` | `ThemePreferenceUpdated`: `viewer` | None |
+| `requestEmailVerification` | `EmailVerificationRequested`: `viewer` | `MailUnavailable`, `EmailVerificationRefused` |
+| `changeOwnPassword` | `PasswordChanged`: `changed` | `PasswordChangeRefused`, `AuthBusy` |
+
+The three account mutations call `services::account` under write scope. `updateThemePreference` returns the saved theme
+on its Viewer and adds a `Set-Cookie` header with the same attributes as the retained HTTP theme handler.
+`changeOwnPassword` shares the password policy and invalidates sessions through the same transaction as the HTTP
+service. Forbidden and internal failures remain execution errors.
 
 Outcome types are shared across mutations and each carries a caller-safe `message`. `ShelfNameInvalid` refuses an empty
 shelf name. `ShelfNameTaken` refuses a duplicate account-owned folded name with "You already have a shelf with this
@@ -366,15 +391,17 @@ failures carry `internal` and the fixed message "An internal error occurred."; p
 server logs.
 
 The browser surfaces a non-2xx HTTP response as `ApiError` whatever its body shape, and keeps execution classifications
-and safe field messages on `GraphQLExecutionError`. Only an HTTP middleware CSRF refusal refreshes the token and sends
-the identical request once more. Execution faults, partial results and uncertain writes never replay automatically. An
-HTTP 401 enters the once-guarded account-loss funnel. A field-level denial does not prove session loss.
+and safe field messages on `GraphQLExecutionError`. A registered CSRF refusal before execution triggers one refresh and
+at most one replay with a fresh token. Execution faults, partial results and uncertain writes never replay
+automatically. An HTTP `401` enters the once-guarded account-loss funnel. A field-level denial does not prove session
+loss.
 
 ## Security and operations
 
-Session-authenticated POST queries require the session's CSRF token. Session-less Basic and device-token requests are
-exempt by credential type. Read-only tokens can query over POST; the HTTP method does not grant mutation capability.
-Role, child status, ownership and credential ceilings are independent of document admission and scope.
+Read-only POST queries need no CSRF token. The handler requires a session token for mutations and for requests it cannot
+classify as read-only. Basic and device-token requests without a user-bearing session pass CSRF validation. Read-only
+device credentials still cannot execute mutations. Role, child status, ownership and credential ceilings are independent
+of document admission and scope.
 
 The adapter returns `Cache-Control: no-store` and receives the reserved-prefix API security headers. It logs neither raw
 GraphQL documents nor variables. Schema and manifest drift checks protect release agreement; generation commits the

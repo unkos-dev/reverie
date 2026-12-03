@@ -11,14 +11,13 @@ const documents = z
   );
 
 const ACCOUNT = {
-  id: "33333333-3333-4333-8333-333333333333",
-  display_name: "Ada Lovelace",
+  id: "user_01h455vb4pex5vsknk084sn02q",
+  displayName: "Ada Lovelace",
   email: "ada@example.com",
-  role: "adult",
-  is_child: false,
-  has_local_password: true,
-  theme_preference: "dark",
-  csrf_token: "synthetic-shell-journey-csrf-value",
+  role: "ADULT",
+  isChild: false,
+  hasLocalPassword: true,
+  themePreference: "DARK",
 };
 
 async function intercept(page: Page): Promise<{
@@ -45,12 +44,23 @@ async function intercept(page: Page): Promise<{
         finished: 0,
         abandoned: 0,
       };
-      if (operation === "libraryBootstrapQuery" || operation === "LibraryPageQuery") {
+      if (operation === "activeUserQuery") {
+        await route.fulfill(
+          signedOut
+            ? { status: 401, json: { title: "Unauthorised" } }
+            : { json: { data: { viewer: ACCOUNT } } },
+        );
+      } else if (operation === "csrfTokenQuery") {
+        await route.fulfill({
+          json: { data: { viewer: { csrfToken: "synthetic-shell-journey-csrf-value" } } },
+        });
+      } else if (operation === "libraryBootstrapQuery" || operation === "LibraryPageQuery") {
         await route.fulfill({
           json: {
             data: {
               viewer: {
                 isChild: false,
+                role: "ADULT",
                 id: "user_01h455vb4pex5vsknk084sn02q",
                 libraryPreferences: {
                   hiddenColumns: null,
@@ -89,10 +99,6 @@ async function intercept(page: Page): Promise<{
           json: { error: `Unprovided synthetic document: ${operation ?? body.id}` },
         });
       }
-    } else if (path === "/auth/me") {
-      await route.fulfill(
-        signedOut ? { status: 401, json: { title: "Unauthorised" } } : { json: ACCOUNT },
-      );
     } else if (path === "/auth/setup/status") {
       await route.fulfill({
         json: {

@@ -48,9 +48,18 @@ The [OpenAPI contract](../../../../backend/openapi.json) defines the schemas:
 - `POST /auth/forgot-password` accepts an email and returns the same generic 200 for every valid request.
 - `GET /auth/setup/status` carries `email_recovery_enabled`.
 
-The verification operations need a browser session; the two POST operations also need CSRF. Basic and device tokens
-receive 403. Unavailable mail returns a fixed 503 from the verification request. Forgot password returns 404 when local
-authentication is disabled. Tokens use the canonical 43-character credential-link format.
+The HTTP verification operations need a browser session. The two POST operations also need CSRF. Basic and device tokens
+receive `403`. Unavailable mail returns a fixed `503` from the HTTP verification request. Forgot password returns `404`
+when local authentication is disabled. Tokens use the canonical 43-character credential-link format.
+
+The account email route loads `accountEmailQuery` with `network-only` and reads `Viewer.email`, `Viewer.emailVerified`
+and `Viewer.mailEnabled` through Relay. A visible tab refreshes the status while the address is unverified.
+`Viewer.emailVerified`, `Viewer.mailEnabled` and `Mutation.requestEmailVerification` require a browser session. Basic
+and device-token callers receive the GraphQL execution code `forbidden`. The mutation also requires write scope and a
+matching CSRF token. The success, mail-unavailable and refusal outcomes are union members.
+
+`services::account::get_profile` and `services::account::request_email_verification` share the account reads and queue
+operation between the GraphQL fields and their HTTP counterparts.
 
 ## Data and state
 

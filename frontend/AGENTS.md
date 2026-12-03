@@ -180,8 +180,9 @@ workaround does not justify keeping it when the chosen tool meets the requiremen
 ### Relay native APIs
 
 Relay owns fetching, normalised server data and mutations for migrated workflows (ADR-0077). Flag Relay documents
-without a production caller, selections outside their consumer's fragment, and client TypeID conversions outside the
-ingestion Book links and shelf item row. Flag diff code that hand-rolls these Relay capabilities:
+without a production caller, selections outside their consumer's fragment, and client TypeID conversions except when
+encoding a retained `/api/v1` UUID at a GraphQL boundary or decoding an ID for the existing shelf item row. Flag diff
+code that hand-rolls these Relay capabilities:
 
 - **Pagination:** cursor tracking, page loops or a loading flag written by hand. Native path: `usePaginationFragment`
   over an `@connection` with `@refetchable` and `@argumentDefinitions`, using `hasNext`, `isLoadingNext` and `loadNext`.

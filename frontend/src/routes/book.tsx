@@ -3,8 +3,7 @@ import type { PreloadedQuery } from "react-relay";
 import type { LoaderFunctionArgs } from "react-router";
 import { z } from "zod";
 
-import { authMeQueryOptions } from "@/hooks/useAuthMe";
-import { queryClient } from "@/lib/query/client";
+import { confirmActiveAccount, currentConfirmedAccount } from "@/lib/active-user";
 import bookShelvesQuery, {
   type BookPageShelvesQuery,
 } from "@/lib/relay/__generated__/BookPageShelvesQuery.graphql";
@@ -31,9 +30,10 @@ export async function loader({
   const id = params.id;
   if (id === undefined) throw new Response("Not found", { status: 404 });
   const tab = BookTabSchema.parse(new URL(request.url).searchParams.get("tab") ?? undefined);
-  const account = await queryClient.query(authMeQueryOptions);
-  if (account == null) return null;
-  const isChild = account.is_child;
+  await confirmActiveAccount(request.signal);
+  const account = currentConfirmedAccount();
+  if (request.signal.aborted || account === null) return null;
+  const { isChild } = account;
   const [book, versions, shelves] = await Promise.all([
     preloadRouteQuery<BookPageQuery>(bookPageQuery, { id }, request.signal),
     !isChild && tab === "versions"

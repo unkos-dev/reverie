@@ -7,6 +7,8 @@
 //! drafting + sanitisation (`metadata`), and canonical-metadata flush
 //! back into source files (`writeback`).
 
+/// Account profile, theme, mailbox verification and password changes.
+pub mod account;
 /// Cover-image extraction, resize, and on-disk cache lookup.
 pub mod covers;
 pub mod enrichment;

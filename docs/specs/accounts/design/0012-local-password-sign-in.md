@@ -47,10 +47,10 @@ first-run bootstrap: the `setup_status` and `setup` handlers in `backend/src/rou
 `seed_admin_if_configured` and `read_bootstrap_seed` functions in `backend/src/lib.rs`, and `user::create_first_admin` /
 `user::admin_exists` in `backend/src/models/user.rs` are the first-run bootstrap subject; all three entry points call
 this subject's shared policy with the administrator's email and display name as context. It does not own the account
-administration surface: `change_own_password` in `backend/src/routes/users/mod.rs` and `redeem_credential_link` in
-`backend/src/routes/auth.rs` mutate `local_credentials` and call this subject's password policy, but the surface itself
-(role and child-status mutation, session-version invalidation policy, the last-admin lock order) is the account
-administration subject.
+administration surface: `change_own_password` in `backend/src/services/account.rs` (called by HTTP and GraphQL) and
+`redeem_credential_link` in `backend/src/routes/auth.rs` mutate `local_credentials` and call this subject's password
+policy, but the surface itself (role and child-status mutation, session-version invalidation policy, the last-admin lock
+order) is the account administration subject.
 
 Depends on: `crate::auth::session::login` to establish the session on success; `crate::models::user::find_by_email` and
 `crate::models::user::User` to resolve the account; `crate::services::enrichment::http::api_client`, which supplies the
@@ -59,7 +59,7 @@ SSRF-resistant HTTP client the breach check sends its outbound request through; 
 `password_breach_check_enabled`, `trusted_client_ip_header`, `local_auth_enabled` and `self_registration_enabled`
 fields.
 
-Depended on by: `routes/users/mod.rs`'s `change_own_password`, and `routes/auth.rs`'s `redeem_credential_link` and
+Depended on by: `services/account.rs`'s `change_own_password`, and `routes/auth.rs`'s `redeem_credential_link` and
 `setup`, and `lib.rs`'s `seed_admin_if_configured`, each of which calls `password_policy::enforce_from_config` before
 writing a credential; the `reverie unlock-account <email>` CLI subcommand (`run_unlock_account` in
 `backend/src/lib.rs`), which clears account accounting out of band; and the sign-in page.
@@ -145,7 +145,7 @@ This ceiling is a product choice, not a value mandated by NIST or OWASP.
   is silently ignored rather than causing a rejection. `register` always calls `user::create_local` with `Role::Adult`
   as a literal argument.
 - `password_policy::enforce_from_config(config, password, user_inputs)` is the interface every other credential-setting
-  handler calls: `routes/users/mod.rs`'s `change_own_password` (through a local `enforce_password_policy` wrapper that
+  handler calls: `services/account.rs`'s `change_own_password` (through a local `enforce_password_policy` wrapper that
   maps `PolicyError` to `AppError::Validation`), and `routes/auth.rs`'s `redeem_credential_link` and `setup`, plus the
   environment/CLI bootstrap helper. Each caller supplies its own `user_inputs` (typically the target's email and display
   name) so zxcvbn penalises a password that echoes them.

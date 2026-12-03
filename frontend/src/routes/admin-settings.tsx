@@ -3,20 +3,12 @@
  * Route module for `/admin/settings/:area`.
  */
 import { queryClient } from "@/lib/query/client";
-import { queryKeys } from "@/lib/query/keys";
-import type { AuthMe } from "@/hooks/useAuthMe";
+import { currentConfirmedAccount } from "@/lib/active-user";
 import { settingsQueryOptions } from "@/pages/admin/settings/queries";
 
-/**
- * Loader for `/admin/settings/:area` — fetches a fresh settings snapshot for
- * known admins on every entry, so a draft is always based on current values.
- *
- * Gated on the cached `me` identity like the other admin loaders: a cold or
- * non-admin cache skips the request and the component's own guard decides.
- */
+/** Fetch a fresh settings snapshot for a confirmed administrator. */
 export async function loader(): Promise<null> {
-  const me = queryClient.getQueryData<AuthMe | null>(queryKeys.auth.me());
-  if (me?.role === "admin") {
+  if (currentConfirmedAccount()?.role === "ADMIN") {
     await queryClient.query({ ...settingsQueryOptions(), staleTime: 0 }).catch(() => {});
   }
   return null;

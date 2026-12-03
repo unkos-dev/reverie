@@ -13,9 +13,6 @@ async function signInOptions(page: Page): Promise<void> {
   await page.route("**/auth/setup/status", async (route) => {
     await route.fulfill({ json: status });
   });
-  await page.route("**/auth/me", async (route) => {
-    await route.fulfill({ json: { csrf_token: "synthetic-csrf", theme_preference: "system" } });
-  });
 }
 
 test("OIDC starts only on activation after outcome denied", async ({ page }) => {

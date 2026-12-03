@@ -1,4 +1,4 @@
-//! CSRF synchronizer-token validating middleware.
+//! CSRF synchronizer-token validation for HTTP routes and GraphQL operations.
 //!
 //! # Tier 2: security-critical
 //!
@@ -18,7 +18,7 @@
 //! is constant-time to avoid leaking the token through timing.
 
 use axum::extract::Request;
-use axum::http::Method;
+use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
 use axum::response::Response;
 use subtle::ConstantTimeEq;
@@ -33,7 +33,7 @@ use crate::error::AppError;
 const CSRF_HEADER: &str = "X-CSRF-Token";
 
 /// Session-store key under which the token is minted at login.
-const CSRF_SESSION_KEY: &str = "csrf_token";
+pub(crate) const CSRF_SESSION_KEY: &str = "csrf_token";
 
 /// Reject a session-authenticated mutating request whose `X-CSRF-Token` header
 /// is missing or does not match the session token. Safe methods and
@@ -51,14 +51,19 @@ pub async fn csrf_required(
     request: Request,
     next: Next,
 ) -> Result<Response, AppError> {
-    // Safe methods never mutate state.
-    if matches!(
+    if !matches!(
         *request.method(),
         Method::GET | Method::HEAD | Method::OPTIONS | Method::TRACE
     ) {
-        return Ok(next.run(request).await);
+        verify_session_csrf(&session, request.headers()).await?;
     }
+    Ok(next.run(request).await)
+}
 
+pub(crate) async fn verify_session_csrf(
+    session: &Session,
+    headers: &HeaderMap,
+) -> Result<(), AppError> {
     // Exemption keys on auth method: only a session-authenticated caller is
     // subject to CSRF. No session user => Basic/Bearer or pre-auth.
     let session_user: Option<Uuid> = session
@@ -66,11 +71,10 @@ pub async fn csrf_required(
         .await
         .map_err(|e| AppError::Internal(e.into()))?;
     if session_user.is_none() {
-        return Ok(next.run(request).await);
+        return Ok(());
     }
 
-    let header = request
-        .headers()
+    let header = headers
         .get(CSRF_HEADER)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
@@ -86,7 +90,7 @@ pub async fn csrf_required(
     };
 
     if bool::from(header.as_bytes().ct_eq(stored.as_bytes())) {
-        Ok(next.run(request).await)
+        Ok(())
     } else {
         Err(AppError::CsrfMismatch)
     }

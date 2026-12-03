@@ -333,8 +333,6 @@ export default defineConfig({
       {
         files: [
           "frontend/src/api/**",
-          "frontend/src/lib/theme/api.ts",
-          "frontend/src/hooks/useAuthMe.ts",
           "frontend/**/*.test.{ts,tsx}",
           "frontend/**/*.spec.{ts,tsx}",
           "frontend/tests/**",

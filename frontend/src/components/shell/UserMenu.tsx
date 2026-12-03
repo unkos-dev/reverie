@@ -1,10 +1,6 @@
 /**
  * Account menu in the floating top bar.
  *
- * Identity comes from `useAuthMe`; while authn is pending (or the
- * viewer is logged out) the chip renders nothing — the 401 redirect in
- * `App.tsx` owns the logged-out path.
- *
  * THREAT: sign-out must attempt server-side session destruction (POST
  * `/auth/logout`) — dropping UI state alone would leave a replayable
  * session cookie. Navigation is NOT conditional on success: it
@@ -32,13 +28,25 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useAuthMe } from "@/hooks/useAuthMe";
+import { useFragment } from "react-relay";
+import { graphql } from "relay-runtime";
+import type { UserMenu_viewer$key } from "@/lib/relay/__generated__/UserMenu_viewer.graphql";
 import { forgetActiveUser } from "@/lib/active-user";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import { useTheme } from "@/lib/theme/ThemeProvider";
 import type { ThemePreference } from "@/lib/theme/cookie";
 
 import { useShellIngestion } from "./use-shell-ingestion";
+
+const viewerFragment = graphql`
+  fragment UserMenu_viewer on Viewer @throwOnFieldError {
+    displayName
+    email
+    role
+    hasLocalPassword
+    ...useShellIngestion_viewer
+  }
+`;
 
 const THEME_OPTIONS: { value: ThemePreference | "monochrome"; label: string }[] = [
   { value: "system", label: "System" },
@@ -48,12 +56,11 @@ const THEME_OPTIONS: { value: ThemePreference | "monochrome"; label: string }[] 
 ];
 
 /** Account avatar opening the account dropdown. */
-export function UserChip(): ReactElement | null {
-  const { data: me } = useAuthMe();
+export function UserChip({ viewer }: Readonly<{ viewer: UserMenu_viewer$key }>): ReactElement {
+  const me = useFragment<UserMenu_viewer$key>(viewerFragment, viewer);
   const { preference, palette, failure, setPreference } = useTheme();
-  const { attention } = useShellIngestion();
+  const { attention } = useShellIngestion(me);
   const isDesktop = useMediaQuery("(min-width: 64rem)");
-  if (me === undefined) return null;
 
   function handleSignOut(): void {
     void (async () => {
@@ -64,9 +71,6 @@ export function UserChip(): ReactElement | null {
         // either way; keep the operator-actionable detail in console.
         console.error("[UserMenu] logout request failed", error);
       }
-      // Whatever the request did, this browser no longer has a confirmed
-      // account: per-user caches must stop resolving until the next
-      // sign-in names one. The caches themselves stay for that return.
       forgetActiveUser();
       window.location.assign("/login");
     })();
@@ -78,18 +82,18 @@ export function UserChip(): ReactElement | null {
         <Button
           type="button"
           variant="ghost"
-          aria-label={`Account menu for ${me.display_name}`}
+          aria-label={`Account menu for ${me.displayName}`}
           className="data-hovered:bg-surface data-focus-visible:ring-accent flex size-9 items-center justify-center rounded-full p-0 text-left transition-colors data-focus-visible:outline-none data-focus-visible:ring-2"
         >
           <span
             aria-hidden="true"
             className="bg-surface-2 text-fg-muted border-border flex size-7 shrink-0 items-center justify-center rounded-full border font-mono text-[0.65rem] tracking-wide"
           >
-            {initials(me.display_name)}
+            {initials(me.displayName)}
           </span>
         </Button>
         <DropdownMenuContent placement="bottom end" className="w-56">
-          {me.role === "admin" && !isDesktop ? (
+          {me.role === "ADMIN" && !isDesktop ? (
             <DropdownMenuGroup aria-label="Admin">
               <DropdownMenuItem href="/admin/users">Users</DropdownMenuItem>
               <DropdownMenuItem
@@ -114,17 +118,17 @@ export function UserChip(): ReactElement | null {
           ) : null}
           <DropdownMenuGroup>
             <DropdownMenuLabel>
-              <span className="block">{me.display_name}</span>
+              <span className="block">{me.displayName}</span>
               {me.email !== null ? (
                 <span className="text-fg-faint block text-xs font-normal">{me.email}</span>
               ) : null}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {me.role === "admin" ? (
+            {me.role === "ADMIN" ? (
               <DropdownMenuItem href="/admin/settings">Settings</DropdownMenuItem>
             ) : null}
             <DropdownMenuItem href="/account/email">Email address</DropdownMenuItem>
-            {me.has_local_password ? (
+            {me.hasLocalPassword ? (
               <DropdownMenuItem href="/account/password">Change password</DropdownMenuItem>
             ) : null}
             <DropdownMenuItem href="/tokens">API tokens</DropdownMenuItem>

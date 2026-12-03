@@ -11,8 +11,8 @@
  *    pick up `X-CSRF-Token` from {@link getCsrfToken}; GET/HEAD/OPTIONS
  *    do not. The synchronizer-token middleware in
  *    `backend/src/security/csrf.rs` enforces presence + constant-time
- *    equality. One retry on `403 csrf-mismatch`: refresh the cache via
- *    `/auth/me`, replay once, then surface the failure.
+ *    equality. After a CSRF refusal, refresh through the trusted Viewer
+ *    query and replay once if a fresh token is available.
  *
  * 3. **RFC 9457 Problem Details parsing** — non-2xx responses are
  *    funnelled into {@link ApiError} so callers branch on `.status` /
@@ -24,12 +24,14 @@
 import { z } from "zod";
 
 import { ApiError } from "./errors";
-import { getCsrfToken, refreshCsrfToken } from "./csrf";
+import { getCsrfToken, refreshCsrfToken, refreshCsrfTokenWithStatus } from "./csrf";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-const CSRF_MISMATCH_SLUG = "csrf-mismatch";
-const CSRF_MISSING_SLUG = "csrf-missing";
+const CSRF_MISMATCH_TYPE = "https://reverie.example/probs/csrf-mismatch";
+const CSRF_MISSING_TYPE = "https://reverie.example/probs/csrf-missing";
+
+type ApiFetchInit = RequestInit & { csrf?: boolean };
 
 /**
  * Shape of an RFC 9457 Problem Details body. All fields optional —
@@ -69,7 +71,7 @@ type ProblemDetails = z.infer<typeof ProblemDetailsSchema>;
  *   failure (per the WHATWG fetch spec, an aborted request rejects
  *   with `DOMException("AbortError")`).
  */
-export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<unknown> {
+export async function apiFetch(input: RequestInfo | URL, init?: ApiFetchInit): Promise<unknown> {
   const { body } = await apiFetchWithHeaders(input, init);
   return body;
 }
@@ -77,10 +79,10 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
 /** Return decoded JSON and its response headers for callers that retain a validated representation. */
 export async function apiFetchWithHeaders(
   input: RequestInfo | URL,
-  init?: RequestInit,
+  init?: ApiFetchInit,
 ): Promise<{ body: unknown; headers: Headers }> {
   const method = (init?.method ?? "GET").toUpperCase();
-  const mutating = MUTATING_METHODS.has(method);
+  const needsCsrf = init?.csrf ?? MUTATING_METHODS.has(method);
 
   // Lazy first-use hydration: an OIDC session never runs `loginLocal`
   // (the only other hydration site), so a fresh tab reaches its first
@@ -88,24 +90,24 @@ export async function apiFetchWithHeaders(
   // request dies at the middleware with 428 `csrf-missing`. The caller's
   // signal rides along so an abort cancels this pre-flight hydration
   // instead of leaking a request that writes the shared cache post-abort.
-  if (mutating && getCsrfToken() === null) await refreshCsrfToken(init?.signal ?? undefined);
+  if (needsCsrf && getCsrfToken() === null) await refreshCsrfToken(init?.signal ?? undefined);
 
-  const response = await sendRequest(input, init, method, mutating);
-  if ((response.status === 403 || response.status === 428) && mutating) {
+  const response = await sendRequest(input, init, method, needsCsrf);
+  if (needsCsrf && (response.status === 403 || response.status === 428)) {
     const problem = await peekProblem(response);
-    const slug = problem?.type;
     if (
-      slug !== undefined &&
-      (slug.endsWith(`/${CSRF_MISMATCH_SLUG}`) || slug.endsWith(`/${CSRF_MISSING_SLUG}`))
+      (response.status === 403 && problem?.type === CSRF_MISMATCH_TYPE) ||
+      (response.status === 428 && problem?.type === CSRF_MISSING_TYPE)
     ) {
-      // Refresh once (mismatch = rotated token; missing = the cache was
-      // stale-null or the session token expired server-side). If the new
-      // token is still missing we still let the second attempt run — the
-      // middleware will reject again and the caller sees a real ApiError.
-      // Signal forwarded so an abort mid-retry cancels the refresh too.
-      await refreshCsrfToken(init?.signal ?? undefined);
-      const retried = await sendRequest(input, init, method, mutating);
-      return { body: await decodeSuccess(retried), headers: retried.headers };
+      // THREAT: Replay only after a recognised pre-execution refusal and a successful refresh.
+      const { token, unauthorizedResponse } = await refreshCsrfTokenWithStatus(
+        init?.signal ?? undefined,
+      );
+      if (unauthorizedResponse !== null) throw await problemFromResponse(unauthorizedResponse);
+      if (token !== null) {
+        const retried = await sendRequest(input, init, method, needsCsrf);
+        return { body: await decodeSuccess(retried), headers: retried.headers };
+      }
     }
     throw problemToApiError(response.status, response.statusText, problem);
   }
@@ -157,27 +159,29 @@ async function decodeSuccess(response: Response): Promise<unknown> {
  */
 async function sendRequest(
   input: RequestInfo | URL,
-  init: RequestInit | undefined,
+  init: ApiFetchInit | undefined,
   method: string,
-  mutating: boolean,
+  needsCsrf: boolean,
 ): Promise<Response> {
-  const headers = new Headers(init?.headers);
+  const { csrf: _csrf, ...requestInit } = init ?? {};
+  const headers = new Headers(requestInit.headers);
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
-  if (mutating) {
+  if (needsCsrf) {
     const token = getCsrfToken();
     if (token !== null) headers.set("X-CSRF-Token", token);
-    // When `token === null` we deliberately omit the header. The
-    // backend will return 428 `csrf-missing`, which surfaces as an
-    // ApiError to the caller — the right place to handle "user is
-    // not authenticated" rather than silently sending a blank header.
-    if (!headers.has("Content-Type") && init?.body !== undefined && init.body !== null) {
-      headers.set("Content-Type", "application/json");
-    }
+  }
+  if (
+    MUTATING_METHODS.has(method) &&
+    !headers.has("Content-Type") &&
+    requestInit.body !== undefined &&
+    requestInit.body !== null
+  ) {
+    headers.set("Content-Type", "application/json");
   }
   // Re-tag method explicitly so callers that omit `method` still emit
   // a normalised verb to the network layer.
   const finalInit: RequestInit = {
-    ...init,
+    ...requestInit,
     method,
     headers,
     credentials: "same-origin",

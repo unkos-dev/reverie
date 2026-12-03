@@ -13,9 +13,9 @@ governed-by:
 
 WHEN Reverie is asked to set a local-account password, through first-run setup (`POST /auth/setup`), self-registration
 (`POST /auth/register`), credential-link redemption (`POST /auth/credential-links/redemptions`), an account holder
-changing their own password (`POST /api/v1/account/password`) or the environment seed of the first administrator, it
-MUST refuse a candidate that is shorter than `REVERIE_PASSWORD_MIN_LENGTH` Unicode code points, that scores below
-`REVERIE_PASSWORD_MIN_ZXCVBN_SCORE`, or that the breach check finds in the breach corpus while
+changing their own password (`POST /api/v1/account/password` or GraphQL `changeOwnPassword`) or the environment seed of
+the first administrator, it MUST refuse a candidate that is shorter than `REVERIE_PASSWORD_MIN_LENGTH` Unicode code
+points, that scores below `REVERIE_PASSWORD_MIN_ZXCVBN_SCORE`, or that the breach check finds in the breach corpus while
 `REVERIE_PASSWORD_BREACH_CHECK_ENABLED` is `true`, and MUST NOT store a credential derived from a refused candidate.
 
 ## Rationale
@@ -44,5 +44,7 @@ entry point: one path that skips it is enough for a weak password to reach the d
   `backend/src/routes/users/tests.rs`.
 - An own-password change answers `422` for a refused candidate and the existing password still signs in. Checked by
   `change_own_password_weak_new_returns_422` in `backend/src/routes/users/tests.rs`.
+- A GraphQL `changeOwnPassword` refusal returns `PasswordChangeRefused` and the existing password still signs in.
+  Checked by `graphql_change_own_password_policy_and_ceiling` in `backend/src/graphql/mod.rs`.
 - The environment seed fails with a refused candidate and creates no administrator. Checked by
   `bootstrap_seed_refuses_a_password_the_policy_rejects` in `backend/src/lib.rs`.

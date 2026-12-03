@@ -1,10 +1,17 @@
-import { useEffect, type ReactElement } from "react";
+import { Suspense, useEffect, type ReactElement } from "react";
 import { Outlet } from "react-router";
+import { RelayEnvironmentProvider, usePreloadedQuery, type PreloadedQuery } from "react-relay";
 
 import { fetchSetupStatus } from "@/api/auth";
 import { useSessionRecovery } from "@/hooks/useSessionRecovery";
 import { queryClient, setUnauthenticatedHandler } from "@/lib/query/client";
 import { queryKeys } from "@/lib/query/keys";
+import { activeUserEpoch, confirmActiveAccount, useAccountState } from "@/lib/active-user";
+import activeUserDocument, {
+  type activeUserQuery,
+} from "@/lib/relay/__generated__/activeUserQuery.graphql";
+import { ViewerProvider } from "@/lib/relay/ViewerProvider";
+import { ThemeSync } from "@/lib/theme/ThemeSync";
 
 /**
  * Resolve where an unauthenticated/lapsed session should be sent.
@@ -31,45 +38,47 @@ async function resolveLoginRedirect(): Promise<string> {
   }
 }
 
-/**
- * Pathless layout route wrapping every route that requires a session. It
- * renders no chrome, only the child route.
- *
- * Owns the `QueryClient`'s 401 handler: a full-page redirect to the target
- * {@link resolveLoginRedirect} picks (the OIDC initiator, else `/login`), so an
- * OIDC initiation actually hits the backend. The handler lives in the query
- * module to avoid a router import there; wiring it on mount keeps the two
- * decoupled (see `lib/query/client.ts`). On unmount it is reset to a no-op so a
- * remounted router tree (e.g. during HMR) cannot navigate via a stale closure.
- *
- * It also drives session recovery via `useSessionRecovery`: when the shared
- * `/auth/me` query settles unauthenticated, that hook funnels into the same
- * redirect, so a lapsed first-party session recovers instead of stranding the
- * user on a degraded page.
- *
- * Pre-auth screens stay outside it, or an unauthenticated visitor would loop.
- */
-function AuthenticatedBoundary(): ReactElement {
+function ConfirmedViewer({
+  queryRef,
+}: Readonly<{ queryRef: PreloadedQuery<activeUserQuery> }>): ReactElement {
+  const { viewer } = usePreloadedQuery<activeUserQuery>(activeUserDocument, queryRef);
+  return (
+    <ViewerProvider viewer={viewer}>
+      <ThemeSync />
+      <Outlet />
+    </ViewerProvider>
+  );
+}
+
+export function AuthenticatedBoundary(): ReactElement | null {
+  const state = useAccountState();
   useEffect(() => {
+    let active = true;
     setUnauthenticatedHandler(() => {
+      const lapseEpoch = activeUserEpoch();
       void resolveLoginRedirect().then((target) => {
-        window.location.assign(target);
+        if (active && activeUserEpoch() === lapseEpoch) window.location.assign(target);
       });
     });
     return () => {
+      active = false;
       setUnauthenticatedHandler(() => {});
     };
   }, []);
 
-  // Load-bearing order: this call must stay AFTER the handler-wiring effect
-  // above. React runs effects in declaration order, so the wiring effect
-  // commits before useSessionRecovery's internal effect. Moving this up would
-  // let recovery fire against the no-op handler on a first render that is
-  // already settled (e.g. a stale cached 401 after HMR), silently dropping the
-  // redirect.
   useSessionRecovery();
+  useEffect(() => {
+    if (state.status === "idle") void confirmActiveAccount();
+  }, [state.status]);
 
-  return <Outlet />;
+  if (state.status === "error") throw state.error;
+  if (state.status !== "confirmed") return null;
+
+  return (
+    <RelayEnvironmentProvider key={state.accountId} environment={state.environment}>
+      <Suspense fallback={null}>
+        <ConfirmedViewer queryRef={state.queryRef} />
+      </Suspense>
+    </RelayEnvironmentProvider>
+  );
 }
-
-export { AuthenticatedBoundary };

@@ -1,3 +1,9 @@
+import { RelayEnvironmentProvider, usePreloadedQuery } from "react-relay";
+import { confirmActiveAccount, forgetActiveUser } from "@/lib/active-user";
+import ActiveUserDocument, {
+  type activeUserQuery,
+} from "@/lib/relay/__generated__/activeUserQuery.graphql";
+import { ViewerProvider } from "@/lib/relay/ViewerProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, cleanup } from "vitest-browser-react";
 import { page, userEvent, type Locator } from "vite-plus/test/browser";
@@ -122,17 +128,20 @@ function installFetch(): void {
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = urlOf(input);
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.pathname === "/auth/me") {
+    if (url.pathname === "/api/graphql") {
       return Promise.resolve(
         reply({
-          id: "11111111-1111-4111-8111-111111111111",
-          display_name: "Ada Lovelace",
-          email: "ada@example.org",
-          role: "admin",
-          is_child: false,
-          has_local_password: true,
-          theme_preference: "system",
-          csrf_token: null,
+          data: {
+            viewer: {
+              id: "user_01h455vb4pex5vsknk084sn02q",
+              displayName: "Ada Lovelace",
+              email: "ada@example.org",
+              role: "ADMIN",
+              isChild: false,
+              hasLocalPassword: true,
+              themePreference: "SYSTEM",
+            },
+          },
         }),
       );
     }
@@ -161,6 +170,17 @@ async function renderSettings(
   client: QueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   route: RouteObject = { path: "/admin/settings/:area", element: <SettingsPage /> },
 ): Promise<{ router: ReturnType<typeof createMemoryRouter> }> {
+  const account = await confirmActiveAccount();
+  if (account.status !== "confirmed") throw new Error("Test account not confirmed.");
+  const { environment, queryRef } = account;
+  function Viewer(): ReactElement {
+    const { viewer } = usePreloadedQuery<activeUserQuery>(ActiveUserDocument, queryRef);
+    return (
+      <ViewerProvider viewer={viewer}>
+        <RouterProvider router={router} />
+      </ViewerProvider>
+    );
+  }
   const router = createMemoryRouter(
     [route, { path: "/library", element: <div>Library page</div> }],
     { initialEntries: [`/admin/settings/${area}`] },
@@ -168,7 +188,9 @@ async function renderSettings(
   function Harness(): ReactElement {
     return (
       <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
+        <RelayEnvironmentProvider environment={environment}>
+          <Viewer />
+        </RelayEnvironmentProvider>
       </QueryClientProvider>
     );
   }
@@ -201,6 +223,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  forgetActiveUser();
   vi.restoreAllMocks();
 });
 

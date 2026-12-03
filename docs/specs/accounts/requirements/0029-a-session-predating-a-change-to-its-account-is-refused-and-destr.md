@@ -35,8 +35,9 @@ records the authorisation model this obligation keeps honest across a change to 
   `smtp_recovery_redemption_invalidates_sessions` in `backend/src/routes/auth.rs`.
 - A role change, a child-status change, credential-link redemption and a self-service password change each bump the
   session version in the same transaction as the change. Verified by inspection of `update_role`, `update_child_status`
-  and `change_own_password` in `backend/src/routes/users/mod.rs`, and `redeem_credential_link` in
-  `backend/src/routes/auth.rs`.
+  in `backend/src/routes/users/mod.rs`, `redeem_credential_link` in `backend/src/routes/auth.rs`, and
+  `change_own_password` in `backend/src/services/account.rs`, which serves both `POST /api/v1/account/password` and the
+  GraphQL `changeOwnPassword` mutation.
 - A session established before an account is disabled remains refused once the account is re-enabled; re-enabling does
   not restore the pre-disable session's validity. Verified by inspection of `disable_account` and `enable_account` in
   `backend/src/models/user.rs` and the version comparison they feed in `backend/src/auth/middleware.rs`.

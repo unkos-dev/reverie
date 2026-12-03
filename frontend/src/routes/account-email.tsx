@@ -1,29 +1,68 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Link } from "react-router";
+import {
+  Suspense,
+  startTransition,
+  useCallback,
+  useEffect,
+  useState,
+  type ReactElement,
+} from "react";
+import { ErrorBoundary } from "react-error-boundary";
+import {
+  useFragment,
+  useMutation,
+  usePreloadedQuery,
+  useQueryLoader,
+  type LoadQueryOptions,
+  type PreloadedQuery,
+} from "react-relay";
+import { Link, useLoaderData, useRevalidator } from "react-router";
+import { graphql } from "relay-runtime";
 
 import { ApiError } from "@/api";
-import {
-  fetchEmailVerification,
-  requestEmailVerification,
-  type EmailVerification,
-} from "@/api/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { queryKeys } from "@/lib/query/keys";
+import type {
+  accountEmail_viewer$data,
+  accountEmail_viewer$key,
+} from "@/lib/relay/__generated__/accountEmail_viewer.graphql";
+import type { accountEmailQuery } from "@/lib/relay/__generated__/accountEmailQuery.graphql";
+import type { accountEmailRequestMutation } from "@/lib/relay/__generated__/accountEmailRequestMutation.graphql";
 import { AuthShell } from "./auth-shell";
 
-type EmailView = "loading" | "no-address" | "verified" | "unavailable" | "sent" | "unverified";
+const accountEmailQueryDocument = graphql`
+  query accountEmailQuery @throwOnFieldError {
+    viewer {
+      ...accountEmail_viewer
+    }
+  }
+`;
 
-function emailView(status: EmailVerification | undefined, sent: boolean): EmailView {
-  if (status === undefined) return "loading";
-  if (status.email === null) return "no-address";
-  if (status.email_verified) return "verified";
-  if (!status.mail_enabled) return "unavailable";
-  return sent ? "sent" : "unverified";
-}
+const requestMutation = graphql`
+  mutation accountEmailRequestMutation {
+    requestEmailVerification {
+      __typename
+      ... on EmailVerificationRequested {
+        viewer {
+          ...accountEmail_viewer
+        }
+      }
+      ... on MailUnavailable {
+        message
+      }
+      ... on EmailVerificationRefused {
+        message
+      }
+    }
+  }
+`;
+
+const emailFooter = (
+  <Link to="/library" className="hover:text-fg underline underline-offset-4">
+    Back to library
+  </Link>
+);
 
 const emailBody = {
   "no-address": "Your account has no email address. Ask your administrator to add one.",
@@ -33,83 +72,130 @@ const emailBody = {
   unverified: "Verify that you control this email address.",
 };
 
-function requestError(cause: unknown): string {
-  if (cause instanceof ApiError) {
-    if (cause.status === 503) return "Email isn't available right now. Try again later.";
-    if (cause.status === 429) return cause.detail;
-  }
-  return "Could not confirm the request. Try again.";
+export function Component(): ReactElement | null {
+  const prepared = useLoaderData<PreloadedQuery<accountEmailQuery> | null>();
+  const [reference, loadQuery] = useQueryLoader<accountEmailQuery>(
+    accountEmailQueryDocument,
+    prepared,
+  );
+  const revalidator = useRevalidator();
+  if (reference === null || reference === undefined) return null;
+
+  return (
+    <ErrorBoundary
+      resetKeys={[reference]}
+      fallback={
+        <AuthShell title="" footer={emailFooter}>
+          <FieldError>Could not load your email settings.</FieldError>
+          <Button
+            className="mt-4 w-full"
+            isDisabled={revalidator.state === "loading"}
+            onPress={() => {
+              void revalidator.revalidate();
+            }}
+          >
+            Try again
+          </Button>
+        </AuthShell>
+      }
+    >
+      <Suspense
+        fallback={
+          <AuthShell title="" footer={emailFooter}>
+            <div role="status" aria-label="Loading email settings">
+              <Skeleton className="h-6 w-40" />
+            </div>
+          </AuthShell>
+        }
+      >
+        <AccountEmailContent reference={reference} loadQuery={loadQuery} />
+      </Suspense>
+    </ErrorBoundary>
+  );
 }
 
-export function Component(): ReactElement {
-  const status = useQuery({
-    queryKey: queryKeys.auth.emailVerification(),
-    queryFn: ({ signal }) => fetchEmailVerification(signal),
-    retry: false,
-  });
+function AccountEmailContent({
+  reference,
+  loadQuery,
+}: Readonly<{
+  reference: PreloadedQuery<accountEmailQuery>;
+  loadQuery: (variables: accountEmailQuery["variables"], options?: LoadQueryOptions) => void;
+}>): ReactElement {
+  const data = usePreloadedQuery<accountEmailQuery>(accountEmailQueryDocument, reference);
+  const viewer = useFragment<accountEmail_viewer$key>(
+    graphql`
+      fragment accountEmail_viewer on Viewer @throwOnFieldError {
+        email
+        emailVerified
+        mailEnabled
+      }
+    `,
+    data.viewer,
+  );
+  const { email, emailVerified } = viewer;
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const title = useRef<HTMLHeadingElement>(null);
-  const view = emailView(status.data, sent);
+  const view = emailView(viewer, sent);
+  const focusTitle = useCallback((title: HTMLHeadingElement | null) => title?.focus(), []);
+
   useEffect(() => {
-    if (view !== "loading") title.current?.focus();
-  }, [view]);
-  const request = useMutation({
-    mutationFn: () => requestEmailVerification(),
-    onSuccess: () => {
+    if (email === null || emailVerified) return;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      startTransition(() => {
+        loadQuery({}, { fetchPolicy: "network-only" });
+      });
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [email, emailVerified, loadQuery]);
+
+  const [request, isInFlight] = useMutation<accountEmailRequestMutation>(requestMutation);
+
+  function onCompleted(
+    response: Partial<accountEmailRequestMutation["response"]> | undefined,
+  ): void {
+    const result = response?.requestEmailVerification;
+    if (result === undefined) return;
+    if (result.__typename === "EmailVerificationRequested") {
       setSent(true);
       setError(null);
-    },
-    onError: (cause) => {
+    } else {
       setSent(false);
-      setError(requestError(cause));
-    },
-  });
-  const footer = (
-    <Link to="/library" className="hover:text-fg underline underline-offset-4">
-      Back to library
-    </Link>
-  );
-  if (status.data === undefined)
-    return (
-      <AuthShell title="" footer={footer}>
-        {status.isError ? (
-          <>
-            <FieldError>Could not load your email settings.</FieldError>
-            <Button
-              className="mt-4 w-full"
-              isDisabled={status.isFetching}
-              onPress={() => {
-                void status.refetch();
-              }}
-            >
-              Try again
-            </Button>
-          </>
-        ) : (
-          <div role="status" aria-label="Loading email settings">
-            <Skeleton className="h-6 w-40" />
-          </div>
-        )}
-      </AuthShell>
+      setError(
+        result.__typename === "MailUnavailable"
+          ? "Email isn't available right now. Try again later."
+          : "Could not confirm the request. Try again.",
+      );
+    }
+  }
+
+  function onError(cause: Error): void {
+    setSent(false);
+    setError(
+      cause instanceof ApiError && cause.status === 429
+        ? cause.detail
+        : "Could not confirm the request. Try again.",
     );
+  }
+
   return (
     <AuthShell
       title={
-        <h1 ref={title} tabIndex={-1}>
+        <h1 key={view} ref={focusTitle} tabIndex={-1}>
           Email address
         </h1>
       }
-      description={emailBody[view === "loading" ? "unverified" : view]}
-      footer={footer}
+      description={emailBody[view]}
+      footer={emailFooter}
     >
       <div className="flex flex-col gap-4">
-        {status.data.email !== null ? (
+        {email !== null ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="break-all">{status.data.email}</span>
-            <Badge variant="outline">
-              {status.data.email_verified ? "Verified" : "Not verified"}
-            </Badge>
+            <span className="break-all">{email}</span>
+            <Badge variant="outline">{emailVerified ? "Verified" : "Not verified"}</Badge>
           </div>
         ) : null}
         {error !== null ? <FieldError>{error}</FieldError> : null}
@@ -117,9 +203,9 @@ export function Component(): ReactElement {
           <Button
             className="w-full"
             variant={sent ? "outline" : "default"}
-            isPending={request.isPending}
+            isPending={isInFlight}
             onPress={() => {
-              request.mutate();
+              request({ variables: {}, onCompleted, onError });
             }}
           >
             {sent ? "Send again" : "Send verification email"}
@@ -128,4 +214,14 @@ export function Component(): ReactElement {
       </div>
     </AuthShell>
   );
+}
+
+function emailView(
+  { email, emailVerified, mailEnabled }: accountEmail_viewer$data,
+  sent: boolean,
+): keyof typeof emailBody {
+  if (email === null) return "no-address";
+  if (emailVerified) return "verified";
+  if (!mailEnabled) return "unavailable";
+  return sent ? "sent" : "unverified";
 }

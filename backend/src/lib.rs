@@ -123,20 +123,15 @@ where
     // Reserved-prefix routes — /api, /auth, /health, /opds. API CSP layered on
     // matched responses; unmatched paths flow into the composite fallback
     // below which attaches API CSP manually for reserved-prefix 404s.
-    let mut api_like = Router::new()
-        // OpenAPI-documented modules (every unconditionally mounted route
-        // module, incl. auth and the always-on /api/v1 cover mount): the
-        // documented router is split into its runtime half here and its
-        // spec half in `openapi::spec_json`.
-        .merge(openapi::router());
+    let mut http_api = openapi::http_router();
     if let Some(opds) = routes::opds::router_enabled(&state.config.opds) {
-        api_like = api_like.merge(opds);
+        http_api = http_api.merge(opds);
     }
-    let api_like = api_like
-        // Must stay after every merge into api_like above: it only patches
+    let http_api = http_api
+        // Must stay after every merge into http_api above: it only patches
         // routes already registered on this router at call time, so an
         // earlier placement would leave later-merged routes on axum's bare
-        // 405. Scoped to api_like, so the SPA merge below is untouched.
+        // 405.
         .method_not_allowed_fallback(security::headers::api_method_not_allowed_fallback)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -148,6 +143,15 @@ where
         // session-authenticated mutations on `/api/v1/*`. Session state is
         // provided by the `session_layer` wrapping the composite below.
         .layer(axum::middleware::from_fn(security::csrf::csrf_required));
+    let graphql_api = graphql::router()
+        .split_for_parts()
+        .0
+        .method_not_allowed_fallback(security::headers::api_method_not_allowed_fallback)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            security::headers::api_csp_layer,
+        ));
+    let api_like = http_api.merge(graphql_api);
 
     // SPA assets router (None in API-only dev — Vite owns the HTML).
     let spa =
