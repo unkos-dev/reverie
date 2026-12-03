@@ -98,16 +98,18 @@ injection. Must be a valid absolute `http(s)://` URL.
 
 ### Fonts
 
-Reverie self-hosts variable woff2 fonts at `frontend/public/fonts/fontshare/files/`; the `font-src 'self'` directive is
+Reverie self-hosts its woff2 fonts under `frontend/public/fonts/`: Mona Sans in `mona-sans/files/`, Spectral in
+`spectral/files/`, and Author, Satoshi and JetBrains Mono in `fontshare/files/`. The `font-src 'self'` directive is
 sufficient for the default deployment. Operators who need fonts from a CDN (e.g., Google Fonts, custom asset host) must
 edit `backend/src/security/csp.rs::build_html_csp` to allowlist the required origin(s) and rebuild. No runtime
 configuration knob exists for this: the policy is intentionally code-declared so every deployment has an identical,
 auditable font policy out of the box.
 
-The canonical theme tree (`frontend/src/styles/themes/`, `frontend/src/styles/fonts.css`) declares Author + Satoshi as
-variable woff2 from Fontshare and JetBrains Mono Regular. Author and Satoshi italics are pulled from Fontshare's
-per-font download endpoint (the public weight CSS API does not expose italic variable axes). FFL clause-02 acceptance is
-documented in `frontend/public/fonts/fontshare/README.md`.
+`frontend/src/styles/fonts.css` declares Mona Sans for the interface, Spectral for book titles and text, Author and
+Satoshi for generated covers and the wordmark, and JetBrains Mono as one variable file. The Author italic comes from
+Fontshare's per-font download endpoint, because the public weight CSS API does not expose italic variable axes. Each
+font directory's README records its source and licence; FFL clause-02 acceptance is documented in
+`frontend/public/fonts/fontshare/README.md`.
 
 ## Cookies
 
