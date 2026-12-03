@@ -4,17 +4,11 @@
  * THREAT: logout must actually destroy the server-side session — a
  * client that merely drops UI state leaves a live session cookie
  * replayable from the browser. The POST goes through {@link apiFetch}
- * so the CSRF synchronizer token rides along on the unsafe verb once
- * the enforcement middleware lands (token issuance shipped first; see
- * `docs/adr/0011-json-api-conventions-for-the-browser-facing-rest-surface.md`).
- *
- * `/auth/me` reads live in `hooks/useAuthMe.ts` (query-shaped); this
- * module owns the imperative mutations only.
+ * to send the session CSRF token on the unsafe request.
  */
 import { z } from "zod";
 
 import {
-  ChangePasswordSchema,
   emailProofTokenField,
   ForgotPasswordSchema,
   LoginLocalSchema,
@@ -135,29 +129,6 @@ export async function register(
   });
 }
 
-/**
- * Change the caller's own password (`POST /api/v1/account/password`). Verifies
- * the current password and invalidates every session, so the caller signs in
- * again afterwards.
- *
- * # Errors
- * Throws {@link ApiError} when the current password is wrong, the new password
- * fails the policy, or there is no local credential (422).
- */
-export async function changeOwnPassword(
-  currentPassword: string,
-  newPassword: string,
-): Promise<void> {
-  const body = ChangePasswordSchema.parse({
-    current_password: currentPassword,
-    new_password: newPassword,
-  });
-  await apiFetch("/api/v1/account/password", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-}
-
 const CredentialLinkAccountSchema = z.object({ email: z.email(), has_password: z.boolean() });
 const CredentialLinkTokenSchema = z.string();
 
@@ -195,10 +166,6 @@ export async function fetchEmailVerification(signal?: AbortSignal): Promise<Emai
   return EmailVerificationSchema.parse(
     await apiFetch("/api/v1/account/email-verifications", { signal }),
   );
-}
-
-export async function requestEmailVerification(): Promise<void> {
-  await apiFetch("/api/v1/account/email-verifications", { method: "POST" });
 }
 
 export async function confirmEmailVerification(token: string): Promise<void> {

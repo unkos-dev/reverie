@@ -26,7 +26,6 @@ export default defineConfig({
       "CHANGELOG.md",
       "backend/.sqlx/",
       "frontend/src/components/ui/",
-      "docs/security/codeguard/",
       "backend/config.schema.json",
       "website/src/content/docs/reference/configuration.mdx",
       "backend/openapi.json",
@@ -334,8 +333,6 @@ export default defineConfig({
       {
         files: [
           "frontend/src/api/**",
-          "frontend/src/lib/theme/api.ts",
-          "frontend/src/hooks/useAuthMe.ts",
           "frontend/**/*.test.{ts,tsx}",
           "frontend/**/*.spec.{ts,tsx}",
           "frontend/tests/**",

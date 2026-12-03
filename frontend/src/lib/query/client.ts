@@ -25,7 +25,8 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/api";
-import { forgetActiveUser } from "@/lib/active-user";
+import { markSessionLapsed } from "@/lib/active-user";
+import { queryKeys } from "./keys";
 
 /**
  * Handler invoked by {@link queryClient}'s cache when a query rejects
@@ -78,8 +79,17 @@ export function invokeUnauthenticatedHandler(): void {
   // one. Without this, an expired session followed by a different account
   // signing in would let the old account's cached presentation seed the
   // new one's first paint.
-  forgetActiveUser();
+  markSessionLapsed();
   unauthenticatedHandler();
+}
+
+export function clearAuthenticatedQueryCache(): void {
+  const setupStatus = queryClient.getQueryCache().find({
+    queryKey: queryKeys.auth.setupStatus(),
+    exact: true,
+  });
+  queryClient.removeQueries({ predicate: (query) => query !== setupStatus });
+  queryClient.getMutationCache().clear();
 }
 
 function redirectOnUnauthorized(err: unknown): void {

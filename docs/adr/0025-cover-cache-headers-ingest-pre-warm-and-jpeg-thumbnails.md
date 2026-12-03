@@ -21,9 +21,9 @@ Every cover response carried `Cache-Control: no-store` with no `ETag`. The on-di
 20 ms, but `no-store` forbids any browser caching, and the absence of a validator rules out cheap `304` revalidation, so
 the browser re-downloads every visible cover on every navigation and scroll (around 8 MB for a 75-book grid), regardless
 of server warmth. Was `no-store` load-bearing? Covers are row-level-security-scoped per user, but they are public-domain
-book-cover images, not credentials or session material.
-[`docs/security/codeguard/codeguard-0-http-headers.md`](../security/codeguard/codeguard-0-http-headers.md) reserves
-`no-store` for sensitive data, so the header was over-strict rather than a deliberate threat-model control.
+book-cover images, not credentials or session material. Reverie's security decision is to allow browser caching with
+`private`, which under RFC 9111 sections 5.2.2.5 to 5.2.2.7 keeps responses out of shared caches without forbidding
+private storage, so `no-store` was over-strict rather than a deliberate threat-model control.
 
 Cold generation is lazy and expensive. Covers rasterize and Lanczos3-resize on first view, not at ingest, and the cache
 is wiped on library reset, so the first browse after a scan pays a cold generation per visible cover, serialized through

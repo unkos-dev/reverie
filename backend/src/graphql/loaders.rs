@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_graphql::dataloader::{DataLoader, HashMapCache, Loader};
+use tokio::sync::OnceCell;
 use uuid::Uuid;
 
 use crate::auth::middleware::CurrentUser;
 use crate::error::AppError;
+use crate::services::account::{self, AccountProfile};
 use crate::services::reader::{
     self, BookRecord, InvalidCursor, RelationKey, RelationPage, SeriesRecord, ShelfRecord,
     WorkRecord,
@@ -15,12 +17,31 @@ use crate::state::AppState;
 pub(super) struct ReaderLoader {
     pub(super) user: CurrentUser,
     pub(super) state: AppState,
+    account_profile: OnceCell<async_graphql::Result<AccountProfile>>,
 }
 pub(super) type RequestLoader = DataLoader<ReaderLoader, HashMapCache>;
 
+impl ReaderLoader {
+    pub(super) async fn account_profile(&self) -> async_graphql::Result<&AccountProfile> {
+        self.account_profile
+            .get_or_init(|| async {
+                account::get_profile(&self.state.pool, self.user.user_id)
+                    .await
+                    .map_err(super::safe_error)
+            })
+            .await
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+}
+
 pub(super) fn request_loader(user: CurrentUser, state: AppState) -> RequestLoader {
     DataLoader::with_cache(
-        ReaderLoader { user, state },
+        ReaderLoader {
+            user,
+            state,
+            account_profile: OnceCell::new(),
+        },
         tokio::spawn,
         HashMapCache::default(),
     )

@@ -60,6 +60,7 @@ function mockFetchByUrl(): void {
             },
           },
           viewer: {
+            role: "ADULT",
             isChild: false,
             id: "user-77777777-7777-4777-8777-777777777777",
             libraryPreferences: {

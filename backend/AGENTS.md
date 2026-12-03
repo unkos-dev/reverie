@@ -40,13 +40,14 @@ capability is deficient for Reverie, with approval governed by the root rules.
   require write scope or the higher declared scope. Keep role, child status, ownership and credential ceilings separate.
   Supply caller identity through execution-request data, never schema-global data. Transport failures use Problem
   Details; execution faults carry safe classifications and fixed internal messages. Never expose internal Display text.
-- **Mutation outcomes:** Each mutation takes one `input` object and returns a union of its success member and expected
-  outcomes ([ADR-0082](../docs/adr/0082-expected-graphql-mutation-outcomes-as-union-results.md)). Reuse the shared
-  outcome types in `src/graphql/mutations.rs`. Forbidden, internal and malformed-header failures stay execution errors.
-  A metadata success member returns `manifestation` through `Manifestation::with_metadata`, carrying the revision the
-  write projected inside its transaction. Return the committed reading revision through `Manifestation::with_reading`
-  from the write's returned row. Key revision relation cursors by the revision UUID and use the owning work or
-  manifestation for SQL predicates.
+- **Mutation outcomes:** Each mutation with arguments takes one `input` object. Every mutation returns a union of its
+  success member and expected outcomes
+  ([ADR-0082](../docs/adr/0082-expected-graphql-mutation-outcomes-as-union-results.md)). Reuse the shared outcome types
+  in `src/graphql/mutations.rs`. Forbidden, internal and malformed-header failures stay execution errors. A metadata
+  success member returns `manifestation` through `Manifestation::with_metadata`, carrying the revision the write
+  projected inside its transaction. Return the committed reading revision through `Manifestation::with_reading` from the
+  write's returned row. Key revision relation cursors by the revision UUID and use the owning work or manifestation for
+  SQL predicates.
 - **GraphQL formats:** A format-bearing value uses a Reverie custom scalar in `src/graphql/library.rs` (`ETag`,
   `DateTime`, `CoverThumbnailPath`) whose `@specifiedBy` URL points at Design 0031's custom scalars section. Keep
   registry keys and user input that needs domain-level field feedback as strings. A closed set of values is an enum;

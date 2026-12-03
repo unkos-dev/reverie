@@ -140,6 +140,8 @@ raw error chains, keys, tokens, codes, state, nonce, PKCE and client secrets are
 Discovery failures are error-level events, except suppressed attempts, which are warnings; refresh failures are
 warnings.
 
-OIDC provider responses have no response-size cap. The ten-second timeout bounds HTTP duration through response-body
-completion, not response bytes, parser allocations or memory use. This accepted limit and its compensating controls are
-recorded in the [CodeGuard deviation register](../../../security/codeguard/README.md).
+OIDC provider responses have no response-size cap. Because the configured provider is an operator trust input,
+interactive OIDC accepts the residual memory risk of an oversized response rather than imposing a fixed byte ceiling.
+Compensating controls are HTTPS with platform trust, disabled redirects, five-second connect and ten-second total HTTP
+timeouts, and one shared in-flight key refresh. The ten-second timeout bounds HTTP duration through response-body
+completion, not response bytes, parser allocations or memory use.

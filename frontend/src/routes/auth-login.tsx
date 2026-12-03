@@ -13,7 +13,7 @@
  * navigation that reloads with the live session rather than a client-side
  * route change.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useActionState, useEffect, useRef, type ReactElement } from "react";
 import { Form, type FormProps } from "react-aria-components";
 import { Link, Navigate, useLocation } from "react-router";
@@ -98,7 +98,6 @@ function OutcomeNotice(): ReactElement | null {
 /** Route component for `/login`. */
 export function Component(): ReactElement {
   const location = useLocation();
-  const qc = useQueryClient();
   const {
     data: status,
     isPending,
@@ -114,7 +113,6 @@ export function Component(): ReactElement {
     mutationFn: ({ email, password }: { email: string; password: string }) =>
       loginLocal(email, password),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: queryKeys.auth.me() });
       window.location.assign("/library");
     },
   });

@@ -5,7 +5,6 @@ exclude = [
   "target",
   "CHANGELOG.md",
   ".claude/**",
-  "docs/security/codeguard/**",
   ".agents/skills/playwright-cli/**",
   "CLAUDE.md",
   "**/CLAUDE.md",

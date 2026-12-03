@@ -258,7 +258,21 @@ async function intercept(
       )
         fixture.libraryRequests.push(operation);
       let data: unknown;
-      if (
+      if (operation === "activeUserQuery") {
+        data = {
+          viewer: {
+            ...viewer(),
+            displayName: "Reader",
+            email: null,
+            role: "ADULT",
+            isChild: false,
+            hasLocalPassword: true,
+            themePreference: "DARK",
+          },
+        };
+      } else if (operation === "csrfTokenQuery") {
+        data = { viewer: { csrfToken: "synthetic-journey-csrf-value" } };
+      } else if (
         operation === "LibraryPageRowsPaginationQuery" ||
         (operation === "LibraryPageQuery" && body.variables.eligible === true)
       ) {
@@ -378,19 +392,6 @@ async function intercept(
         return;
       }
       await route.fulfill({ json: { data } });
-    } else if (path === "/auth/me") {
-      await route.fulfill({
-        json: {
-          id: "33333333-3333-4333-8333-333333333333",
-          display_name: "Reader",
-          email: null,
-          role: "adult",
-          is_child: false,
-          has_local_password: true,
-          theme_preference: "dark",
-          csrf_token: "synthetic-journey-csrf-value",
-        },
-      });
     } else if (path === "/auth/setup/status") {
       await route.fulfill({
         json: {

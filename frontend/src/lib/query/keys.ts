@@ -24,8 +24,6 @@ export const queryKeys = {
   },
   auth: {
     emailVerification: () => ["auth", "email-verification"] as const,
-    /** `/auth/me` — current authenticated user identity. */
-    me: () => ["auth", "me"] as const,
     /** `/auth/setup/status` — first-run + provider state for the auth screens and the redirect. */
     setupStatus: () => ["auth", "setup-status"] as const,
   },

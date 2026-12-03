@@ -15,9 +15,8 @@ import { StrictMode, useSyncExternalStore, type ReactElement } from "react";
 import { RelayEnvironmentProvider } from "react-relay";
 import { z } from "zod";
 import { parseSortParam, serializeSortParam, SORT_FIELDS, type Preferences } from "@/api";
-import { relayEnvironment, setRelayAccount } from "@/lib/relay/environment";
-import { queryClient as appQueryClient } from "@/lib/query/client";
-import { queryKeys } from "@/lib/query/keys";
+import { forgetActiveUser, rememberActiveUser } from "@/lib/active-user";
+import { relayEnvironment } from "@/lib/relay/environment";
 import { loader, type PreparedLibrary } from "@/routes/library";
 import trustedDocuments from "../../../backend/graphql-documents.json";
 import { LibraryPage } from "@/pages/library/LibraryPage";
@@ -51,13 +50,12 @@ const metadataVariables = z.object({
   patch: z.record(z.string(), z.unknown()),
 });
 beforeEach(() => {
+  rememberActiveUser(VIEWER_ID);
   __seedCsrfTokenForTesting("synthetic-library-browser-csrf-token");
-  setRelayAccount("library-browser");
 });
 afterEach(async () => {
   await cleanup();
-  appQueryClient.clear();
-  setRelayAccount(null);
+  forgetActiveUser();
   vi.restoreAllMocks();
   localStorage.clear();
   history.replaceState(originalState ?? null, "", originalURL);
@@ -189,15 +187,6 @@ function graphBook(book: BookFixture) {
   };
 }
 const VIEWER_ID = "user-77777777-7777-4777-8777-777777777777";
-const ME = {
-  id: "77777777-7777-4777-8777-777777777777",
-  display_name: "Reader",
-  email: null,
-  role: "adult",
-  is_child: false,
-  has_local_password: true,
-  theme_preference: "dark",
-};
 function graphSort(raw: string | null) {
   return raw === null
     ? null
@@ -333,7 +322,12 @@ async function renderLibrary({
     };
   }
   function viewer() {
-    return { id: VIEWER_ID, libraryPreferences: graphPreferences(fixture.preferences) };
+    return {
+      id: VIEWER_ID,
+      isChild: false,
+      role: "ADULT",
+      libraryPreferences: graphPreferences(fixture.preferences),
+    };
   }
   function counts(matchingCount: number) {
     const readingStates = {
@@ -362,6 +356,20 @@ async function renderLibrary({
     fixture.calls.push({ name, variables });
     const overridden = handler?.(name, variables, fixture);
     if (overridden !== undefined) return Promise.resolve(overridden);
+    if (name === "activeUserQuery")
+      return Promise.resolve(
+        response({
+          viewer: {
+            id: VIEWER_ID,
+            displayName: "Reader",
+            role: "ADULT",
+            isChild: false,
+            email: null,
+            hasLocalPassword: true,
+            themePreference: "DARK",
+          },
+        }),
+      );
     if (name === "LibraryPageQuery") {
       const variables = listVariables.parse(request.variables);
       const q = z.string().optional().parse(variables.filter?.q) ?? "";
@@ -423,8 +431,6 @@ async function renderLibrary({
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  client.setQueryData(queryKeys.auth.me(), ME);
-  appQueryClient.setQueryData(queryKeys.auth.me(), ME);
   history.replaceState(navigation.currentEntry?.getState() ?? null, "", url);
   navigation.updateCurrentEntry({
     state: {
@@ -850,7 +856,12 @@ test("a held Library candidate cannot revert an acknowledged edit", async () => 
   await expect.element(savedTitle).toBeVisible();
   releaseCandidate?.(
     response({
-      viewer: { id: VIEWER_ID, libraryPreferences: graphPreferences(fixture.preferences) },
+      viewer: {
+        id: VIEWER_ID,
+        role: "ADULT",
+        isChild: false,
+        libraryPreferences: graphPreferences(fixture.preferences),
+      },
       authorLabels: [],
       seriesLabels: [],
       shelfLabels: [],

@@ -123,12 +123,12 @@ resolution path across every `/api/v1` operation to prove the scope gate behind 
   and calls `session.flush()` to tear a rejected session down.
 - `crate::error::AppError` (`backend/src/error/mod.rs`) is the shared error type every leg returns through, but not the
   sole production source of `AppError::Unauthorized`: `routes/auth.rs`'s `/auth/callback` handler returns it for the
-  refusals the Design "OIDC sign-in" lists, and both `routes/auth.rs`'s `me` handler and `routes/users/mod.rs`'s
-  `change_own_password` return it when the session's `user_id` no longer resolves to a row, none of these share this
-  subject's resolution path. This subject is the only production source of `AppError::InvalidCredential` (a credential
-  presented and rejected; `BasicOnly` re-maps both variants into `AppError::BasicAuthRequired`). That module's
-  `IntoResponse` impl is what attaches the `WWW-Authenticate` challenge each variant carries; this subject only chooses
-  which variant to return.
+  refusals the Design "OIDC sign-in" lists, and `services/account.rs` returns it when the account disappears during a
+  profile read or a password change. The HTTP `me` and `change_own_password` handlers call that service. None of these
+  share this subject's resolution path. This subject is the only production source of `AppError::InvalidCredential` (a
+  credential presented and rejected; `BasicOnly` re-maps both variants into `AppError::BasicAuthRequired`). That
+  module's `IntoResponse` impl is what attaches the `WWW-Authenticate` challenge each variant carries; this subject only
+  chooses which variant to return.
 
 ## Data and state
 
@@ -152,7 +152,7 @@ self-service:
 | `session_version` | `update_child_status` (`routes/users/mod.rs`) |
 | `session_version`, `disabled_at` | `update_account_status`/`disable_account` (same file, + `models/user.rs`) |
 | `session_version` | `redeem_credential_link` (`routes/auth.rs`) |
-| `session_version` | `change_own_password` (`routes/users/mod.rs`) |
+| `session_version` | `change_own_password` (`services/account.rs`), via HTTP and GraphQL |
 | `disabled_at` cleared only | `update_account_status` → `enable_account` (`routes/users/mod.rs`, `models/user.rs`) |
 
 `disable_account` bumps `session_version` in the same statement that sets `disabled_at`
@@ -279,6 +279,3 @@ model this subject feeds cannot be bypassed by a handler reaching around the ass
 
 - [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html), sections 2.1.3 and 5.2: the AAL1 overall timeout
   and termination when either timeout expires.
-
-- [Reverie security guidance](../../../security/claude-security-guidance.md), "OIDC & sessions": records the same
-  `require_admin()` / `require_not_child()` single-enforcement-point rule as a reviewer-facing checklist entry.

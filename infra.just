@@ -94,9 +94,8 @@ specful:
 # a file, as a surprise their change did not cause. Scope is taken from git
 # rather than a directory list for the same reason.
 #
-# The two exclusions are carved in .vale.ini, not here, so the hook honours them
-# too: agent-process instructions, and the third-party CodeGuard rules that
-# AGENTS.md forbids editing.
+# Exclusions are carved in .vale.ini, not here, so the hook honours them too
+# (agent-process instructions, the archival .claude tree, and generated skills).
 #
 # Vale prose linter over every tracked Markdown file.
 [group('infra')]

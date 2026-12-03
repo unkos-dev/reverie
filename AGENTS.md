@@ -89,17 +89,16 @@ These are absolute invariants for the Reverie repository.
 
 <security_reference>
 
-- **CodeGuard:** Implementation work in any covered area MUST follow every applicable rule in
-  `docs/security/codeguard/codeguard-*.md`.
-  - Covered areas: authentication, authorization, sessions, secrets, input handling, file I/O, XML parsing,
-    serialization, logging, client-side web security, outbound HTTP, response headers, and supply-chain controls.
-  - Those files come from an upstream third party. Do not edit them, and do not assess whether a change should amend
-    them.
-  - If an applicable rule conflicts with required Reverie behavior, stop and obtain the maintainer's approval for a
-    deviation.
-  - Record each approved deviation, its rationale, and its compensating controls in `docs/security/codeguard/README.md`.
-  - Work outside the covered areas requires no CodeGuard review or task-summary statement.
-    </security_reference>
+- **Industry standards are binding:** Treat authoritative industry security and protocol standards (such as OWASP ASVS
+  5.0 Level 2 and Cheat Sheets, NIST SP 800-63B-4, IETF RFCs, and W3C specifications) as binding during planning,
+  implementation, and review whenever work touches security-relevant areas: authentication, authorisation, sessions,
+  secrets, input handling, file I/O, XML parsing, serialisation, logging, client-side web security, outbound HTTP,
+  response headers, and supply-chain controls.
+- **Departures require approval and a spec record:** If required Reverie behaviour departs from an applicable standard,
+  stop and obtain maintainer approval. Record the rationale, compensating controls, and residual risk in the governing
+  Specful artefact (ADR, Requirement, or Design).
+- **Scoped relevance:** Work outside security-relevant areas requires no standards audit or task-summary statement.
+  </security_reference>
 
 <design_authority>
 
@@ -162,7 +161,7 @@ These are absolute invariants for the Reverie repository.
 
 - `backend/` — Rust + Axum (See `backend/AGENTS.md` for specific rules)
 - `frontend/` — React + Vite + TS (See `frontend/AGENTS.md` for specific rules)
-- `docs/` — Repository documentation (deployment, design, security, schema)
+- `docs/` — Repository documentation (deployment, design)
 - `docs/specs/` — Requirements and Designs, navigated from `docs/specs/index.md`
 - `website/` — Starlight site
 - `docs/adr/` — Architecture Decision Records under the Specful profile

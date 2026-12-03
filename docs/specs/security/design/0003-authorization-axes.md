@@ -225,11 +225,4 @@ an `acquire_with_rls` transaction before it reads the manifestation, so a cover 
 cover at all. `shelves`, `shelf_items` and `device_tokens` rely on a `user_id` predicate in each query instead, in
 `backend/src/routes/shelves/mod.rs` and, for the shelf-scoped OPDS feeds, in `assert_shelf_owned`
 (`backend/src/routes/opds/shelves.rs`), which takes that predicate inside an RLS-scoped transaction. `local_credentials`
-and `user_identities`, which also have no policy, are read by user ID or by the presented issuer and subject. The
-authorization matrix itself is recorded as approved enforcement infrastructure in deviation 7 of the CodeGuard deviation
-register.
-
-## More information
-
-- [CodeGuard deviation register](../../../security/codeguard/README.md), deviation 7: where Reverie keeps its
-  authorization matrix.
+and `user_identities`, which also have no policy, are read by user ID or by the presented issuer and subject.

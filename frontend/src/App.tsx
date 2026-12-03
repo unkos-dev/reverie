@@ -1,12 +1,9 @@
 import { RouterProvider as AriaRouterProvider } from "react-aria-components";
 import { useState, type ReactElement } from "react";
 import { Outlet, useHref, useNavigate } from "react-router";
-import { RelayEnvironmentProvider } from "react-relay";
 
 import { CommandPalette } from "@/components/CommandPalette";
 import { AppShell } from "@/components/shell/AppShell";
-import { useAuthMe } from "@/hooks/useAuthMe";
-import { relayEnvironment } from "@/lib/relay/environment";
 
 /**
  * Root route component (`/`).
@@ -15,29 +12,25 @@ import { relayEnvironment } from "@/lib/relay/environment";
  * child routes (`/library`, `/b/:id`, …), plus the command palette.
  *
  */
-function App(): ReactElement | null {
+function App(): ReactElement {
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const { data: account } = useAuthMe();
-  if (account === undefined) return null;
   return (
-    <RelayEnvironmentProvider key={account.id} environment={relayEnvironment()}>
-      <AriaRouterProvider
-        navigate={(to, options) => {
-          void navigate(to, options);
+    <AriaRouterProvider
+      navigate={(to, options) => {
+        void navigate(to, options);
+      }}
+      useHref={useHref}
+    >
+      <AppShell
+        onOpenSearch={() => {
+          setPaletteOpen(true);
         }}
-        useHref={useHref}
       >
-        <AppShell
-          onOpenSearch={() => {
-            setPaletteOpen(true);
-          }}
-        >
-          <Outlet />
-        </AppShell>
-        <CommandPalette isOpen={paletteOpen} onOpenChange={setPaletteOpen} />
-      </AriaRouterProvider>
-    </RelayEnvironmentProvider>
+        <Outlet />
+      </AppShell>
+      <CommandPalette isOpen={paletteOpen} onOpenChange={setPaletteOpen} />
+    </AriaRouterProvider>
   );
 }
 

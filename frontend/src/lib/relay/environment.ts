@@ -1,10 +1,18 @@
-import { Environment, Network, ROOT_ID, RecordSource, Store } from "relay-runtime";
+import {
+  Environment,
+  Network,
+  ROOT_ID,
+  RecordSource,
+  Store,
+  createOperationDescriptor,
+  getRequest,
+} from "relay-runtime";
 import { loadQuery, type PreloadedQuery } from "react-relay";
 import type { GraphQLTaggedNode, MissingFieldHandler, OperationType } from "relay-runtime";
 
 import { graphqlNetwork } from "@/api/graphql";
-import { authMeQueryOptions } from "@/hooks/useAuthMe";
-import { queryClient } from "@/lib/query/client";
+import { confirmActiveAccount } from "@/lib/active-user";
+import type { activeUserQuery } from "./__generated__/activeUserQuery.graphql";
 import { clearLibraryVisits } from "./library-visit";
 
 const LABEL_FIELDS = new Set(["authorLabels", "seriesLabels", "shelfLabels"]);
@@ -36,6 +44,7 @@ let current: {
   environment: Environment;
   controller: AbortController;
   source: RecordSource;
+  viewerQuery: PreloadedQuery<activeUserQuery> | null;
 } | null = null;
 
 export function setRelayAccount(account: string | null): void {
@@ -43,6 +52,7 @@ export function setRelayAccount(account: string | null): void {
   if (current !== null) {
     current.controller.abort();
     clearLibraryVisits();
+    current.viewerQuery?.dispose();
     current.source.clear();
     current.environment.getStore().notify();
     current = null;
@@ -54,6 +64,7 @@ export function setRelayAccount(account: string | null): void {
       source,
       account,
       controller,
+      viewerQuery: null,
       environment: new Environment({
         network: Network.create((request, variables) =>
           graphqlNetwork(request, variables, controller.signal),
@@ -63,6 +74,25 @@ export function setRelayAccount(account: string | null): void {
       }),
     };
   }
+}
+
+export function seedConfirmedViewerQuery(
+  document: GraphQLTaggedNode,
+  data: Record<string, unknown>,
+): PreloadedQuery<activeUserQuery> {
+  if (current === null) throw new Error("Relay requires a confirmed account.");
+  const { environment } = current;
+  environment.commitPayload(createOperationDescriptor(getRequest(document), {}), data);
+  current.viewerQuery?.dispose();
+  current.viewerQuery = loadQuery<activeUserQuery>(
+    environment,
+    document,
+    {},
+    {
+      fetchPolicy: "store-only",
+    },
+  );
+  return current.viewerQuery;
 }
 
 export function relayEnvironment(): Environment {
@@ -78,13 +108,11 @@ export async function preloadRouteQuery<T extends OperationType>(
   document: GraphQLTaggedNode,
   variables: T["variables"],
   signal: AbortSignal,
+  fetchPolicy: "store-or-network" | "network-only" = "store-or-network",
 ): Promise<PreloadedQuery<T> | null> {
-  const account = await queryClient.query(authMeQueryOptions);
-  const environment = current?.account === account?.id ? current?.environment : undefined;
-  if (environment === undefined || signal.aborted) return null;
-  const reference = loadQuery<T>(environment, document, variables, {
-    fetchPolicy: "store-or-network",
-  });
+  const account = await confirmActiveAccount(signal);
+  if (account.status !== "confirmed" || signal.aborted) return null;
+  const reference = loadQuery<T>(account.environment, document, variables, { fetchPolicy });
   signal.addEventListener(
     "abort",
     () => {

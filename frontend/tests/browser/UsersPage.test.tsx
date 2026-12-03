@@ -1,3 +1,12 @@
+import { RelayEnvironmentProvider, useLazyLoadQuery } from "react-relay";
+import { createOperationDescriptor, getRequest } from "relay-runtime";
+import { createMockEnvironment } from "relay-test-utils";
+
+import { userGraphQLId } from "@/api/graphql";
+import ActiveUserDocument, {
+  type activeUserQuery,
+} from "@/lib/relay/__generated__/activeUserQuery.graphql";
+import { ViewerProvider } from "@/lib/relay/ViewerProvider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, cleanup } from "vitest-browser-react";
 import { page, userEvent, cdp } from "vite-plus/test/browser";
@@ -77,7 +86,31 @@ async function renderUsersPage(meData: typeof ADMIN_ME, users: User[]): Promise<
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  client.setQueryData(queryKeys.auth.me(), meData);
+  const environment = createMockEnvironment();
+  environment.commitPayload(createOperationDescriptor(getRequest(ActiveUserDocument), {}), {
+    viewer: {
+      id: userGraphQLId(meData.id),
+      role: "ADMIN",
+      displayName: meData.display_name,
+      email: meData.email,
+      isChild: meData.is_child,
+      hasLocalPassword: true,
+      themePreference: "SYSTEM",
+    },
+  });
+
+  function Viewer(): ReactElement {
+    const { viewer } = useLazyLoadQuery<activeUserQuery>(
+      ActiveUserDocument,
+      {},
+      { fetchPolicy: "store-only" },
+    );
+    return (
+      <ViewerProvider viewer={viewer}>
+        <RouterProvider router={router} />
+      </ViewerProvider>
+    );
+  }
   client.setQueryData(queryKeys.users.list(), users);
 
   const router = createMemoryRouter([{ path: "/admin/users", element: <UsersPage /> }], {
@@ -87,7 +120,9 @@ async function renderUsersPage(meData: typeof ADMIN_ME, users: User[]): Promise<
   function Wrapper(): ReactElement {
     return (
       <QueryClientProvider client={client}>
-        <RouterProvider router={router} />
+        <RelayEnvironmentProvider environment={environment}>
+          <Viewer />
+        </RelayEnvironmentProvider>
       </QueryClientProvider>
     );
   }

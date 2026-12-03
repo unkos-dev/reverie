@@ -76,8 +76,9 @@ Implementation rules live in [AGENTS.md](AGENTS.md). Visual and interaction auth
 
 ## Relay operations
 
-Relay owns Library, book detail, shelves, series, search, suggestions, labels and display preferences. Existing HTTP
-authentication, administration and theme workflows retain their owners. `/auth/me` remains the account authority.
+Relay owns Library, book detail, shelves, series, search, suggestions, labels, display preferences and authenticated
+account data. It also owns theme saves, `/account/email` and `/account/password`. Pre-authentication, administration and
+token workflows use their HTTP adapters.
 
 `frontend/relay.config.json` uses `backend/schema.graphql`, TypeScript artefacts in
 `frontend/src/lib/relay/__generated__`, and local SHA256 persistence to `backend/graphql-documents.json`. Run

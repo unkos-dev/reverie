@@ -116,7 +116,7 @@ CSP enforcement at one point, preserves same-origin for the auth flow without a 
 
 ## More information
 
-Reading `docs/security/content-security-policy.md` alongside this record helps explain why the rejection of the
+Reading `docs/deployment/content-security-policy.md` alongside this record helps explain why the rejection of the
 two-image split is more than a preference: CSP is the reason the coupling is load-bearing, not just a historical
 accident of how the Dockerfile was first written.
 

@@ -137,5 +137,8 @@ expire, cancels remaining jobs and clears payloads with documented SQL, then res
 The [operator guide](../../../deployment/mail-and-recovery.md) covers configuration, submission checks, recovery and
 key-maintenance SQL.
 
-Plaintext mode exposes credentials and messages to anyone on the network path. It suits only a connection the operator
-trusts. Private certificate authorities are installed in the host or container trust store.
+Plaintext mode is an explicit opt-in for a trusted local relay without TLS, departing from RFC 8314's preference for
+implicit TLS or required STARTTLS. Implicit TLS is the default, `starttls` requires a successful upgrade, and neither
+encrypted mode falls back to plaintext. Queue encryption protects stored payloads only, not plaintext SMTP transport:
+selecting `plaintext` accepts exposure of relay credentials, recipients, bearer links and message bodies to anyone on
+the network path. Private certificate authorities are installed in the host or container trust store.

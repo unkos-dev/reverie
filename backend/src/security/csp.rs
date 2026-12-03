@@ -27,12 +27,12 @@
 /// - `style-src 'self' 'unsafe-inline'` — pragmatic concession for Tailwind
 ///   CSS JIT + Radix UI portals that emit style attributes at runtime. The
 ///   risk surface is XSS-style-attribute injection; mitigations are
-///   covered in `docs/security/content-security-policy.md`.
+///   covered in `docs/deployment/content-security-policy.md`.
 /// - `img-src 'self' data:` — `data:` permits the inline blur-up
 ///   placeholders on cover images.
 /// - `font-src 'self'` — self-hosted variable woff2 files under
 ///   `frontend/public/fonts/`. Operators wanting CDN fonts must edit
-///   this builder (no runtime knob — see `docs/security/content-security-policy.md`
+///   this builder (no runtime knob — see `docs/deployment/content-security-policy.md`
 ///   § Fonts).
 /// - `connect-src 'self'` — `fetch` / `XMLHttpRequest` / WebSocket
 ///   targets restricted to same-origin (the SPA's own `/api`, `/auth`,
