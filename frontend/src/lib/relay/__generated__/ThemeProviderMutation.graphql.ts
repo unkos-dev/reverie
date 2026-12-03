@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<5f5815f410d5b07855a437e71405d2ef>>
- * @relayHash 0dfe3688b1039748bf22adafdb09f8ff
+ * @generated SignedSource<<7a99f9221927e63e55b44daf30482564>>
+ * @relayHash d3cdab9720e2d8b1ef67134f70e50257
  * @lightSyntaxTransform
  */
 
@@ -8,9 +8,10 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID fbf39f2f6b6218af425988754a40690aec308a15d3b3273e070db6499c026b28
+// @relayRequestID 60b914611812c50eb3e50f6f63749716ad9058e8a410caabf7313213f0ff8598
 
 import { ConcreteRequest } from "relay-runtime";
+import { FragmentRefs } from "relay-runtime";
 export type ThemePreference = "DARK" | "LIGHT" | "SYSTEM" | "%future added value";
 export type UpdateThemePreferenceInput = {
   themePreference: ThemePreference;
@@ -23,8 +24,7 @@ export type ThemeProviderMutation$data = {
     | {
         readonly __typename: "ThemePreferenceUpdated";
         readonly viewer: {
-          readonly id: string;
-          readonly themePreference: ThemePreference;
+          readonly " $fragmentSpreads": FragmentRefs<"ThemeSync_viewer">;
         };
       }
     | {
@@ -48,69 +48,61 @@ const node: ConcreteRequest = (function () {
     ],
     v1 = [
       {
-        alias: null,
-        args: [
-          {
-            kind: "Variable",
-            name: "input",
-            variableName: "input",
-          },
-        ],
-        concreteType: null,
-        kind: "LinkedField",
-        name: "updateThemePreference",
-        plural: false,
-        selections: [
-          {
-            alias: null,
-            args: null,
-            kind: "ScalarField",
-            name: "__typename",
-            storageKey: null,
-          },
-          {
-            kind: "InlineFragment",
-            selections: [
-              {
-                alias: null,
-                args: null,
-                concreteType: "Viewer",
-                kind: "LinkedField",
-                name: "viewer",
-                plural: false,
-                selections: [
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "id",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "themePreference",
-                    storageKey: null,
-                  },
-                ],
-                storageKey: null,
-              },
-            ],
-            type: "ThemePreferenceUpdated",
-            abstractKey: null,
-          },
-        ],
-        storageKey: null,
+        kind: "Variable",
+        name: "input",
+        variableName: "input",
       },
-    ];
+    ],
+    v2 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "__typename",
+      storageKey: null,
+    };
   return {
     fragment: {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Fragment",
       metadata: null,
       name: "ThemeProviderMutation",
-      selections: v1 /*:: as any*/,
+      selections: [
+        {
+          alias: null,
+          args: v1 /*:: as any*/,
+          concreteType: null,
+          kind: "LinkedField",
+          name: "updateThemePreference",
+          plural: false,
+          selections: [
+            v2 /*:: as any*/,
+            {
+              kind: "InlineFragment",
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Viewer",
+                  kind: "LinkedField",
+                  name: "viewer",
+                  plural: false,
+                  selections: [
+                    {
+                      args: null,
+                      kind: "FragmentSpread",
+                      name: "ThemeSync_viewer",
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
+              type: "ThemePreferenceUpdated",
+              abstractKey: null,
+            },
+          ],
+          storageKey: null,
+        },
+      ],
       type: "Mutation",
       abstractKey: null,
     },
@@ -119,10 +111,55 @@ const node: ConcreteRequest = (function () {
       argumentDefinitions: v0 /*:: as any*/,
       kind: "Operation",
       name: "ThemeProviderMutation",
-      selections: v1 /*:: as any*/,
+      selections: [
+        {
+          alias: null,
+          args: v1 /*:: as any*/,
+          concreteType: null,
+          kind: "LinkedField",
+          name: "updateThemePreference",
+          plural: false,
+          selections: [
+            v2 /*:: as any*/,
+            {
+              kind: "InlineFragment",
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Viewer",
+                  kind: "LinkedField",
+                  name: "viewer",
+                  plural: false,
+                  selections: [
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "themePreference",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "id",
+                      storageKey: null,
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
+              type: "ThemePreferenceUpdated",
+              abstractKey: null,
+            },
+          ],
+          storageKey: null,
+        },
+      ],
     },
     params: {
-      id: "fbf39f2f6b6218af425988754a40690aec308a15d3b3273e070db6499c026b28",
+      id: "60b914611812c50eb3e50f6f63749716ad9058e8a410caabf7313213f0ff8598",
       metadata: {},
       name: "ThemeProviderMutation",
       operationKind: "mutation",
@@ -131,6 +168,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "64ee56016fcb01e44e5b450bd0d3222b";
+(node as any).hash = "37f2a8ef67d31e42fa02dc8f25fb11f2";
 
 export default node;

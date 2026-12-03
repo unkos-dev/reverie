@@ -32,8 +32,7 @@ const mutation = graphql`
       __typename
       ... on ThemePreferenceUpdated {
         viewer {
-          id
-          themePreference
+          ...ThemeSync_viewer
         }
       }
     }
