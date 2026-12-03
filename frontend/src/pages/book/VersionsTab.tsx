@@ -1112,6 +1112,8 @@ function formatPublicationDate(text: string): string {
   const hasDay = parts.length === 3;
   const date = new Date(0);
   date.setUTCFullYear(parts[0], parts[1] - 1, hasDay ? parts[2] : 1);
+  if (date.getUTCMonth() !== parts[1] - 1 || (hasDay && date.getUTCDate() !== parts[2]))
+    return text;
   return (hasDay ? dayFormat : monthFormat).format(date);
 }
 

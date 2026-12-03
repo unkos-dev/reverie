@@ -993,7 +993,7 @@ function ReaderStrip({
             Reading in the browser and downloading from this page aren&apos;t available yet.
           </p>
           {reporting ? (
-            <div className="flex flex-col justify-center gap-1 [grid-area:1/1]">
+            <div className="flex items-center gap-x-6 [grid-area:1/1]">
               <ReaderOutcome
                 feedback={feedback}
                 dismiss={() => {
@@ -1031,7 +1031,7 @@ function ReaderOutcome<Retry>({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 transition-opacity @max-[620px]/book-study:block duration-200 ease-(--ease-standard) starting:opacity-0 motion-reduce:transition-none",
+        "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 transition-opacity @max-[620px]/book-study:block duration-200 ease-(--ease-standard) starting:opacity-0 motion-reduce:transition-none",
         feedback.state === "saved" && "reader-outcome-leave",
       )}
       style={
