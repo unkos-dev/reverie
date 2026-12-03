@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<810290ac0558c8289ef6904cb3615088>>
- * @relayHash 1b9a73460da07b990cfcee4b4305df8d
+ * @generated SignedSource<<82042e4b714d9aed864b2749cf6f27cb>>
+ * @relayHash 55f87a062a2cafa428f576e9c4aee1e2
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 8b3ae8b1389a6804f7f92e7527c175c60346e631f0909279043f1336ed7e9511
+// @relayRequestID bf3f311fc8652a49cfcf3905cac25bac3be103961949aaa5c21057518c7b128a
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -885,6 +885,7 @@ const node: ConcreteRequest = (function () {
                       kind: "LinkedHandle",
                       name: "tags",
                     },
+                    v2 /*:: as any*/,
                     v24 /*:: as any*/,
                     {
                       alias: null,
@@ -925,7 +926,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "8b3ae8b1389a6804f7f92e7527c175c60346e631f0909279043f1336ed7e9511",
+      id: "bf3f311fc8652a49cfcf3905cac25bac3be103961949aaa5c21057518c7b128a",
       metadata: {},
       name: "VersionsTabClearMutation",
       operationKind: "mutation",

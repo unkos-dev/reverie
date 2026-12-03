@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<8780e0b7c41dbc4f975c95f885191e40>>
+ * @generated SignedSource<<25b991888d5ddc709c267d72bb4c8d52>>
  * @lightSyntaxTransform
  */
 
@@ -17,6 +17,7 @@ export type ReadingStatus =
   | "%future added value";
 import { FragmentRefs } from "relay-runtime";
 export type BookPage_reading$data = {
+  readonly $updatableFragmentSpreads: FragmentRefs<"BookPage_readingUpdatable">;
   readonly id: string;
   readonly readingState: {
     readonly etag: string;
@@ -109,11 +110,16 @@ const node: ReaderFragment = {
       ],
       storageKey: null,
     },
+    {
+      args: null,
+      kind: "FragmentSpread",
+      name: "BookPage_readingUpdatable",
+    },
   ],
   type: "Manifestation",
   abstractKey: null,
 };
 
-(node as any).hash = "a044f5f42b017c28af867b69be69cf25";
+(node as any).hash = "109a8dc2d7ebc9da01fbb4c495a0e69a";
 
 export default node;

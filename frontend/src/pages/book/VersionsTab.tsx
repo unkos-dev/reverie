@@ -1,5 +1,13 @@
 /** Pending metadata proposals and field-owned review outcomes. */
-import { useEffect, useId, useRef, useState, useTransition, type ReactElement } from "react";
+import {
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type ReactElement,
+} from "react";
 import { Link, useLocation } from "react-router";
 import { ArrowUpRight, Lock, LockOpen, Pencil } from "lucide-react";
 import { Dialog as AriaDialog, ToggleButton } from "react-aria-components";
@@ -44,6 +52,7 @@ import { ApiError } from "@/api";
 import { CoverArtwork } from "@/components/CoverArtwork";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** Operator-visible labels for the editable canonical fields. */
 const FIELD_LABEL: Partial<Record<string, string>> = {
@@ -353,7 +362,7 @@ type FieldActionState = {
 type VersionsTabProps = {
   book: VersionsTab_book$key;
   authors: readonly string[];
-  reference: PreloadedQuery<VersionsTabQuery>;
+  reference: PreloadedQuery<VersionsTabQuery> | null;
   onEdit: () => void;
   draftRetained: boolean;
 };
@@ -365,6 +374,74 @@ export function VersionsTab({
   onEdit,
   draftRetained,
 }: Readonly<VersionsTabProps>): ReactElement {
+  const book = useFragment(versionsBook, bookKey);
+  const title = book.work?.title ?? "";
+  const [cover, setCover] = useState<{ path: string; dimensions: string | null }>();
+  const coverPath = book.coverUrl.replace(/\/thumb$/, "");
+  const noCover = coverPath === "" || (cover?.path === coverPath && cover.dimensions === null);
+  return (
+    <div className="space-y-8">
+      <header className="border-hairline flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b pb-[22px]">
+        <div className="flex min-w-0 flex-[1_1_300px] gap-4">
+          <div className="bg-canvas-2 aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-md">
+            {noCover ? (
+              <CoverArtwork bookId={book.id} title={title} authors={[...authors]} />
+            ) : (
+              <img
+                src={coverPath}
+                alt=""
+                className="size-full object-contain"
+                onLoad={({ currentTarget }) => {
+                  setCover({
+                    path: coverPath,
+                    dimensions: `${String(currentTarget.naturalWidth)} × ${String(currentTarget.naturalHeight)} px${currentTarget.naturalWidth < 280 ? " (native, unscaled)" : ""}`,
+                  });
+                }}
+                onError={() => {
+                  setCover({ path: coverPath, dimensions: null });
+                }}
+              />
+            )}
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-display text-fg text-[clamp(1.35rem,1.05rem+1vw,1.85rem)] leading-[1.06] font-[780] tracking-[-0.032em] text-balance wrap-break-word">
+              {title}
+            </h1>
+            <p className="text-fg-muted mt-1 text-sm text-balance wrap-break-word">
+              {authors.join(", ")}
+            </p>
+          </div>
+        </div>
+        <Button onPress={onEdit}>
+          <Pencil aria-hidden="true" className="size-3.5" />
+          {draftRetained ? "Resume metadata draft" : "Edit metadata"}
+        </Button>
+      </header>
+      <Suspense fallback={<Skeleton className="h-32 w-full" aria-busy="true" />}>
+        {reference === null ? null : (
+          <VersionsLedger
+            book={bookKey}
+            authors={authors}
+            reference={reference}
+            coverFact={noCover ? "Generated cloth fallback (image unavailable)" : cover?.dimensions}
+          />
+        )}
+      </Suspense>
+    </div>
+  );
+}
+
+function VersionsLedger({
+  book: bookKey,
+  authors,
+  reference,
+  coverFact,
+}: Readonly<{
+  book: VersionsTab_book$key;
+  authors: readonly string[];
+  reference: PreloadedQuery<VersionsTabQuery>;
+  coverFact: string | null | undefined;
+}>): ReactElement {
   const book = useFragment(versionsBook, bookKey);
   const query = usePreloadedQuery<VersionsTabQuery>(versionsQuery, reference);
   const fileRecord = useFragment<VersionsTab_fileRecord$key>(
@@ -419,10 +496,6 @@ export function VersionsTab({
     pendingCount === 0
       ? "No pending enrichment drafts. Lock any field below to protect it from automated updates."
       : `${String(pendingCount)} pending enrichment draft${pendingCount === 1 ? "" : "s"} awaiting review. Lock a field to protect it from automated updates.`;
-  const title = book.work?.title ?? "";
-  const [cover, setCover] = useState<{ path: string; dimensions: string | null }>();
-  const coverPath = book.coverUrl.replace(/\/thumb$/, "");
-  const noCover = coverPath === "" || (cover?.path === coverPath && cover.dimensions === null);
 
   function recordAction(action: FieldActionState): void {
     const replaceAction = (current: FieldActionState[]): FieldActionState[] => [
@@ -439,119 +512,74 @@ export function VersionsTab({
       value: formatFileSize(fileRecord?.sizeBytes),
       mono: true,
     },
-    {
-      label: "Cover artwork",
-      value: noCover ? "Generated cloth fallback (image unavailable)" : cover?.dimensions,
-      mono: true,
-    },
+    { label: "Cover artwork", value: coverFact, mono: true },
     { label: "Ingestion", value: catalogueStatus(book.ingestionStatus) },
     { label: "Enrichment", value: catalogueStatus(book.enrichmentStatus) },
     { label: "Validation", value: catalogueStatus(book.validationStatus) },
   ];
   return (
-    <div className="space-y-8">
-      <header className="border-hairline flex flex-wrap items-start justify-between gap-x-6 gap-y-4 border-b pb-[22px]">
-        <div className="flex min-w-0 flex-[1_1_300px] gap-4">
-          <div className="bg-canvas-2 aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-md">
-            {noCover ? (
-              <CoverArtwork bookId={book.id} title={title} authors={[...authors]} />
-            ) : (
-              <img
-                src={coverPath}
-                alt=""
-                className="size-full object-contain"
-                onLoad={({ currentTarget }) => {
-                  setCover({
-                    path: coverPath,
-                    dimensions: `${String(currentTarget.naturalWidth)} × ${String(currentTarget.naturalHeight)} px${currentTarget.naturalWidth < 280 ? " (native, unscaled)" : ""}`,
-                  });
-                }}
-                onError={() => {
-                  setCover({ path: coverPath, dimensions: null });
-                }}
-              />
-            )}
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-fg text-[clamp(1.35rem,1.05rem+1vw,1.85rem)] leading-[1.06] font-[780] tracking-[-0.032em] text-balance wrap-break-word">
-              {title}
-            </h1>
-            <p className="text-fg-muted mt-1 text-sm text-balance wrap-break-word">
-              {authors.join(", ")}
-            </p>
-          </div>
+    <div className="grid items-start gap-9 min-[960px]:grid-cols-[minmax(0,1.35fr)_minmax(0,0.75fr)] min-[960px]:gap-12">
+      <section aria-labelledby="book-field-ledger">
+        <h2 id="book-field-ledger" className="text-fg text-lg font-semibold">
+          Fields, locks &amp; pending drafts
+        </h2>
+        <p className="text-fg-muted mt-3.5 mb-5 text-[0.84375rem]">{pendingText}</p>
+        <div>
+          {fieldNames.map((field) => (
+            <FieldGroup
+              key={field}
+              manifestationId={book.id}
+              field={field}
+              locked={book.lockedFields.includes(field)}
+              canonical={
+                Object.hasOwn(FIELD_LABEL, field) ? canonicalValue(book, authors, field) : undefined
+              }
+              rows={grouped.get(field) ?? []}
+              actionState={actions.findLast((action) => action.variables.field === field)}
+              onAction={recordAction}
+            />
+          ))}
         </div>
-        <Button onPress={onEdit}>
-          <Pencil aria-hidden="true" className="size-3.5" />
-          {draftRetained ? "Resume metadata draft" : "Edit metadata"}
-        </Button>
-      </header>
-
-      <div className="grid items-start gap-9 min-[960px]:grid-cols-[minmax(0,1.35fr)_minmax(0,0.75fr)] min-[960px]:gap-12">
-        <section aria-labelledby="book-field-ledger">
-          <h2 id="book-field-ledger" className="text-fg text-lg font-semibold">
-            Fields, locks &amp; pending drafts
-          </h2>
-          <p className="text-fg-muted mt-3.5 mb-5 text-[0.84375rem]">{pendingText}</p>
-          <div>
-            {fieldNames.map((field) => (
-              <FieldGroup
-                key={field}
-                manifestationId={book.id}
-                field={field}
-                locked={book.lockedFields.includes(field)}
-                canonical={
-                  Object.hasOwn(FIELD_LABEL, field)
-                    ? canonicalValue(book, authors, field)
-                    : undefined
-                }
-                rows={grouped.get(field) ?? []}
-                actionState={actions.findLast((action) => action.variables.field === field)}
-                onAction={recordAction}
-              />
-            ))}
-          </div>
-        </section>
-        <section aria-labelledby="book-file-record">
-          <h2 id="book-file-record" className="text-fg text-lg font-semibold">
-            File &amp; catalogue record
-          </h2>
-          {book.isbnMismatch ? (
-            <p role="status" className="bg-danger-soft text-danger-text mt-3.5 rounded-md p-3">
-              <strong>ISBN mismatch.</strong> These ISBN-10 and ISBN-13 values do not correspond.
-              Check both values in Edit metadata.
-            </p>
-          ) : null}
-          <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-3.5">
-            {facts.map(({ label, value, mono }) =>
-              value == null ? null : (
-                <div key={label} className="min-w-0">
-                  <dt className="text-fg-muted mb-1 text-xs font-medium">{label}</dt>
-                  <dd
-                    className={cn(
-                      "text-fg text-[0.84375rem] wrap-break-word",
-                      mono && "font-mono text-xs",
-                    )}
-                  >
-                    {value}
-                  </dd>
-                </div>
-              ),
-            )}
-            {fileRecord?.managedPath ? (
-              <div className="col-span-2">
-                <dt className="text-fg-muted mb-1 text-xs font-medium">Managed path</dt>
-                <dd className="text-fg font-mono text-xs wrap-break-word">
-                  {fileRecord.managedPath}
+      </section>
+      <section aria-labelledby="book-file-record">
+        <h2 id="book-file-record" className="text-fg text-lg font-semibold">
+          File &amp; catalogue record
+        </h2>
+        {book.isbnMismatch ? (
+          <p role="status" className="bg-danger-soft text-danger-text mt-3.5 rounded-md p-3">
+            <strong>ISBN mismatch.</strong> These ISBN-10 and ISBN-13 values do not correspond.
+            Check both values in Edit metadata.
+          </p>
+        ) : null}
+        <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-3.5">
+          {facts.map(({ label, value, mono }) =>
+            value == null ? null : (
+              <div key={label} className="min-w-0">
+                <dt className="text-fg-muted mb-1 text-xs font-medium">{label}</dt>
+                <dd
+                  className={cn(
+                    "text-fg text-[0.84375rem] wrap-break-word",
+                    mono && "font-mono text-xs",
+                  )}
+                >
+                  {value}
                 </dd>
               </div>
-            ) : null}
-          </dl>
-          {query.manifestation?.work != null ? (
-            <OtherEditions work={query.manifestation.work} current={book.id} />
+            ),
+          )}
+          {fileRecord?.managedPath ? (
+            <div className="col-span-2">
+              <dt className="text-fg-muted mb-1 text-xs font-medium">Managed path</dt>
+              <dd className="text-fg font-mono text-xs wrap-break-word">
+                {fileRecord.managedPath}
+              </dd>
+            </div>
           ) : null}
-        </section>
-      </div>
+        </dl>
+        {query.manifestation?.work != null ? (
+          <OtherEditions work={query.manifestation.work} current={book.id} />
+        ) : null}
+      </section>
     </div>
   );
 }

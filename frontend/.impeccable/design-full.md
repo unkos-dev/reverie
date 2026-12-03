@@ -279,7 +279,8 @@ shadow, with no outer shadow or rim, and the image inside carries a smaller prin
 the generated artwork, casts a two-layer shadow in every theme and carries a 1px inset rim.
 
 Panels and bars enter with a short slide and fade. The Library panel transition lasts 180ms with the emphasised ease.
-Reduced motion removes these transitions and the ingestion sweep, pending sweep, and saved fade.
+Reduced motion removes these transitions, the ingestion sweep, pending sweep, and saved fade, and the Book reader strip's
+motion.
 
 **The floating depth rule.** Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
 
@@ -372,6 +373,12 @@ adjacent menu. Rating is five star toggles: filled stars use accent-text, and ho
 button opens a popover of shelves and shows the membership count in a soft-accent badge. Read and Download share one
 muted explanation line while they are unavailable. Save results appear inside the strip as a pulsing accent dot while
 pending, an accent check on success, or an error icon with Retry and Dismiss.
+
+Status, rating and shelf changes show the moment they are made; a failed save puts the previous value back beside its
+error. The raised selection slides between status items over 200ms. Stars fill left to right and empty right to left, 35ms
+apart; hover previews change at once. A result fades in over the explanation line as the line fades out, so the strip
+keeps its height; its icon scales in, and a success holds for 2.5 seconds before it fades. A changed shelf count slides
+into its badge.
 
 Below the strip, recorded reading dates sit in a muted 12px row. The description follows. Below a hairline rule, the
 publication imprint (publisher, year, pages, language, and format) runs as one muted JetBrains Mono line with faint

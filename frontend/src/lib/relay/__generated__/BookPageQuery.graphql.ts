@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<b7f8ef836c30e64ce2314429898f7323>>
- * @relayHash 5ca382c3adeb38b8054816eb2de07525
+ * @generated SignedSource<<f8fc20be16b4115692aef891762eee8d>>
+ * @relayHash fb62fd0b1a5c0f9dda4cde282dfbfdab
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 3a098019b12802358dec76769bb95d4b36b7e98eed72859f49a98dcbbb2c9a67
+// @relayRequestID 8072e27d63535fd4a1ccb47bbb86e40d6b506ab4ea6f28941417449dc75eab7b
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -65,25 +65,22 @@ const node: ConcreteRequest = (function () {
       name: "name",
       storageKey: null,
     },
-    v5 = [
-      v2 /*:: as any*/,
-      v4 /*:: as any*/,
-      {
-        alias: null,
-        args: null,
-        kind: "ScalarField",
-        name: "__typename",
-        storageKey: null,
-      },
-    ],
-    v6 = {
+    v5 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "__typename",
+      storageKey: null,
+    },
+    v6 = [v2 /*:: as any*/, v4 /*:: as any*/, v5 /*:: as any*/],
+    v7 = {
       alias: null,
       args: null,
       kind: "ScalarField",
       name: "cursor",
       storageKey: null,
     },
-    v7 = {
+    v8 = {
       alias: null,
       args: null,
       concreteType: "PageInfo",
@@ -199,14 +196,14 @@ const node: ConcreteRequest = (function () {
                           kind: "LinkedField",
                           name: "node",
                           plural: false,
-                          selections: v5 /*:: as any*/,
+                          selections: v6 /*:: as any*/,
                           storageKey: null,
                         },
-                        v6 /*:: as any*/,
+                        v7 /*:: as any*/,
                       ],
                       storageKey: null,
                     },
-                    v7 /*:: as any*/,
+                    v8 /*:: as any*/,
                   ],
                   storageKey: "authors(first:20)",
                 },
@@ -315,14 +312,14 @@ const node: ConcreteRequest = (function () {
                       kind: "LinkedField",
                       name: "node",
                       plural: false,
-                      selections: v5 /*:: as any*/,
+                      selections: v6 /*:: as any*/,
                       storageKey: null,
                     },
-                    v6 /*:: as any*/,
+                    v7 /*:: as any*/,
                   ],
                   storageKey: null,
                 },
-                v7 /*:: as any*/,
+                v8 /*:: as any*/,
               ],
               storageKey: "tags(first:20)",
             },
@@ -403,6 +400,7 @@ const node: ConcreteRequest = (function () {
               ],
               storageKey: null,
             },
+            v5 /*:: as any*/,
             {
               alias: null,
               args: null,
@@ -488,7 +486,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "3a098019b12802358dec76769bb95d4b36b7e98eed72859f49a98dcbbb2c9a67",
+      id: "8072e27d63535fd4a1ccb47bbb86e40d6b506ab4ea6f28941417449dc75eab7b",
       metadata: {},
       name: "BookPageQuery",
       operationKind: "query",
