@@ -38,6 +38,7 @@ use crate::models::theme_preference::ThemePreference;
 pub const THEME_COOKIE_NAME: &str = "reverie_theme";
 
 /// Build the FOUC theme cookie with the same attributes as the browser writer.
+#[must_use]
 pub fn theme_cookie(value: ThemePreference) -> Cookie<'static> {
     Cookie::build((THEME_COOKIE_NAME, value.as_str().to_owned()))
         .path("/")
@@ -49,6 +50,7 @@ pub fn theme_cookie(value: ThemePreference) -> Cookie<'static> {
 }
 
 /// Add or replace the theme cookie in the response jar.
+///
 /// The returned `CookieJar` replaces the caller's jar and must be included
 /// in the response via `(jar, response)` — discarding it silently drops the
 /// cookie write.

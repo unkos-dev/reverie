@@ -1122,19 +1122,11 @@ mod tests {
             } else {
                 format!("mutation {{ {body} }}")
             };
-            let refused = reader_query(
-                &fixture,
-                &credentials[0],
-                &query,
-                json!({"shelfName":"Refused shelf"}),
-            )
-            .await;
-            assert_graph_code(&refused, "forbidden");
-            for (index, auth) in [&credentials[1], &fixture.admin].into_iter().enumerate() {
+            for (index, auth) in credentials.iter().chain([&fixture.admin]).enumerate() {
                 let shelf_name = format!("Scoped shelf {index}");
                 let admitted =
                     reader_query(&fixture, auth, &query, json!({"shelfName":shelf_name})).await;
-                if *name == "requestEmailVerification" {
+                if index == 0 || *name == "requestEmailVerification" {
                     assert_graph_code(&admitted, "forbidden");
                     continue;
                 }
