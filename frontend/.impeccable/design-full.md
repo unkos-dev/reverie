@@ -376,8 +376,8 @@ pending, an accent check on success, or an error icon with Retry and Dismiss.
 
 Status, rating and shelf changes show the moment they are made; a failed save puts the previous value back beside its
 error. The raised selection slides between status items over 200ms. Stars fill left to right and empty right to left, 35ms
-apart; hover previews change at once. A result fades in over the explanation line as the line fades out, so the strip
-keeps its height; its icon scales in, and a success holds for 2.5 seconds before it fades. A changed shelf count slides
+apart; hover previews change at once. A result takes the place of the explanation line, crossfading with it so
+the strip keeps its height; its icon scales in, and a success holds for 2.5 seconds before it fades. A changed shelf count slides
 into its badge.
 
 Below the strip, recorded reading dates sit in a muted 12px row. The description follows. Below a hairline rule, the
