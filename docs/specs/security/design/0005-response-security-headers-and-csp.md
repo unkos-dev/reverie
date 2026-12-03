@@ -252,7 +252,7 @@ unauthenticated browser `POST` requests; Reverie does not host one.
 
 ## More information
 
-- [Content Security Policy and security headers](../../../security/content-security-policy.md): the operator guide to
+- [Content Security Policy and security headers](../../../deployment/content-security-policy.md): the operator guide to
   what ships and how to tune it.
 - [Reverse proxy](../../../deployment/reverse-proxy.md): the deployment notes, including the warning against duplicating
   these headers.

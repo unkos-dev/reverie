@@ -37,7 +37,7 @@ use crate::state::AppState;
 
 /// Baseline permissions policy — denies every high-risk browser capability.
 /// Adjust only when a specific feature lands that legitimately needs one of
-/// these (and document the exception in `docs/security/content-security-policy.md`).
+/// these (and document the exception in `docs/deployment/content-security-policy.md`).
 const PERMISSIONS_POLICY_VALUE: &str = "camera=(), microphone=(), geolocation=(), \
      payment=(), usb=(), midi=(), magnetometer=(), accelerometer=(), gyroscope=()";
 
