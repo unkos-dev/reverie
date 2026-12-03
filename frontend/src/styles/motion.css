@@ -32,8 +32,28 @@
   animation: dot-pulse 2.6s ease-in-out infinite;
 }
 
+/* Book reader strip save result: holds, then fades before it unmounts. */
+@keyframes reader-outcome-leave {
+  0%,
+  84% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.reader-outcome-leave {
+  animation: reader-outcome-leave 2.5s var(--ease-standard) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tile-in {
+    animation: none;
+  }
+
+  .reader-outcome-leave {
     animation: none;
   }
 

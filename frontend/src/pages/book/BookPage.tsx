@@ -4,6 +4,7 @@ import {
   useFragment,
   useMutation,
   usePaginationFragment,
+  useLazyLoadQuery,
   usePreloadedQuery,
   useQueryLoader,
   useRelayEnvironment,
@@ -12,6 +13,7 @@ import {
 } from "react-relay";
 import type { BookPageQuery } from "@/lib/relay/__generated__/BookPageQuery.graphql";
 import type { BookPage_book$key } from "@/lib/relay/__generated__/BookPage_book.graphql";
+import type { BookPageCoverPreviewQuery } from "@/lib/relay/__generated__/BookPageCoverPreviewQuery.graphql";
 import type { BookPage_cover$key } from "@/lib/relay/__generated__/BookPage_cover.graphql";
 import type { BookPage_overview$key } from "@/lib/relay/__generated__/BookPage_overview.graphql";
 import type { BookPage_authors$key } from "@/lib/relay/__generated__/BookPage_authors.graphql";
@@ -34,7 +36,7 @@ import {
   type ReactElement,
 } from "react";
 import { ErrorBoundary } from "react-error-boundary";
-import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { SelectionIndicator, ToggleButton, ToggleButtonGroup } from "react-aria-components";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -63,7 +65,7 @@ import { Checkbox, CheckboxGroup } from "@/components/ui/checkbox";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import type { BookPage_membership$key } from "@/lib/relay/__generated__/BookPage_membership.graphql";
 import type { BookPageMembershipPaginationQuery } from "@/lib/relay/__generated__/BookPageMembershipPaginationQuery.graphql";
-import { ConnectionHandler } from "relay-runtime";
+import { ConnectionHandler, type RecordSourceSelectorProxy } from "relay-runtime";
 import type { BookPageAddShelfMutation } from "@/lib/relay/__generated__/BookPageAddShelfMutation.graphql";
 import type { BookPageRemoveShelfMutation } from "@/lib/relay/__generated__/BookPageRemoveShelfMutation.graphql";
 import type { BookPageShelvesQuery } from "@/lib/relay/__generated__/BookPageShelvesQuery.graphql";
@@ -86,6 +88,7 @@ import type {
   BookPage_reading$data,
   BookPage_reading$key,
 } from "@/lib/relay/__generated__/BookPage_reading.graphql";
+import type { BookPage_readingUpdatable$key } from "@/lib/relay/__generated__/BookPage_readingUpdatable.graphql";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabPanel, TabList, Tab } from "@/components/ui/tabs";
 
@@ -101,6 +104,14 @@ const bookPageQuery = graphql`
     manifestation(id: $id) {
       id
       ...BookPage_book
+    }
+  }
+`;
+
+const coverPreviewQuery = graphql`
+  query BookPageCoverPreviewQuery($id: ID!) {
+    manifestation(id: $id) @catch(to: NULL) {
+      coverUrl
     }
   }
 `;
@@ -165,6 +176,16 @@ const readingFragment = graphql`
       startedAt
       lastReadAt
       finishedAt
+    }
+    ...BookPage_readingUpdatable
+  }
+`;
+
+const readingUpdatableFragment = graphql`
+  fragment BookPage_readingUpdatable on Manifestation @updatable {
+    readingState {
+      status
+      rating
     }
   }
 `;
@@ -282,6 +303,16 @@ const bookTags = graphql`
   }
 `;
 
+const PAGE_FRAME =
+  "mx-auto max-w-[1248px] px-[clamp(16px,2.4vw,32px)] pt-[clamp(16px,2.4vw,32px)] pb-[clamp(56px,7vw,96px)]";
+const TOP_ROW = "mb-[clamp(20px,3vw,38px)]";
+const STUDY_GRID =
+  "grid min-w-0 items-start gap-[clamp(22px,3.2vw,44px)] min-[560px]:grid-cols-[minmax(140px,184px)_minmax(0,1fr)] min-[560px]:gap-6 min-[860px]:grid-cols-[minmax(212px,244px)_minmax(0,1fr)] min-[860px]:gap-[clamp(26px,2.8vw,38px)]";
+const COVER_COLUMN =
+  "flex flex-col items-center gap-3 min-[560px]:items-start min-[860px]:sticky min-[860px]:top-[84px]";
+const COVER_BOX =
+  "relative flex aspect-[2/3] w-full max-w-[172px] items-center justify-center overflow-hidden rounded-[10px] min-[560px]:max-w-[184px] min-[860px]:max-w-[244px]";
+
 const EDITABLE_FIELDS = [
   { name: "title", label: "Title" },
   { name: "subtitle", label: "Subtitle" },
@@ -304,7 +335,7 @@ function BookVisit({ prepared }: Readonly<{ prepared: BookRouteData }>): ReactEl
   const [reference, load] = useQueryLoader<BookPageQuery>(bookPageQuery, prepared.book);
   if (reference == null) return null;
   return (
-    <Suspense fallback={<BookSkeleton />}>
+    <Suspense fallback={<BookSkeleton id={prepared.book.variables.id} />}>
       <BookContent
         reference={reference}
         prepared={prepared}
@@ -407,7 +438,7 @@ function BookInformation({
     </Link>
   );
   const overview = (
-    <article className="grid min-w-0 items-start gap-[clamp(22px,3.2vw,44px)] min-[560px]:grid-cols-[minmax(140px,184px)_minmax(0,1fr)] min-[560px]:gap-6 min-[860px]:grid-cols-[minmax(212px,244px)_minmax(0,1fr)] min-[860px]:gap-[clamp(26px,2.8vw,38px)]">
+    <article className={STUDY_GRID}>
       <DetailCover book={data} reading={data} title={title} authors={authors} />
       <div className="@container/book-study min-w-0 max-w-[904px]">
         <header>
@@ -452,13 +483,10 @@ function BookInformation({
   );
 
   return (
-    <div
-      data-slot="book-page"
-      className="mx-auto max-w-[1248px] px-[clamp(16px,2.4vw,32px)] pt-[clamp(16px,2.4vw,32px)] pb-[clamp(56px,7vw,96px)]"
-    >
+    <div data-slot="book-page" className={PAGE_FRAME}>
       {isChild ? (
         <>
-          <div className="mb-[clamp(20px,3vw,38px)]">{libraryLink}</div>
+          <div className={TOP_ROW}>{libraryLink}</div>
           {overview}
         </>
       ) : (
@@ -480,7 +508,7 @@ function BookInformation({
           }}
           className="gap-0"
         >
-          <div className="mb-[clamp(20px,3vw,38px)] flex flex-wrap items-center justify-between gap-3">
+          <div className={cn(TOP_ROW, "flex flex-wrap items-center justify-between gap-3")}>
             {libraryLink}
             <TabList aria-label="Book views" className="bg-canvas-2 gap-0.5">
               <Tab id="overview">Overview</Tab>
@@ -496,17 +524,13 @@ function BookInformation({
           </div>
           <TabPanel id="overview">{overview}</TabPanel>
           <TabPanel id="versions">
-            <Suspense fallback={<Skeleton className="h-32 w-full" aria-busy="true" />}>
-              {versions != null && (
-                <VersionsTab
-                  book={data}
-                  authors={authors}
-                  reference={versions}
-                  onEdit={openEdit}
-                  draftRetained={draftRetained}
-                />
-              )}
-            </Suspense>
+            <VersionsTab
+              book={data}
+              authors={authors}
+              reference={versions ?? null}
+              onEdit={openEdit}
+              draftRetained={draftRetained}
+            />
           </TabPanel>
         </Tabs>
       )}
@@ -572,15 +596,12 @@ function DetailCover({
   const finished = readingState.progressPct === 100;
 
   return (
-    <aside
-      aria-label="Book cover"
-      className="flex flex-col items-center gap-3 min-[560px]:items-start min-[860px]:sticky min-[860px]:top-[84px]"
-    >
+    <aside aria-label="Book cover" className={COVER_COLUMN}>
       <div
         data-slot="book-cover"
         data-matted={matted || undefined}
         className={cn(
-          "relative flex aspect-[2/3] w-full max-w-[172px] items-center justify-center overflow-hidden rounded-[10px] min-[560px]:max-w-[184px] min-[860px]:max-w-[244px]",
+          COVER_BOX,
           matted
             ? "bg-canvas-2 border-hairline border p-3.5 shadow-(--book-track-inset)"
             : "shadow-(--book-cover-shadow)",
@@ -603,6 +624,14 @@ function DetailCover({
             onError={() => {
               setLoaded({ src: coverUrl, width: 0, height: 0 });
             }}
+            style={
+              natural === undefined
+                ? {
+                    backgroundImage: `url(${JSON.stringify(thumbnailUrl)})`,
+                    backgroundSize: "cover",
+                  }
+                : undefined
+            }
             className={cn(
               "relative block max-h-full max-w-full object-contain",
               matted ? "rounded-sm shadow-(--book-cover-print-shadow)" : "size-full",
@@ -639,18 +668,26 @@ type ReaderFeedback<Retry> = { message: string } & (
 
 type ShelfChange = { shelfId: string; name: string; checked: boolean };
 
+const SAVED_VISIBLE_MS = 2500;
+
 function useReaderFeedback<Retry>() {
   const [feedback, setFeedback] = useState<ReaderFeedback<Retry> | null>(null);
   useEffect(() => {
     if (feedback?.state !== "saved") return;
     const timer = window.setTimeout(() => {
       setFeedback(null);
-    }, 2500);
+    }, SAVED_VISIBLE_MS);
     return () => {
       window.clearTimeout(timer);
     };
   }, [feedback]);
   return [feedback, setFeedback] as const;
+}
+
+const SWEEP_STEP_MS = 35;
+
+function sweepStep(star: number, filled: boolean): number {
+  return filled ? star - 1 : STARS.length - star;
 }
 
 function statusName(status: BookPage_reading$data["readingState"]["status"]): string {
@@ -668,7 +705,8 @@ function ReaderStrip({
   shelves?: PreloadedQuery<BookPageShelvesQuery> | null;
   onReloadShelves: () => void;
 }>): ReactElement {
-  const { id, readingState } = useFragment(readingFragment, book);
+  const reading = useFragment(readingFragment, book);
+  const { id, readingState } = reading;
   const { etag, status, rating } = readingState;
   const reasonId = useId();
   const stripRef = useRef<HTMLElement>(null);
@@ -682,6 +720,7 @@ function ReaderStrip({
   const [previewRating, setPreviewRating] = useState<number | null>(null);
   const secondary = SECONDARY_STATUSES.find(([value]) => value === status);
   const label = statusName(status);
+  const reporting = feedback !== null || shelfFeedback !== null;
 
   function save(input: UpdateReadingStateInput): void {
     if (pending) return;
@@ -693,6 +732,14 @@ function ReaderStrip({
     setFeedback({ state: "saving", message: `Saving ${field}…` });
     commit({
       variables: { input },
+      optimisticUpdater: (store) => {
+        const { updatableData } = store.readUpdatableFragment<BookPage_readingUpdatable$key>(
+          readingUpdatableFragment,
+          reading,
+        );
+        if (nextStatus !== undefined) updatableData.readingState.status = nextStatus;
+        if (nextRating !== undefined) updatableData.readingState.rating = nextRating;
+      },
       onCompleted: ({ updateReadingState: result }) => {
         if (result.__typename === "ReadingStateUpdated") {
           invalidateLibraryVisits(environment, [
@@ -727,30 +774,51 @@ function ReaderStrip({
     const { shelfId, name, checked } = change;
     const input = { shelfId, manifestationId: id };
     const connections = [ConnectionHandler.getConnectionID(id, "BookPage_manualShelves")];
-    const description = checked ? `added to ${name}` : `removed from ${name}`;
-    setShelfFeedback({ state: "saving", message: `Saving ${description}…` });
+    setShelfFeedback({
+      state: "saving",
+      message: checked ? `Adding to ${name}…` : `Removing from ${name}…`,
+    });
 
     function succeed(): void {
       invalidateLibraryVisits(environment, ["shelfFacets"], { shelfId });
       environment.commitUpdate((store) => {
         store.get(shelfId)?.invalidateRecord();
       });
-      setShelfFeedback({ state: "saved", message: `Saved ${description}.` });
+      setShelfFeedback({
+        state: "saved",
+        message: checked ? `Added to ${name}.` : `Removed from ${name}.`,
+      });
     }
 
     function fail(error?: Error): void {
       const retry = error !== undefined && editingFailureAction(error) === "retry";
       setShelfFeedback({
-        message: `Couldn't save ${description}. Check your connection and try again.`,
+        message: `${checked ? `Couldn't add to ${name}.` : `Couldn't remove from ${name}.`} Check your connection and try again.`,
         state: "error",
         retry: retry ? change : undefined,
       });
       startTransition(onReloadShelves);
     }
 
+    function optimisticUpdater(store: RecordSourceSelectorProxy): void {
+      const book = store.get(id);
+      const connection =
+        book == null ? undefined : ConnectionHandler.getConnection(book, "BookPage_manualShelves");
+      if (connection == null) return;
+      if (!checked) {
+        ConnectionHandler.deleteNode(connection, shelfId);
+        return;
+      }
+      const shelf = store.get(shelfId);
+      if (shelf == null) return;
+      const edge = ConnectionHandler.createEdge(store, connection, shelf, "ShelfEdge");
+      ConnectionHandler.insertEdgeAfter(connection, edge);
+    }
+
     if (checked) {
       commitAdd({
         variables: { input, connections },
+        optimisticUpdater,
         onCompleted: ({ addShelfItem }) => {
           if (addShelfItem.__typename === "ShelfItemAdded") succeed();
           else fail();
@@ -760,6 +828,7 @@ function ReaderStrip({
     } else {
       commitRemove({
         variables: { input, connections },
+        optimisticUpdater,
         onCompleted: ({ removeShelfItem }) => {
           if (removeShelfItem.__typename === "ShelfItemRemoved") succeed();
           else fail();
@@ -811,11 +880,12 @@ function ReaderStrip({
                   <ToggleButton
                     key={value}
                     id={value}
-                    className="group text-fg-muted data-selected:border-border-control data-selected:bg-surface-2 data-selected:text-fg inline-flex h-[30px] items-center gap-1 rounded-[7px] border border-transparent px-[7px] text-[0.8125rem] whitespace-nowrap"
+                    className="group text-fg-muted data-selected:text-fg relative isolate inline-flex h-[26px] items-center gap-1 rounded-[7px] border border-transparent px-[7px] text-sm whitespace-nowrap transition-colors duration-200 motion-reduce:transition-none"
                   >
+                    <SelectionIndicator className="border-border-control bg-surface-2 data-entering:opacity-0 data-exiting:opacity-0 pointer-events-none absolute -inset-y-px -left-px -z-10 w-[calc(100%+2px)] rounded-[7px] border transition-[translate,width,opacity] duration-200 ease-(--ease-standard) motion-reduce:transition-none" />
                     <span
                       aria-hidden="true"
-                      className="bg-fg-faint group-data-selected:bg-accent size-[7px] rounded-full"
+                      className="bg-fg-faint group-data-selected:bg-accent size-[7px] rounded-full transition-colors duration-200 motion-reduce:transition-none"
                     />
                     {name}
                   </ToggleButton>
@@ -840,7 +910,7 @@ function ReaderStrip({
             </div>
             <ToggleButtonGroup
               aria-label="Rating"
-              className="border-hairline flex rounded-[10px] border p-[3px] @max-[480px]/book-study:order-last @max-[480px]/book-study:w-full @max-[480px]/book-study:justify-between @max-[480px]/book-study:gap-1"
+              className="border-hairline flex rounded-[10px] border p-[3px] @max-[620px]/book-study:p-0 @max-[480px]/book-study:order-last @max-[480px]/book-study:w-full @max-[480px]/book-study:justify-between @max-[480px]/book-study:gap-1"
               selectionMode="single"
               selectedKeys={rating == null ? [] : [String(rating)]}
               onSelectionChange={(keys) => {
@@ -850,15 +920,17 @@ function ReaderStrip({
             >
               {STARS.map((star) => {
                 const filled = star <= (previewRating ?? rating ?? 0);
+                const sweep = previewRating === null ? sweepStep(star, filled) : 0;
                 return (
                   <ToggleButton
                     key={star}
                     id={String(star)}
                     aria-label={star === 1 ? "1 star" : `${String(star)} stars`}
                     className={cn(
-                      "text-fg-muted data-hovered:bg-surface-2 grid size-7 place-items-center rounded-md @max-[620px]/book-study:size-9",
+                      "text-fg-muted data-hovered:bg-surface-2 grid size-[26px] place-items-center rounded-md transition-colors duration-150 ease-(--ease-standard) motion-reduce:transition-none @max-[620px]/book-study:size-[34px] [&>svg]:transition-[fill] [&>svg]:duration-150 [&>svg]:ease-(--ease-standard) motion-reduce:[&>svg]:transition-none",
                       filled && "text-accent-text",
                     )}
+                    style={{ transitionDelay: `${String(sweep * SWEEP_STEP_MS)}ms` }}
                     onKeyDown={ratingKey}
                     onHoverStart={() => {
                       setPreviewRating(star);
@@ -867,7 +939,12 @@ function ReaderStrip({
                       setPreviewRating(null);
                     }}
                   >
-                    <Star aria-hidden="true" size={16} fill={filled ? "currentColor" : "none"} />
+                    <Star
+                      aria-hidden="true"
+                      size={16}
+                      className={filled ? "fill-current" : "fill-transparent"}
+                      style={{ transitionDelay: `${String(sweep * SWEEP_STEP_MS)}ms` }}
+                    />
                   </ToggleButton>
                 );
               })}
@@ -877,23 +954,29 @@ function ReaderStrip({
                 resetKeys={[shelves]}
                 fallback={
                   <ShelfPopover stripRef={stripRef}>
-                    <p className="text-danger-text" role="alert">
-                      Couldn&apos;t load your shelves. Check your connection and try again.
-                    </p>
-                    <Button
-                      size="xs"
-                      variant="destructive"
-                      className="mt-2"
-                      onPress={onReloadShelves}
-                    >
-                      Retry
-                    </Button>
+                    <div className="px-2">
+                      <p className="text-danger-text" role="alert">
+                        Couldn&apos;t load your shelves. Check your connection and try again.
+                      </p>
+                      <Button
+                        size="xs"
+                        variant="destructive"
+                        className="mt-2"
+                        onPress={onReloadShelves}
+                      >
+                        Retry
+                      </Button>
+                    </div>
                   </ShelfPopover>
                 }
               >
                 <Suspense
                   fallback={
-                    <Button variant="secondary" isPending>
+                    <Button
+                      variant="secondary"
+                      className="border-border-control @max-[620px]/book-study:h-9"
+                      isPending
+                    >
                       <Bookmark aria-hidden="true" /> Shelves
                     </Button>
                   }
@@ -912,23 +995,35 @@ function ReaderStrip({
             </Button>
           </div>
         </div>
-        <p id={reasonId} className="text-fg-muted px-1 text-xs">
-          Reading in the browser and downloading from this page aren&apos;t available yet.
-        </p>
-        <ReaderOutcome
-          feedback={feedback}
-          dismiss={() => {
-            setFeedback(null);
-          }}
-          retry={save}
-        />
-        <ReaderOutcome
-          feedback={shelfFeedback}
-          dismiss={() => {
-            setShelfFeedback(null);
-          }}
-          retry={changeShelf}
-        />
+        <div className="grid px-1 text-xs">
+          <p
+            id={reasonId}
+            className={cn(
+              "text-fg-muted transition-opacity duration-200 ease-(--ease-standard) [grid-area:1/1] motion-reduce:transition-none",
+              reporting && "opacity-0",
+            )}
+          >
+            Reading in the browser and downloading from this page aren&apos;t available yet.
+          </p>
+          {reporting ? (
+            <div className="flex items-center gap-x-6 [grid-area:1/1]">
+              <ReaderOutcome
+                feedback={feedback}
+                dismiss={() => {
+                  setFeedback(null);
+                }}
+                retry={save}
+              />
+              <ReaderOutcome
+                feedback={shelfFeedback}
+                dismiss={() => {
+                  setShelfFeedback(null);
+                }}
+                retry={changeShelf}
+              />
+            </div>
+          ) : null}
+        </div>
       </section>
       <ReadingDates readingState={readingState} />
     </>
@@ -947,9 +1042,14 @@ function ReaderOutcome<Retry>({
   if (feedback === null) return null;
   const change = feedback.state === "error" ? feedback.retry : undefined;
   return (
-    <div className="border-hairline flex flex-wrap items-center justify-between gap-2 border-t px-1 pt-2 text-xs">
+    <div
+      className={cn(
+        "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 transition-opacity @max-[620px]/book-study:block duration-200 ease-(--ease-standard) starting:opacity-0 motion-reduce:transition-none",
+        feedback.state === "saved" && "reader-outcome-leave",
+      )}
+    >
       <p
-        className="flex items-center gap-1.5"
+        className="flex items-center gap-1.5 @max-[620px]/book-study:inline [&>svg]:@max-[620px]/book-study:me-1.5 [&>svg]:@max-[620px]/book-study:inline [&>svg]:@max-[620px]/book-study:align-[-0.15em]"
         role={feedback.state === "error" ? "alert" : "status"}
       >
         {feedback.state === "saving" ? (
@@ -959,19 +1059,25 @@ function ReaderOutcome<Retry>({
           />
         ) : null}
         {feedback.state === "saved" ? (
-          <Check aria-hidden="true" className="text-accent-text size-3.5" />
+          <Check
+            aria-hidden="true"
+            className="text-accent-text size-3.5 transition-[scale,opacity] duration-200 ease-(--ease-emphasised) starting:scale-50 starting:opacity-0 motion-reduce:transition-none"
+          />
         ) : null}
         {feedback.state === "error" ? (
-          <CircleAlert aria-hidden="true" className="text-danger-text size-3.5" />
+          <CircleAlert
+            aria-hidden="true"
+            className="text-danger-text size-3.5 transition-[scale,opacity] duration-200 ease-(--ease-emphasised) starting:scale-50 starting:opacity-0 motion-reduce:transition-none"
+          />
         ) : null}
         {feedback.message}
       </p>
       {feedback.state === "error" ? (
-        <div className="flex gap-1">
+        <div className="flex gap-3 @max-[620px]/book-study:ms-2 @max-[620px]/book-study:inline-flex">
           {change !== undefined ? (
             <Button
-              size="xs"
-              variant="destructive"
+              variant="link"
+              className="h-auto border-0 px-0 text-xs underline"
               onPress={() => {
                 retry(change);
               }}
@@ -979,7 +1085,11 @@ function ReaderOutcome<Retry>({
               Retry
             </Button>
           ) : null}
-          <Button size="xs" variant="ghost" onPress={dismiss}>
+          <Button
+            variant="link"
+            className="text-fg-muted h-auto border-0 px-0 text-xs underline"
+            onPress={dismiss}
+          >
             Dismiss
           </Button>
         </div>
@@ -1008,7 +1118,7 @@ function StatusMenu({
       <Button
         aria-label={showLabel ? `Reading status: ${label}` : "More reading statuses"}
         variant={showLabel ? "secondary" : "ghost"}
-        className="border-border-control"
+        className="border-border-control @max-[620px]/book-study:h-9"
       >
         {showLabel ? (
           <>
@@ -1087,12 +1197,19 @@ function ShelfPopover({
     <Popover>
       <Button
         variant="secondary"
-        className="border-border-control"
+        className="border-border-control @max-[620px]/book-study:h-9"
         aria-label={count === undefined ? "Shelves" : `Shelves (${String(count)} selected)`}
       >
         <Bookmark aria-hidden="true" /> Shelves
         {count !== undefined && count > 0 ? (
-          <span className="bg-accent-soft text-accent-text rounded-md px-1.5 text-xs">{count}</span>
+          <span className="bg-accent-soft text-accent-text overflow-hidden rounded-md px-1.5 text-xs">
+            <span
+              key={count}
+              className="inline-block transition-[translate,opacity] duration-200 ease-(--ease-emphasised) starting:-translate-y-2 starting:opacity-0 motion-reduce:transition-none"
+            >
+              {count}
+            </span>
+          </span>
         ) : null}
       </Button>
       <PopoverContent
@@ -1102,7 +1219,7 @@ function ShelfPopover({
         style={full ? { width: stripWidth - 16, marginRight: 8 } : undefined}
         className="max-w-[calc(100vw-2rem)]"
       >
-        <h2 className="text-fg mb-2 px-1 text-sm font-semibold">Shelves</h2>
+        <h2 className="text-fg mb-2 px-2 text-sm font-semibold">Shelves</h2>
         {children}
       </PopoverContent>
     </Popover>
@@ -1138,7 +1255,7 @@ function ShelfChooser({
   return (
     <ShelfPopover stripRef={stripRef} count={hasNext ? undefined : selected.length}>
       {hasNext ? (
-        <p role="status" className="text-fg-muted">
+        <p role="status" className="text-fg-muted px-2">
           Loading shelves…
         </p>
       ) : (
@@ -1199,12 +1316,12 @@ function ShelfOptions({
         </CheckboxGroup>
       ) : null}
       {manual.length === 0 && hasNext ? (
-        <p role="status" className="text-fg-muted">
+        <p role="status" className="text-fg-muted px-2">
           Loading shelves…
         </p>
       ) : null}
       {manual.length === 0 && !hasNext ? (
-        <div className="text-fg-muted space-y-1">
+        <div className="text-fg-muted space-y-1 px-2">
           <p>You don&apos;t have any shelves yet.</p>
           <Link className="text-accent-text underline" to="/shelves">
             Create a shelf in Shelves
@@ -1367,12 +1484,28 @@ function OverviewTab({
   );
 }
 
-function BookSkeleton(): ReactElement {
+function BookSkeleton({ id }: Readonly<{ id: string }>): ReactElement {
+  const { manifestation } = useLazyLoadQuery<BookPageCoverPreviewQuery>(
+    coverPreviewQuery,
+    { id },
+    { fetchPolicy: "store-only" },
+  );
+  const cover = manifestation?.coverUrl ?? "";
   return (
-    <div className="mx-auto max-w-[1248px] px-[clamp(16px,2.4vw,32px)] py-8" aria-busy="true">
-      <Skeleton className="mb-9 h-5 w-24" />
-      <div className="grid grid-cols-1 gap-9 min-[560px]:grid-cols-[minmax(140px,244px)_minmax(0,1fr)]">
-        <Skeleton className="aspect-[2/3] w-full max-w-[172px] justify-self-center rounded-[10px] min-[560px]:max-w-[244px]" />
+    <div data-slot="book-page" className={PAGE_FRAME} aria-busy="true">
+      <div className={cn(TOP_ROW, "flex h-[38px] items-center")}>
+        <Skeleton className="h-5 w-24" />
+      </div>
+      <div className={STUDY_GRID}>
+        <div className={COVER_COLUMN}>
+          {cover === "" ? (
+            <Skeleton className={COVER_BOX} />
+          ) : (
+            <div data-slot="book-cover" className={cn(COVER_BOX, "shadow-(--book-cover-shadow)")}>
+              <img src={cover} alt="" className="size-full object-cover" />
+            </div>
+          )}
+        </div>
         <div className="space-y-4">
           <Skeleton className="h-10 w-3/4" />
           <Skeleton className="h-5 w-1/2" />

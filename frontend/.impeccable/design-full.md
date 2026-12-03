@@ -319,7 +319,8 @@ shadow, with no outer shadow or rim, and the image inside carries a smaller prin
 the generated artwork, casts a two-layer shadow in every theme and carries a 1px inset rim.
 
 Panels and bars enter with a short slide and fade. The Library panel transition lasts 180ms with the emphasised ease.
-Reduced motion removes these transitions and the ingestion sweep, pending sweep, and saved fade.
+Reduced motion removes these transitions, the ingestion sweep, pending sweep, and saved fade, and the Book reader strip's
+motion.
 
 **The floating depth rule.** Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
 
@@ -413,6 +414,12 @@ button opens a popover of shelves and shows the membership count in a soft-accen
 muted explanation line while they are unavailable. Save results appear inside the strip as a pulsing accent dot while
 pending, an accent check on success, or an error icon with Retry and Dismiss.
 
+Status, rating and shelf changes show the moment they are made; a failed save puts the previous value back beside its
+error. The raised selection slides between status items over 200ms. Stars fill left to right and empty right to left, 35ms
+apart; hover previews change at once. A result takes the place of the explanation line, crossfading with it so
+the strip keeps its height; its icon scales in, and a success holds for 2.5 seconds before it fades. A changed shelf count slides
+into its badge.
+
 Below the strip, recorded reading dates sit in a muted 12px row. The description follows. Below a hairline rule, the
 publication imprint (publisher, year, pages, language, and format) runs as one muted JetBrains Mono line with faint
 slash separators, then shelf memberships as soft-accent pills with 16px corners, and tags as outline badges.
@@ -422,7 +429,8 @@ slash separators, then shelf memberships as soft-accent pills with 16px corners,
 The Metadata tab carries a pending-proposal count in an accent badge. Its header pairs a 48px cover thumbnail with the
 title and the Edit button above a hairline rule. From 641px each field is one row: its name in JetBrains Mono in a 140px
 column, the current value or a muted "Unset", and a Lock toggle with a Clear button at the end. Below 641px the name and
-controls share the first line and the value wraps beneath them. A locked toggle takes the soft-accent fill and readable
+controls share the first line and the value wraps beneath them. Series shows its value without Lock or Clear. A
+publication date shows only the date, at the precision it was recorded: a year, a month and year, or a day. A locked toggle takes the soft-accent fill and readable
 accent text. Clear opens a confirmation inline beneath the field on a surface panel with the control boundary; its Clear
 value button uses the destructive variant. Pending proposals sit under the value in `canvas-2` cards, aligned with the
 value column from 641px, each with its source line in JetBrains Mono, a primary Accept button and an outline Reject

@@ -19,6 +19,17 @@ const LABEL_FIELDS = new Set(["authorLabels", "seriesLabels", "shelfLabels"]);
 
 const missingFieldHandlers: MissingFieldHandler[] = [
   {
+    kind: "linked",
+    handle: (field, record, args) => {
+      const id: unknown = args.id;
+      return record?.getDataID() === ROOT_ID &&
+        field.name === "manifestation" &&
+        typeof id === "string"
+        ? id
+        : undefined;
+    },
+  },
+  {
     kind: "pluralLinked",
     handle: (field, record, args) => {
       const ids: unknown = args.ids;
