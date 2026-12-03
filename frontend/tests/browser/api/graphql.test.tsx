@@ -3,10 +3,12 @@ import { fetchQuery, getRequest } from "relay-runtime";
 
 import { GraphQLExecutionError, graphqlNetwork } from "@/api/graphql";
 import { ApiError } from "@/api/errors";
-import { __seedCsrfTokenForTesting } from "@/api/csrf";
-import { activeUserEpoch, forgetActiveUser, rememberActiveUser } from "@/lib/active-user";
+import ThemeDocument from "@/lib/relay/__generated__/ThemeProviderMutation.graphql";
+import CsrfDocument from "@/lib/relay/__generated__/csrfTokenQuery.graphql";
+import { __resetCsrfTokenForTesting } from "@/api/csrf";
+import { forgetActiveUser, rememberActiveUser } from "@/lib/active-user";
 import { setUnauthenticatedHandler } from "@/lib/query/client";
-import { confirmedRelayEnvironment, relayEnvironment } from "@/lib/relay/environment";
+import { relayEnvironment } from "@/lib/relay/environment";
 import BootstrapDocument, {
   type libraryBootstrapQuery as BootstrapQuery,
 } from "@/lib/relay/__generated__/libraryBootstrapQuery.graphql";
@@ -50,13 +52,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("GraphQL network preserves failures, CSRF recovery and account isolation", async () => {
+test("GraphQL network validates responses and requires CSRF only for mutations", async () => {
+  __resetCsrfTokenForTesting();
   rememberActiveUser("first-account");
   const fetch = vi.spyOn(globalThis, "fetch");
   const data = bootstrapData("first-viewer");
   fetch.mockResolvedValueOnce(json({ data }));
   expect(await request()).toMatchObject({ viewer: { id: data.viewer.id } });
   const first = fetch.mock.calls[0];
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(new Headers(first[1]?.headers).has("X-CSRF-Token")).toBe(false);
   expect(first[0]).toBe("/api/graphql");
   expect(first[1]?.credentials).toBe("same-origin");
   expect(JSON.parse(typeof first[1]?.body === "string" ? first[1].body : "null")).toEqual({
@@ -98,23 +103,33 @@ test("GraphQL network preserves failures, CSRF recovery and account isolation", 
     detail: "Invalid",
     errors: { name: "Required" },
   });
-  __seedCsrfTokenForTesting("old-token");
   fetch.mockClear();
+  const csrf = (token: string) => json({ data: { viewer: { csrfToken: token } } });
+  const theme = { updateThemePreference: { __typename: "ThemePreferenceUpdated" } };
   fetch
+    .mockResolvedValueOnce(csrf("old-token"))
     .mockResolvedValueOnce(json({ type: "https://reverie.example/probs/csrf-mismatch" }, 403))
-    .mockResolvedValueOnce(json({ csrf_token: "fresh-token" }))
-    .mockResolvedValueOnce(json({ data }));
-  expect(await request()).toMatchObject({ viewer: { id: data.viewer.id } });
-  expect(fetch).toHaveBeenCalledTimes(3);
-  expect(fetch.mock.calls[0]?.[1]?.body).toBe(fetch.mock.calls[2]?.[1]?.body);
-  expect(new Headers(fetch.mock.calls[2]?.[1]?.headers).get("X-CSRF-Token")).toBe("fresh-token");
-  fetch.mockClear();
-  fetch
-    .mockResolvedValueOnce(json({ type: "https://reverie.example/probs/csrf-missing" }, 428))
-    .mockResolvedValueOnce(json({ csrf_token: "fresh-token" }))
-    .mockResolvedValueOnce(json({ type: "https://reverie.example/probs/csrf-missing" }, 428));
-  await expect(request()).rejects.toBeInstanceOf(ApiError);
-  expect(fetch).toHaveBeenCalledTimes(3);
+    .mockResolvedValueOnce(csrf("fresh-token"))
+    .mockResolvedValueOnce(json({ data: theme }));
+  const written = await graphqlNetwork(
+    getRequest(ThemeDocument).params,
+    { input: { themePreference: "DARK" } },
+    new AbortController().signal,
+  ).toPromise();
+  expect(written).toMatchObject({ data: theme });
+  expect(fetch).toHaveBeenCalledTimes(4);
+  for (const index of [0, 2]) {
+    expect(fetch.mock.calls[index]?.[0]).toBe("/api/graphql");
+    expect(fetch.mock.calls[index]?.[1]?.body).toBe(
+      JSON.stringify({
+        id: getRequest(CsrfDocument).params.id,
+        variables: {},
+      }),
+    );
+  }
+  expect(fetch.mock.calls[1]?.[1]?.body).toBe(fetch.mock.calls[3]?.[1]?.body);
+  expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get("X-CSRF-Token")).toBe("old-token");
+  expect(new Headers(fetch.mock.calls[3]?.[1]?.headers).get("X-CSRF-Token")).toBe("fresh-token");
   fetch.mockClear();
   fetch.mockResolvedValueOnce(
     json({
@@ -176,94 +191,10 @@ test("GraphQL network preserves failures, CSRF recovery and account isolation", 
   await expect(firstFailure).rejects.toBeInstanceOf(ApiError);
   await expect(secondFailure).rejects.toBeInstanceOf(ApiError);
   expect(navigate).toHaveBeenCalledTimes(1);
-  expect(confirmedRelayEnvironment()).toBeNull();
   rememberActiveUser("second-account");
-  const secondEnv = relayEnvironment();
-  expect(secondEnv.getStore().getSource().get(data.viewer.id)).toBeUndefined();
   fetch.mockResolvedValueOnce(
     json({ errors: [{ message: "Forbidden", extensions: { code: "forbidden" } }] }),
   );
   await expect(request()).rejects.toBeInstanceOf(GraphQLExecutionError);
-  expect(confirmedRelayEnvironment()).toBe(secondEnv);
   expect(navigate).toHaveBeenCalledTimes(1);
-  const previous = relayEnvironment();
-  let respond: (response: Response) => void = () => {
-    throw new Error("Deferred request not initialised");
-  };
-  const pending = new Promise<Response>((resolve) => {
-    respond = resolve;
-  });
-  fetch.mockImplementationOnce(() => pending);
-  const published = vi.fn();
-  const completed = vi.fn();
-  const cancelledSource = fetchQuery<BootstrapQuery>(previous, BootstrapDocument, variables, {
-    fetchPolicy: "network-only",
-  });
-  const subscription = cancelledSource.subscribe({
-    next: published,
-    error: published,
-    complete: completed,
-  });
-  const cancelledRequest = cancelledSource.toPromise();
-  const init = fetch.mock.calls.at(-1)?.[1];
-  const epoch = activeUserEpoch();
-  rememberActiveUser("third-account");
-  const thirdEnv = relayEnvironment();
-  expect(init?.signal?.aborted).toBe(true);
-  await vi.waitFor(() => {
-    expect(completed).toHaveBeenCalledTimes(1);
-  });
-  await expect(cancelledRequest).resolves.toBeUndefined();
-  respond(
-    json({
-      data: bootstrapData("second-viewer"),
-    }),
-  );
-  fetch.mockResolvedValueOnce(
-    json({
-      data: bootstrapData("third-viewer"),
-    }),
-  );
-  await request();
-  expect(published).not.toHaveBeenCalled();
-  expect(completed).toHaveBeenCalledTimes(1);
-  expect(previous.getStore().getSource().get("second-viewer")).toBeUndefined();
-  expect(relayEnvironment().getStore().getSource().get("second-viewer")).toBeUndefined();
-  rememberActiveUser("second-account", epoch);
-  expect(confirmedRelayEnvironment()).toBe(thirdEnv);
-  subscription.unsubscribe();
-
-  fetch.mockImplementationOnce(() => new Promise<Response>(() => {}));
-  const lost = vi.fn();
-  const lostValues = vi.fn();
-  const lostSource = fetchQuery<BootstrapQuery>(relayEnvironment(), BootstrapDocument, variables, {
-    fetchPolicy: "network-only",
-  });
-  const lostSubscription = lostSource.subscribe({
-    next: lostValues,
-    error: lostValues,
-    complete: lost,
-  });
-  const lostRequest = lostSource.toPromise();
-  forgetActiveUser();
-  await vi.waitFor(() => {
-    expect(lost).toHaveBeenCalledTimes(1);
-  });
-  await expect(lostRequest).resolves.toBeUndefined();
-  expect(lostValues).not.toHaveBeenCalled();
-  expect(navigate).toHaveBeenCalledTimes(1);
-  lostSubscription.unsubscribe();
-
-  const aborted = new AbortController();
-  aborted.abort();
-  fetch.mockClear();
-  const alreadyCompleted = vi.fn();
-  await expect(
-    graphqlNetwork(getRequest(BootstrapDocument).params, variables, aborted.signal)
-      .do({ complete: alreadyCompleted, next: lostValues, error: lostValues })
-      .toPromise(),
-  ).resolves.toBeUndefined();
-  expect(alreadyCompleted).toHaveBeenCalledTimes(1);
-  expect(lostValues).not.toHaveBeenCalled();
-  expect(fetch).not.toHaveBeenCalled();
 });

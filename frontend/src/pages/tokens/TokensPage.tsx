@@ -4,7 +4,7 @@ import { Form, Input as AriaInput, Label as AriaLabel, TextField } from "react-a
  *
  * Lists the caller's own active tokens with revoke, and mints new ones
  * through an access-level + expiry dialog. Reachable by any authenticated
- * user; the `admin` level only renders for `me.role === 'admin'`, and the
+ * user; the `admin` level only renders for `Viewer.role === "ADMIN"`, and the
  * backend re-enforces this ceiling regardless of what the dialog offers.
  *
  * Access levels map to the scope hierarchy (`read` < `write` < `admin`): a
@@ -12,11 +12,18 @@ import { Form, Input as AriaInput, Label as AriaLabel, TextField } from "react-a
  * rather than independent scope toggles.
  */
 import { type ReactElement, useCallback, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation as useHttpMutation,
+  useQuery as useHttpQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { z } from "zod";
 
-import { useAuthMe } from "@/hooks/useAuthMe";
+import { useFragment } from "react-relay";
+import { graphql } from "relay-runtime";
+import type { TokensPage_viewer$key } from "@/lib/relay/__generated__/TokensPage_viewer.graphql";
+import { useViewerKey } from "@/lib/relay/viewer-context";
 import { queryKeys } from "@/lib/query/keys";
 import { useFormAction } from "@/hooks/use-form-action";
 import { listTokens, createToken, revokeToken } from "@/api/tokens";
@@ -86,47 +93,34 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString();
 }
 
+const viewerFragment = graphql`
+  fragment TokensPage_viewer on Viewer @throwOnFieldError {
+    role
+  }
+`;
+
 function TokensPage(): ReactElement {
-  const { data: me, isLoading: meLoading, isError: meError } = useAuthMe();
+  const viewer = useFragment<TokensPage_viewer$key>(viewerFragment, useViewerKey());
   const queryClient = useQueryClient();
 
   const {
     data: tokens,
     isLoading,
     error,
-  } = useQuery({
+  } = useHttpQuery({
     queryKey: queryKeys.tokens.list(),
     queryFn: ({ signal }) => listTokens(signal),
-    enabled: me !== undefined,
   });
 
   const invalidateTokens = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.tokens.all });
   }, [queryClient]);
 
-  if (meLoading) {
-    return (
-      <div className="mx-auto max-w-4xl p-6">
-        <Skeleton className="h-8 w-48" />
-      </div>
-    );
-  }
-
-  if (meError) {
-    return (
-      <div className="mx-auto max-w-4xl p-6">
-        <p className="text-destructive">
-          Could not verify your identity. Please refresh the page or try again later.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="mx-auto max-w-4xl p-6">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-bold text-fg">API tokens</h1>
-        <CreateTokenDialog isAdmin={me?.role === "admin"} onCreated={invalidateTokens} />
+        <CreateTokenDialog isAdmin={viewer.role === "ADMIN"} onCreated={invalidateTokens} />
       </div>
 
       {isLoading && (
@@ -173,7 +167,7 @@ type TokenRowProps = {
 };
 
 function TokenRow({ token, onRevoked }: Readonly<TokenRowProps>): ReactElement {
-  const revoke = useMutation({ mutationFn: () => revokeToken(token.id), onSuccess: onRevoked });
+  const revoke = useHttpMutation({ mutationFn: () => revokeToken(token.id), onSuccess: onRevoked });
   return (
     <TableRow>
       <TableCell className="font-medium">{token.name}</TableCell>
@@ -221,7 +215,7 @@ function CreateTokenDialog({ isAdmin, onCreated }: Readonly<CreateTokenDialogPro
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateTokenResponse | null>(null);
 
-  const mutation = useMutation({
+  const mutation = useHttpMutation({
     mutationFn: (input: { name: string; scopes: Scope[]; expiresInDays: number | null }) =>
       createToken(input),
     onSuccess: (token) => {

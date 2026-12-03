@@ -1883,6 +1883,10 @@ mod tests {
             json!({"shelfId":shelf_id,"manifestationId":id})
         } else if text.contains("updateLibraryPreferences(") {
             json!({"density":"COMPACT","columns":[{"column":"SUBTITLE","hidden":false}]})
+        } else if text.contains("updateThemePreference(") {
+            json!({"themePreference":"DARK"})
+        } else if text.contains("changeOwnPassword(") {
+            json!({"currentPassword":test_support::mail::PASSWORD,"newPassword":"frosty ocean kinetic trumpet"})
         } else {
             serde_json::Value::Null
         };
@@ -1911,6 +1915,8 @@ mod tests {
                             | "MetadataInvalid"
                             | "LibraryPreferencesInvalid"
                             | "FieldsLocked"
+                            | "PasswordChangeRefused"
+                            | "AuthBusy"
                     )
                 ),
                 "{document_id}: {body}"
@@ -1936,12 +1942,21 @@ mod tests {
                 trusted_editing_document(&pool, id, &documents[id]).await;
                 continue;
             }
-            let response = fixture
-                .server
-                .post("/api/graphql")
-                .add_header("authorization", fixture.admin.clone())
-                .json(&json!({"id": id, "variables": reader_variables(&documents[id], &fixture)}))
-                .await;
+            let request =
+                json!({"id": id, "variables": reader_variables(&documents[id], &fixture)});
+            let response = if documents[id].contains("emailVerified")
+                || documents[id].contains("mailEnabled")
+            {
+                let (_, browser, _) = editing_browser(&pool, "trusted-account-email").await;
+                browser.post("/api/graphql").json(&request).await
+            } else {
+                fixture
+                    .server
+                    .post("/api/graphql")
+                    .add_header("authorization", fixture.admin.clone())
+                    .json(&request)
+                    .await
+            };
             response.assert_status_ok();
             let body: serde_json::Value = response.json();
             assert_graph_ok(&body);

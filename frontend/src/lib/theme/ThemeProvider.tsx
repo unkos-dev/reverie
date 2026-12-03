@@ -9,7 +9,15 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { commitMutation, graphql } from "relay-runtime";
+
+import { ApiError } from "@/api/errors";
+import { GraphQLExecutionError } from "@/api/graphql";
+import { confirmedRelayEnvironment } from "@/lib/relay/environment";
+import type {
+  ThemePreference as GraphQLThemePreference,
+  ThemeProviderMutation,
+} from "@/lib/relay/__generated__/ThemeProviderMutation.graphql";
 import {
   readThemeCookie,
   writeThemeCookie,
@@ -18,7 +26,31 @@ import {
   type Palette,
   type ThemePreference,
 } from "./cookie";
-import { fetchMe, patchTheme } from "./api";
+const mutation = graphql`
+  mutation ThemeProviderMutation($input: UpdateThemePreferenceInput!) {
+    updateThemePreference(input: $input) {
+      __typename
+      ... on ThemePreferenceUpdated {
+        viewer {
+          id
+          themePreference
+        }
+      }
+    }
+  }
+`;
+
+const graphqlPreferences = {
+  system: "SYSTEM",
+  light: "LIGHT",
+  dark: "DARK",
+} as const satisfies Record<ThemePreference, GraphQLThemePreference>;
+
+const cookiePreferences: Partial<Record<GraphQLThemePreference, ThemePreference>> = {
+  SYSTEM: "system",
+  LIGHT: "light",
+  DARK: "dark",
+};
 
 const PATCH_FAILURE_MESSAGE = "Could not save theme preference. Choose a theme to try again.";
 
@@ -29,6 +61,7 @@ type ThemeContextValue = {
   effective: EffectiveTheme;
   failure: string | null;
   palette: Palette;
+  reconcilePreference: (serverPreference: GraphQLThemePreference) => void;
   setPreference: (next: ThemePreference, palette?: Palette) => Promise<void>;
 };
 
@@ -78,45 +111,16 @@ type ThemeProviderProps = {
   children: ReactNode;
 };
 
-/**
- * Top-level provider for the theme stack. Holds the cookie-derived
- * preference, the resolved effective theme, and the async `setPreference`
- * callback that owns the optimistic-update + PATCH + rollback flow.
- *
- * Initial render (synchronous, via `useMemo`):
- *   - Derive initial preference + effective theme from cookie + FOUC-set
- *     `data-theme` so first render is correct.
- *
- * Mount-time effects (three `useEffect` blocks):
- *   - Reconcile against `/auth/me` once (logged-in path; logged-out 401
- *     keeps the cookie value).
- *   - Subscribe to `prefers-color-scheme` so a `"system"` preference picks
- *     up OS theme toggles mid-session.
- *   - Subscribe to a same-origin BroadcastChannel so other tabs converge
- *     without re-PATCHing the backend.
- *
- * Failure model: the cookie is the documented source of truth. Network or
- * server failures during PATCH keep the optimistic update; only validation
- * rejections (4xx other than 401/403/428) roll back and expose local feedback —
- * those represent real client/server disagreement. Auth lapses (401/403/428)
- * keep the cookie. Rationale lives inline in `setPreference`.
- *
- * @param props.children - Subtree that consumes `useTheme()`.
- * @returns React element wrapping the children in the theme context.
- */
+/** Apply device theme preferences and persist authenticated changes through Relay. */
 export function ThemeProvider({ children }: Readonly<ThemeProviderProps>): ReactElement {
   const initial = useMemo(() => deriveInitialState(), []);
-  // Raw `useState` setters intentionally suffixed with `State` because the
-  // public `setPreference` (line below) is the async callback that wraps
-  // the optimistic-update + PATCH + rollback flow. Renaming would collide
-  // with that public API.
   const [preference, setPreferenceState] = useState<ThemePreference>(initial.preference);
   const [effective, setEffectiveState] = useState<EffectiveTheme>(initial.effective);
   const [palette, setPalette] = useState<Palette>(readPaletteCookie);
+  const [failure, setFailure] = useState<string | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
-  // Captures preference at mount so the reconcile effect can compare
-  // server vs. mount-time without re-firing on every preference change.
   const mountPreferenceRef = useRef<ThemePreference>(initial.preference);
+  const userChangedRef = useRef(false);
 
   // System-preference media query: keep `effective` in sync when the user
   // chose `system` and the OS toggles light/dark mid-session.
@@ -138,45 +142,7 @@ export function ThemeProvider({ children }: Readonly<ThemeProviderProps>): React
     };
   }, []);
 
-  // Reconcile with the server on mount. Logged-out visitors (401) stay on
-  // the cookie-derived preference; transient errors are ignored (the
-  // existing cookie is the authoritative fallback). Effect runs once
-  // (empty deps); the comparison uses mountPreferenceRef so later
-  // preference changes — which already flow through setPreference and
-  // BroadcastChannel — don't re-fire the reconcile.
-  useEffect(() => {
-    const mountPreference = mountPreferenceRef.current;
-    const controller = new AbortController();
-    const reconcile = async (): Promise<void> => {
-      try {
-        const result = await fetchMe(controller.signal);
-        if (controller.signal.aborted) return;
-        if (result.kind !== "ok") return;
-        if (result.theme_preference === mountPreference) return;
-        const serverPref = result.theme_preference;
-        const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
-        const nextEffective = resolveEffective(serverPref, systemDark);
-        writeThemeCookie(serverPref);
-        applyEffective(nextEffective);
-        applyPalette(serverPref, readPaletteCookie());
-        setPreferenceState(serverPref);
-        setEffectiveState(nextEffective);
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-        // Reconciliation is best-effort; the cookie is the source of
-        // truth for the FOUC and survives this failure.
-        console.warn("theme reconciliation failed", error);
-      }
-    };
-    void reconcile();
-    return () => {
-      controller.abort();
-    };
-  }, []);
-
-  // Cross-tab sync: receive remote changes without re-PATCHing.
+  // Apply theme changes from other tabs without saving them again.
   useEffect(() => {
     const channel = new BroadcastChannel(BROADCAST_CHANNEL);
     channelRef.current = channel;
@@ -188,6 +154,7 @@ export function ThemeProvider({ children }: Readonly<ThemeProviderProps>): React
       if (candidate !== "system" && candidate !== "light" && candidate !== "dark") {
         return;
       }
+      userChangedRef.current = true;
       const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
       const nextEffective = resolveEffective(candidate, systemDark);
       const nextPalette = msg.palette === "monochrome" ? "monochrome" : "periwinkle";
@@ -205,114 +172,85 @@ export function ThemeProvider({ children }: Readonly<ThemeProviderProps>): React
     };
   }, []);
 
-  const { mutateAsync, data } = useMutation({
-    mutationFn: async ({
+  const reconcilePreference = useCallback((serverPreference: GraphQLThemePreference): void => {
+    const next = cookiePreferences[serverPreference];
+    if (next === undefined || next === mountPreferenceRef.current || userChangedRef.current) return;
+    const nextEffective = resolveEffective(
       next,
-      prevPreference,
-      prevEffective,
-      nextPalette,
-      prevPalette,
-    }: {
-      next: ThemePreference;
-      prevPreference: ThemePreference;
-      prevEffective: EffectiveTheme;
-      nextPalette: Palette;
-      prevPalette: Palette;
-    }) => {
+      matchMedia("(prefers-color-scheme: dark)").matches,
+    );
+    writeThemeCookie(next);
+    applyEffective(nextEffective);
+    applyPalette(next, readPaletteCookie());
+    setPreferenceState(next);
+    setEffectiveState(nextEffective);
+  }, []);
+
+  const setPreference = useCallback(
+    async (next: ThemePreference, nextPalette: Palette = "periwinkle"): Promise<void> => {
+      userChangedRef.current = true;
+      setFailure(null);
       const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
       const nextEffective = resolveEffective(next, systemDark);
 
       writePaletteCookie(nextPalette);
       applyPalette(next, nextPalette);
       setPalette(nextPalette);
-
-      // Optimistic update: cookie + DOM + state immediately.
       writeThemeCookie(next);
       applyEffective(nextEffective);
       setPreferenceState(next);
       setEffectiveState(nextEffective);
 
-      try {
-        const result = await patchTheme(next);
-        if (result.ok) {
-          channelRef.current?.postMessage({ preference: next, palette: nextPalette });
-          return result;
-        }
-        // 401 (anonymous), 403 (csrf-mismatch / expired session), 428
-        // (csrf-missing: the session carries no usable synchronizer token),
-        // and 5xx (backend unavailable) are not validation failures. Keep
-        // the optimistic update so the theme doesn't flip mid-visit on an
-        // auth lapse or outage; emit a quiet console warning (visible in
-        // devtools) without interrupting the task. The cookie carries the preference
-        // through the lapse; the reconcile effect above re-syncs to the
-        // server's stored preference on the next successful authenticated
-        // load, so the server stays canonical across sessions.
-        // Only validation rejections (4xx other than 401/403/428) roll
-        // back + local feedback — a real client/server disagreement, not an auth
-        // lapse. Rolling back on a 403/428 would strand the reader on
-        // their old theme whenever a session's token is missing or stale
-        // mid-visit (the bug this guards against).
-        if (
-          result.status === 401 ||
-          result.status === 403 ||
-          result.status === 428 ||
-          result.status >= 500
-        ) {
-          console.warn(`theme PATCH returned ${String(result.status)}; cookie persists`);
-          // Cookie wins → broadcast so other tabs converge without a
-          // reload. Same contract as the 2xx success path.
-          channelRef.current?.postMessage({ preference: next, palette: nextPalette });
-          return result;
-        }
-        if (readThemeCookie() === next) {
-          writePaletteCookie(prevPalette);
-          applyPalette(prevPreference, prevPalette);
-          setPalette(prevPalette);
-          writeThemeCookie(prevPreference);
-          applyEffective(prevEffective);
-          setPreferenceState(prevPreference);
-          setEffectiveState(prevEffective);
-        }
-        return result;
-      } catch (error) {
-        // Network-level failure (DNS, offline, fetch reject). Cookie
-        // already holds the optimistic value; treat the same as a 5xx —
-        // device-state semantics, not session-state. Broadcast so other
-        // tabs converge without a reload.
-        console.warn("theme PATCH failed; cookie persists", error);
+      const environment = confirmedRelayEnvironment();
+      if (environment === null) {
         channelRef.current?.postMessage({ preference: next, palette: nextPalette });
-        throw error;
-      }
-    },
-  });
-  const failure =
-    data !== undefined &&
-    !data.ok &&
-    data.status >= 400 &&
-    data.status < 500 &&
-    ![401, 403, 428].includes(data.status)
-      ? PATCH_FAILURE_MESSAGE
-      : null;
-  const setPreference = useCallback(
-    async (next: ThemePreference, nextPalette: Palette = "periwinkle"): Promise<void> => {
-      try {
-        await mutateAsync({
-          next,
-          prevPreference: preference,
-          prevEffective: effective,
-          nextPalette,
-          prevPalette: palette,
-        });
-      } catch {
         return;
       }
+
+      await new Promise<void>((resolve) => {
+        commitMutation<ThemeProviderMutation>(environment, {
+          mutation,
+          variables: { input: { themePreference: graphqlPreferences[next] } },
+          onCompleted(response: Partial<ThemeProviderMutation["response"]> | undefined) {
+            if (response?.updateThemePreference?.__typename === "ThemePreferenceUpdated")
+              channelRef.current?.postMessage({ preference: next, palette: nextPalette });
+            resolve();
+          },
+          onUnsubscribe: resolve,
+          onError(error) {
+            const validation =
+              (error instanceof GraphQLExecutionError &&
+                error.errors.at(0)?.extensions?.code === "validation") ||
+              (error instanceof ApiError &&
+                error.status >= 400 &&
+                error.status < 500 &&
+                ![401, 403, 428].includes(error.status));
+            if (validation) {
+              if (readThemeCookie() === next) {
+                writePaletteCookie(palette);
+                applyPalette(preference, palette);
+                setPalette(palette);
+                writeThemeCookie(preference);
+                applyEffective(effective);
+                setPreferenceState(preference);
+                setEffectiveState(effective);
+              }
+              setFailure(PATCH_FAILURE_MESSAGE);
+            } else {
+              console.warn("Theme save failed. Keeping the local preference.", error);
+              channelRef.current?.postMessage({ preference: next, palette: nextPalette });
+            }
+            resolve();
+          },
+        });
+      });
     },
-    [mutateAsync, preference, effective, palette],
+    [preference, effective, palette],
   );
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ preference, effective, palette, failure, setPreference }),
-    [preference, effective, palette, failure, setPreference],
+    () => ({ preference, effective, palette, failure, reconcilePreference, setPreference }),
+    [preference, effective, palette, failure, reconcilePreference, setPreference],
   );
 
   return <ThemeContext value={value}>{children}</ThemeContext>;
@@ -327,7 +265,7 @@ export function ThemeProvider({ children }: Readonly<ThemeProviderProps>): React
  * @returns `{ preference, effective, setPreference }` from the surrounding
  *   `ThemeProvider`. `preference` is what the user chose (incl. `"system"`);
  *   `effective` is the concrete `"light"`/`"dark"` actually applied;
- *   `setPreference` triggers the optimistic-update + PATCH flow.
+ *   `setPreference` applies the optimistic update and saves it through Relay.
  * @throws Error if no `ThemeProvider` is mounted above the caller.
  */
 // oxlint-disable-next-line react/only-export-components -- co-locating the hook with the provider keeps the public API discoverable.

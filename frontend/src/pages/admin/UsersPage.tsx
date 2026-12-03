@@ -8,10 +8,19 @@ import { Form, Label as AriaLabel } from "react-aria-components";
  */
 import { type ReactElement, useCallback, useState } from "react";
 import { Navigate } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation as useHttpMutation,
+  useQuery as useHttpQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { z } from "zod";
 
-import { useAuthMe } from "@/hooks/useAuthMe";
+import { useFragment } from "react-relay";
+import { graphql } from "relay-runtime";
+import type { UsersPage_viewer$key } from "@/lib/relay/__generated__/UsersPage_viewer.graphql";
+import { useViewerKey } from "@/lib/relay/viewer-context";
+import { userGraphQLId } from "@/api/graphql";
+import { refreshViewerAccount } from "@/lib/active-user";
 import { queryKeys } from "@/lib/query/keys";
 import { useFormAction } from "@/hooks/use-form-action";
 import {
@@ -74,54 +83,43 @@ function errorDetail(err: unknown): string {
   return "Unknown error";
 }
 
+const viewerFragment = graphql`
+  fragment UsersPage_viewer on Viewer @throwOnFieldError {
+    id
+    role
+  }
+`;
+
 function UsersPage(): ReactElement {
   const {
     data: setup,
     isFetched: setupFetched,
     isFetching: setupFetching,
     refetch: refetchSetup,
-  } = useQuery({
+  } = useHttpQuery({
     queryKey: queryKeys.auth.setupStatus(),
     queryFn: ({ signal }) => fetchSetupStatus(signal),
     retry: false,
   });
   const localAuthEnabled = setup?.local_auth_enabled === true;
-  const { data: me, isLoading: meLoading, isError: meError } = useAuthMe();
+  const viewer = useFragment<UsersPage_viewer$key>(viewerFragment, useViewerKey());
   const queryClient = useQueryClient();
 
   const {
     data: users,
     isLoading,
     error,
-  } = useQuery({
+  } = useHttpQuery({
     queryKey: queryKeys.users.list(),
     queryFn: ({ signal }) => listUsers(signal),
-    enabled: me?.role === "admin",
+    enabled: viewer.role === "ADMIN",
   });
 
   const invalidateUsers = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
   }, [queryClient]);
 
-  if (meLoading) {
-    return (
-      <div className="mx-auto max-w-6xl p-6">
-        <Skeleton className="h-8 w-48" />
-      </div>
-    );
-  }
-
-  if (meError) {
-    return (
-      <div className="mx-auto max-w-6xl p-6">
-        <p className="text-destructive">
-          Could not verify your identity. Please refresh the page or try again later.
-        </p>
-      </div>
-    );
-  }
-
-  if (me?.role !== "admin") {
+  if (viewer.role !== "ADMIN") {
     return <Navigate to="/library" replace />;
   }
 
@@ -188,7 +186,7 @@ function UsersPage(): ReactElement {
               <UserRow
                 key={user.id}
                 user={user}
-                isSelf={user.id === me.id}
+                isSelf={userGraphQLId(user.id) === viewer.id}
                 localAuthEnabled={localAuthEnabled}
                 onLinkChange={invalidateUsers}
               />
@@ -215,12 +213,11 @@ function UserRole({
   user,
   onChanged,
 }: Readonly<{ user: User; onChanged: () => void }>): ReactElement {
-  const queryClient = useQueryClient();
-  const roleMutation = useMutation({
+  const roleMutation = useHttpMutation({
     mutationFn: (role: Role) => updateUserRole(user.id, role),
     onSuccess: () => {
       onChanged();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.me() });
+      void refreshViewerAccount();
     },
   });
   return (
@@ -256,14 +253,14 @@ function UserRow({
   user,
   isSelf,
 }: Readonly<UserRowProps>): ReactElement {
-  const statusMutation = useMutation({
+  const statusMutation = useHttpMutation({
     mutationFn: (disabled: boolean) => setAccountStatus(user.id, disabled),
     onSuccess: onLinkChange,
   });
   const activeExpiry = user.credential_link_expires_at;
   const linkActive = activeExpiry !== null;
   const linkStatus = user.has_password ? "link pending" : "invited";
-  const cancel = useMutation({
+  const cancel = useHttpMutation({
     mutationFn: () => cancelCredentialLink(user.id),
     onSuccess: () => {
       onLinkChange();
@@ -398,17 +395,17 @@ function LinkResultContent({
 }: Readonly<{ result: LinkResult; onDone: () => void }>): ReactElement {
   const route = result.hasPassword ? "reset-password" : "set-password";
   const url = `${window.location.origin}/${route}#${result.token}`;
-  const availability = useQuery({
+  const availability = useHttpQuery({
     queryKey: queryKeys.auth.emailVerification(),
     queryFn: ({ signal }) => fetchEmailVerification(signal),
     retry: false,
   });
-  const sending = useMutation({
+  const sending = useHttpMutation({
     mutationFn: () => sendCredentialLinkEmail(result.userId, result.token),
     gcTime: 0,
   });
   const jobId = sending.data?.job_id;
-  const delivery = useQuery({
+  const delivery = useHttpQuery({
     queryKey: queryKeys.users.linkEmail(result.userId, jobId ?? ""),
     queryFn: ({ signal }) => fetchCredentialLinkEmail(result.userId, jobId ?? "", signal),
     enabled: jobId !== undefined,
@@ -519,7 +516,7 @@ function useLinkDialogState() {
 
 function CreateUserDialog({ onCreated }: Readonly<{ onCreated: () => void }>): ReactElement {
   const { open, error, result, setOpen, setError, setResult, changeOpen } = useLinkDialogState();
-  const mutation = useMutation({
+  const mutation = useHttpMutation({
     mutationFn: (input: CreateUserInput) => createUser(input),
     gcTime: 0,
     onSuccess: ({ user, link }) => {
@@ -652,7 +649,7 @@ function ResetPasswordDialog({
   onIssued,
 }: Readonly<{ user: User; linkActive: boolean; onIssued: () => void }>): ReactElement {
   const { open, error, result, setOpen, setError, setResult, changeOpen } = useLinkDialogState();
-  const mutation = useMutation({
+  const mutation = useHttpMutation({
     mutationFn: () => issueCredentialLink(user.id),
     gcTime: 0,
     onSuccess: (link) => {

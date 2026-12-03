@@ -4,6 +4,11 @@ import { Navigate, type RouteObject } from "react-router";
 import App from "./App.tsx";
 import { AuthenticatedBoundary } from "./components/AuthenticatedBoundary";
 import { RootErrorBoundary } from "./components/RootErrorBoundary";
+import { confirmActiveAccount } from "./lib/active-user";
+import accountEmailDocument, {
+  type accountEmailQuery,
+} from "./lib/relay/__generated__/accountEmailQuery.graphql";
+import { preloadRouteQuery } from "./lib/relay/environment";
 import {
   adminDashboardRoute,
   adminSettingsIndexRoute,
@@ -33,6 +38,11 @@ export const routes: RouteObject[] = [
   {
     element: <AuthenticatedBoundary />,
     errorElement: <RootErrorBoundary />,
+    loader: async ({ request }) => {
+      const result = await confirmActiveAccount(request.signal);
+      if (result.status === "error") throw result.error;
+      return null;
+    },
     children: [
       {
         path: "/",
@@ -54,6 +64,13 @@ export const routes: RouteObject[] = [
       },
       {
         path: "/account/email",
+        loader: ({ request }) =>
+          preloadRouteQuery<accountEmailQuery>(
+            accountEmailDocument,
+            {},
+            request.signal,
+            "network-only",
+          ),
         errorElement: <RootErrorBoundary />,
         lazy: async () => {
           const mod = await import("./routes/account-email");

@@ -4,14 +4,16 @@
  * Owns the shared settings snapshot and the page chrome; each area's draft
  * lives in {@link SettingsWorkspace}, which is remounted when the area changes.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery as useHttpQuery } from "@tanstack/react-query";
 import type { ReactElement, ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 
 import { ApiError } from "@/api/errors";
-import { useAuthMe } from "@/hooks/useAuthMe";
+import { useFragment } from "react-relay";
+import { graphql } from "relay-runtime";
+import type { SettingsPage_viewer$key } from "@/lib/relay/__generated__/SettingsPage_viewer.graphql";
+import { useViewerKey } from "@/lib/relay/viewer-context";
 import { formatDateTime, formatTimeWithAge } from "@/lib/format/datetime";
-import { queryKeys } from "@/lib/query/keys";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -83,35 +85,30 @@ function LoadingRegion(): ReactElement {
   );
 }
 
+const viewerFragment = graphql`
+  fragment SettingsPage_viewer on Viewer @throwOnFieldError {
+    role
+  }
+`;
+
 export function SettingsPage(): ReactElement {
   const params = useParams();
-  const queryClient = useQueryClient();
-  const { data: me, isLoading: meLoading, isError: meError } = useAuthMe();
-  const admin = me?.role === "admin";
-  const snapshot = useQuery({ ...settingsQueryOptions(), enabled: admin });
-  const reload = useQuery({ ...reloadStatusQueryOptions(), enabled: admin });
+  const viewer = useFragment<SettingsPage_viewer$key>(viewerFragment, useViewerKey());
+  const admin = viewer.role === "ADMIN";
+  const snapshot = useHttpQuery({ ...settingsQueryOptions(), enabled: admin });
+  const reload = useHttpQuery({ ...reloadStatusQueryOptions(), enabled: admin });
 
   const parsedArea = AreaIdSchema.safeParse(params.area);
   if (!parsedArea.success) return <Navigate to={`/admin/settings/${AREA_IDS[0]}`} replace />;
   const area = parsedArea.data;
 
-  const forbidden =
-    (me !== undefined && !admin) ||
-    (snapshot.error instanceof ApiError && snapshot.error.status === 403);
+  const forbidden = !admin || (snapshot.error instanceof ApiError && snapshot.error.status === 403);
 
   let body: ReactElement;
   let status: ReactElement | null = null;
-  if (meError) {
-    body = (
-      <LoadError
-        retry={() => {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.auth.me() });
-        }}
-      />
-    );
-  } else if (forbidden) {
+  if (forbidden) {
     body = <ForbiddenNote />;
-  } else if (meLoading || me === undefined || snapshot.isPending) {
+  } else if (snapshot.isPending) {
     body = <LoadingRegion />;
   } else if (snapshot.data === undefined) {
     body = (

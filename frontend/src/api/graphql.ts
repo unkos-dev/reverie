@@ -1,6 +1,9 @@
 import {
   Observable,
+  getRequest,
   type GraphQLResponse,
+  type GraphQLTaggedNode,
+  type OperationType,
   type RequestParameters,
   type Variables,
 } from "relay-runtime";
@@ -36,15 +39,23 @@ const MANIFESTATION_PREFIX = "book_";
 const CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz";
 const TYPE_ID_SUFFIX = /^[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 
-/** The Book route for a manifestation UUID from a retained HTTP response. */
-export function bookPath(manifestationId: string): string {
-  let bits = BigInt(`0x${uuid.parse(manifestationId).replaceAll("-", "")}`);
+function encodeTypeId(prefix: string, value: string): string {
+  let bits = BigInt(`0x${uuid.parse(value).replaceAll("-", "")}`);
   let suffix = "";
   for (let index = 0; index < 26; index += 1) {
     suffix = CROCKFORD.charAt(Number(bits & 31n)) + suffix;
     bits >>= 5n;
   }
-  return `/b/${MANIFESTATION_PREFIX}${suffix}`;
+  return prefix + suffix;
+}
+
+/** The Book route for a manifestation UUID from a retained HTTP response. */
+export function bookPath(manifestationId: string): string {
+  return `/b/${encodeTypeId(MANIFESTATION_PREFIX, manifestationId)}`;
+}
+
+export function userGraphQLId(userId: string): string {
+  return encodeTypeId("user_", userId);
 }
 
 export function decodeGraphQLId(value: string): string {
@@ -105,6 +116,7 @@ export function graphqlNetwork(
         const raw = await apiFetch("/api/graphql", {
           method: "POST",
           body: JSON.stringify({ id: request.id, variables }),
+          csrf: request.operationKind !== "query",
           signal,
         });
         const result = envelope.parse(raw);
@@ -126,4 +138,54 @@ export function graphqlNetwork(
       controller.abort();
     };
   });
+}
+
+export async function fetchAccountConfirmation(
+  documentId: string,
+  signal?: AbortSignal,
+): Promise<{ kind: "unauthenticated" } | { kind: "ok"; data: Record<string, unknown> }> {
+  try {
+    const raw = await apiFetch("/api/graphql", {
+      method: "POST",
+      body: JSON.stringify({ id: documentId, variables: {} }),
+      csrf: false,
+      signal,
+    });
+    const result = envelope.parse(raw);
+    if (result.errors !== undefined) throw new GraphQLExecutionError(result.errors);
+    if (result.data === undefined || result.data === null)
+      throw new Error("Missing GraphQL response data.");
+    return { kind: "ok", data: result.data };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return { kind: "unauthenticated" };
+    throw error instanceof Error ? error : new Error("GraphQL request failed.");
+  }
+}
+
+export async function executeDirectMutation<T extends OperationType>(
+  document: GraphQLTaggedNode,
+  variables: T["variables"],
+  parse: { parse(input: unknown): T["response"] },
+  signal?: AbortSignal,
+): Promise<T["response"]> {
+  const { params } = getRequest(document);
+  if (params.operationKind !== "mutation" || params.id === null)
+    throw new Error("A generated mutation document ID is required.");
+  try {
+    // THREAT: Keep credential-bearing mutation variables out of Relay's record keys.
+    const raw = await apiFetch("/api/graphql", {
+      method: "POST",
+      body: JSON.stringify({ id: params.id, variables }),
+      csrf: true,
+      signal,
+    });
+    const result = envelope.parse(raw);
+    if (result.errors !== undefined) throw new GraphQLExecutionError(result.errors);
+    if (result.data === undefined || result.data === null)
+      throw new Error("Missing GraphQL response data.");
+    return parse.parse(result.data);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) invokeUnauthenticatedHandler();
+    throw error instanceof Error ? error : new Error("GraphQL request failed.");
+  }
 }

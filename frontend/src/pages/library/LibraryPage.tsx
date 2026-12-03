@@ -33,7 +33,7 @@ import type {
 import type { LibraryPageRowsPaginationQuery as BooksPagination } from "@/lib/relay/__generated__/LibraryPageRowsPaginationQuery.graphql";
 import type { BookCard_book$key } from "@/lib/relay/__generated__/BookCard_book.graphql";
 import { commitMutation } from "relay-runtime";
-import { useAuthMe } from "@/hooks/useAuthMe";
+import type { EmptyLibrary_viewer$key } from "@/lib/relay/__generated__/EmptyLibrary_viewer.graphql";
 import type { LibraryPageAddShelfItemMutation as AddShelfItem } from "@/lib/relay/__generated__/LibraryPageAddShelfItemMutation.graphql";
 import type { LibraryPageRefreshMetadataMutation as RefreshMetadata } from "@/lib/relay/__generated__/LibraryPageRefreshMetadataMutation.graphql";
 import { Circle, CircleCheck, Loader2, Star } from "lucide-react";
@@ -143,6 +143,8 @@ const LibraryPageQuery = graphql`
   ) @throwOnFieldError {
     viewer {
       id
+      isChild
+      ...EmptyLibrary_viewer
       libraryPreferences {
         ...useLibraryPreferences_preferences
       }
@@ -614,7 +616,6 @@ function LibraryContent({
   }
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const environment = useRelayEnvironment();
-  const { data: account } = useAuthMe();
   const batchController = useRef<AbortController | null>(null);
   useEffect(() => {
     const lifetime = new AbortController();
@@ -958,6 +959,7 @@ function LibraryContent({
                 </div>
               ) : null}
               <LibraryBooks
+                viewer={query.viewer}
                 scrollRef={geometry.coversRef}
                 onScroll={geometry.scrolled}
                 items={items}
@@ -1038,7 +1040,7 @@ function LibraryContent({
             }}
             shelves={shelves}
             shelvesError={shelvesError}
-            canRefresh={account !== undefined && !account.is_child}
+            canRefresh={!query.viewer.isChild}
             result={batch}
             onAction={(action) => {
               const ids = items.filter((row) => selectedIds.has(row.id)).map((row) => row.id);
@@ -1089,6 +1091,7 @@ function LibraryContent({
 }
 
 type LibraryBooksProps = {
+  viewer: EmptyLibrary_viewer$key;
   scrollRef: (element: HTMLDivElement | null) => void;
   onScroll: () => void;
   items: LibraryRow[];
@@ -1105,6 +1108,7 @@ type LibraryBooksProps = {
 };
 
 function LibraryBooks({
+  viewer,
   scrollRef,
   onScroll,
   items,
@@ -1128,7 +1132,7 @@ function LibraryBooks({
   let books = children;
   if (loading || (updating && items.length === 0)) books = <Skeleton className="h-96 w-full" />;
   else if (items.length === 0)
-    books = filtered ? <FilteredEmptyState onClear={onClear} /> : <EmptyLibrary />;
+    books = filtered ? <FilteredEmptyState onClear={onClear} /> : <EmptyLibrary viewer={viewer} />;
   else if (viewMode === "grid")
     books = (
       <BookGrid

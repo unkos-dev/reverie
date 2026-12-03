@@ -3,9 +3,8 @@ import { fetchQuery, graphql } from "react-relay";
 import { createOperationDescriptor, getRequest, type Environment } from "relay-runtime";
 import type { LoaderFunctionArgs } from "react-router";
 
-import { authMeQueryOptions } from "@/hooks/useAuthMe";
+import { confirmActiveAccount } from "@/lib/active-user";
 import { restoreVisit } from "@/lib/hooks/use-library-filters";
-import { queryClient } from "@/lib/query/client";
 import { confirmedRelayEnvironment } from "@/lib/relay/environment";
 import {
   libraryDestination,
@@ -102,9 +101,9 @@ function bootstrap(
  * viewer can no longer see.
  */
 export async function loader({ request }: LoaderFunctionArgs): Promise<PreparedLibrary | null> {
-  const account = await queryClient.query(authMeQueryOptions);
+  const account = await confirmActiveAccount(request.signal);
   const environment = confirmedRelayEnvironment();
-  if (account === null || environment === null || request.signal.aborted) return null;
+  if (account.status !== "confirmed" || environment === null || request.signal.aborted) return null;
   const owner = libraryDestination(environment, request.url, restoreVisit);
   const restored = owner.intent.current();
   const preparation = owner.begin();

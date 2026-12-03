@@ -9,10 +9,13 @@
  */
 import { type ReactElement } from "react";
 import { Navigate } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery as useHttpQuery } from "@tanstack/react-query";
 import { Activity, AlertTriangle, BookOpen, HardDrive } from "lucide-react";
 
-import { useAuthMe } from "@/hooks/useAuthMe";
+import { useFragment } from "react-relay";
+import { graphql } from "relay-runtime";
+import type { DashboardPage_viewer$key } from "@/lib/relay/__generated__/DashboardPage_viewer.graphql";
+import { useViewerKey } from "@/lib/relay/viewer-context";
 import { formatDateTime } from "@/lib/format/datetime";
 import { ACTIVITY_LIMIT } from "@/lib/ingestion";
 import { queryKeys } from "@/lib/query/keys";
@@ -63,15 +66,21 @@ function countFor(breakdown: DashboardStats["validation_breakdown"], status: str
   return breakdown.find((b) => b.status === status)?.count ?? 0;
 }
 
+const viewerFragment = graphql`
+  fragment DashboardPage_viewer on Viewer @throwOnFieldError {
+    role
+  }
+`;
+
 function DashboardPage(): ReactElement {
-  const { data: me, isLoading: meLoading, isError: meError } = useAuthMe();
-  const isAdmin = me?.role === "admin";
+  const viewer = useFragment<DashboardPage_viewer$key>(viewerFragment, useViewerKey());
+  const isAdmin = viewer.role === "ADMIN";
 
   const {
     data: stats,
     isLoading: statsLoading,
     error: statsError,
-  } = useQuery({
+  } = useHttpQuery({
     queryKey: queryKeys.dashboard.stats(),
     queryFn: ({ signal }) => getDashboardStats(signal),
     enabled: isAdmin,
@@ -79,24 +88,6 @@ function DashboardPage(): ReactElement {
 
   const monitor = useIngestionMonitor({ enabled: isAdmin, activityLimit: ACTIVITY_LIMIT });
   const { data: activity, error: activityError } = monitor.activity;
-
-  if (meLoading) {
-    return (
-      <div className="mx-auto max-w-6xl p-6">
-        <Skeleton className="h-8 w-48" />
-      </div>
-    );
-  }
-
-  if (meError) {
-    return (
-      <div className="mx-auto max-w-6xl p-6">
-        <p className="text-destructive">
-          Could not verify your identity. Please refresh the page or try again later.
-        </p>
-      </div>
-    );
-  }
 
   if (!isAdmin) {
     return <Navigate to="/library" replace />;

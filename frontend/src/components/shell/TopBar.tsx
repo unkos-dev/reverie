@@ -14,18 +14,30 @@ import { Lockup } from "@/components/Lockup";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
 import { Tooltip, TooltipContent } from "@/components/ui/tooltip";
-import { useAuthMe } from "@/hooks/useAuthMe";
+import { useFragment } from "react-relay";
+import { graphql } from "relay-runtime";
+import type { TopBar_viewer$key } from "@/lib/relay/__generated__/TopBar_viewer.graphql";
+import { useViewerKey } from "@/lib/relay/viewer-context";
+import type { useShellIngestion_viewer$key } from "@/lib/relay/__generated__/useShellIngestion_viewer.graphql";
 import { useTheme } from "@/lib/theme/ThemeProvider";
 
 import { PRIMARY_NAV } from "./nav-items";
 import { UserChip } from "./UserMenu";
 import { useShellIngestion } from "./use-shell-ingestion";
 
+const viewerFragment = graphql`
+  fragment TopBar_viewer on Viewer @throwOnFieldError {
+    role
+    ...UserMenu_viewer
+    ...useShellIngestion_viewer
+  }
+`;
+
 const NAV_ICONS = [House, Library, PanelsTopLeft, ChartNoAxesColumn];
 
 export function TopBar({ onOpenSearch }: Readonly<{ onOpenSearch: () => void }>): ReactElement {
   const { effective } = useTheme();
-  const { data: me } = useAuthMe();
+  const viewer = useFragment<TopBar_viewer$key>(viewerFragment, useViewerKey());
   return (
     <>
       <header
@@ -55,9 +67,9 @@ export function TopBar({ onOpenSearch }: Readonly<{ onOpenSearch: () => void }>)
           </Button>
         </div>
         <div className="flex shrink-0 items-center gap-3 lg:justify-self-end">
-          {me?.role === "admin" ? <AdminNavigation /> : null}
+          {viewer.role === "ADMIN" ? <AdminNavigation viewer={viewer} /> : null}
           <div className="shrink-0 lg:border-l lg:border-hairline lg:pl-2">
-            <UserChip />
+            <UserChip viewer={viewer} />
           </div>
         </div>
       </header>
@@ -112,8 +124,10 @@ function PrimaryNavigation(): ReactElement {
   );
 }
 
-function AdminNavigation(): ReactElement {
-  const { attention, scanRunning, enrichmentRunning } = useShellIngestion();
+function AdminNavigation({
+  viewer,
+}: Readonly<{ viewer: useShellIngestion_viewer$key }>): ReactElement {
+  const { attention, scanRunning, enrichmentRunning } = useShellIngestion(viewer);
   const activity = [
     scanRunning ? "scan running" : null,
     enrichmentRunning ? "enrichment running" : null,

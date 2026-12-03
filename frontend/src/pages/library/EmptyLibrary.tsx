@@ -1,6 +1,6 @@
 import { type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery as useHttpQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 
 import { getDashboardActivity } from "@/api/dashboard";
@@ -9,7 +9,9 @@ import { getInputCounts } from "@/api/ingestion";
 import { buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAuthMe } from "@/hooks/useAuthMe";
+import { useFragment } from "react-relay";
+import { graphql } from "relay-runtime";
+import type { EmptyLibrary_viewer$key } from "@/lib/relay/__generated__/EmptyLibrary_viewer.graphql";
 import { queryKeys } from "@/lib/query/keys";
 
 const SHELL_CLASS =
@@ -152,6 +154,12 @@ function AttentionGuidance({ total }: Readonly<{ total: number }>): ReactElement
   );
 }
 
+const viewerFragment = graphql`
+  fragment EmptyLibrary_viewer on Viewer @throwOnFieldError {
+    role
+  }
+`;
+
 /**
  * True-empty library. Readers get the holding copy. An admin gets guidance
  * chosen from one read of the ingestion counts and the latest batch: under
@@ -159,24 +167,23 @@ function AttentionGuidance({ total }: Readonly<{ total: number }>): ReactElement
  * poll; they refetch on window focus only, because the admin page's monitor
  * is the only poll owner.
  */
-function EmptyLibrary(): ReactElement {
-  const { data: me, isLoading: meLoading } = useAuthMe();
-  const isAdmin = me?.role === "admin";
+function EmptyLibrary({ viewer }: Readonly<{ viewer: EmptyLibrary_viewer$key }>): ReactElement {
+  const { role } = useFragment<EmptyLibrary_viewer$key>(viewerFragment, viewer);
+  const isAdmin = role === "ADMIN";
 
-  const counts = useQuery({
+  const counts = useHttpQuery({
     queryKey: queryKeys.ingestion.counts(),
     queryFn: ({ signal }) => getInputCounts(signal),
     enabled: isAdmin,
     refetchInterval: false,
   });
-  const activity = useQuery({
+  const activity = useHttpQuery({
     queryKey: queryKeys.dashboard.activity(1),
     queryFn: ({ signal }) => getDashboardActivity(1, signal),
     enabled: isAdmin,
     refetchInterval: false,
   });
 
-  if (meLoading) return <CheckingGuidance />;
   if (!isAdmin) return <ReaderGuidance />;
   if (counts.isError || activity.isError) return <DefaultGuidance />;
   if (counts.isPending || activity.isPending) return <CheckingGuidance />;

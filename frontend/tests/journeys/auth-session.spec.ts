@@ -8,20 +8,10 @@ const setup = {
   password_min_length: 15,
   password_max_length: 256,
 };
-const me = {
-  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-  display_name: "Alice",
-  email: "alice@example.com",
-  role: "admin",
-  is_child: false,
-  has_local_password: true,
-  theme_preference: "system",
-  csrf_token: "synthetic-csrf",
-};
-
 async function authenticated(page: Page): Promise<void> {
-  await page.route("**/auth/me", async (route) => {
-    await route.fulfill({ json: me });
+  await page.route("**/api/graphql", async (route) => {
+    expect(await page.evaluate(() => location.hash)).toBe("");
+    await route.fulfill({ json: { data: { viewer: { csrfToken: "synthetic-csrf" } } } });
   });
   await page.route("**/auth/setup/status", async (route) => {
     await route.fulfill({ json: setup });
@@ -37,7 +27,7 @@ test("concurrent identity and account-query 401s produce one document navigation
   const together = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(/\/(?:auth\/me|api\/v1\/account\/email-verifications)$/, async (route) => {
+  await page.route(/\/api\/(?:graphql|v1\/tokens)$/, async (route) => {
     received.add(new URL(route.request().url()).pathname);
     if (received.size === 2) release?.();
     await together;
@@ -54,7 +44,7 @@ test("concurrent identity and account-query 401s produce one document navigation
     expect(route.request().isNavigationRequest()).toBe(true);
     await route.fulfill({ contentType: "text/html", body: "<main>Sign in again</main>" });
   });
-  await page.goto("/account/email");
+  await page.goto("/tokens");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("main")).toHaveText("Sign in again");
   expect(received.size).toBe(2);
@@ -66,10 +56,6 @@ test("verification clears the fragment before GET and confirms only on activatio
 }) => {
   await authenticated(page);
   const token = "A".repeat(43);
-  await page.route("**/auth/me", async (route) => {
-    expect(await page.evaluate(() => location.hash)).toBe("");
-    await route.fulfill({ json: me });
-  });
   let reads = 0;
   const confirmations: unknown[] = [];
   await page.route("**/api/v1/account/email-verifications", async (route) => {
