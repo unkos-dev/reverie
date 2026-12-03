@@ -96,11 +96,13 @@ Call sites that dispatch to those owners:
 - `unauthenticatedHandler`: replaced once, by the mount effect in `AuthenticatedBoundary`
   (`frontend/src/components/AuthenticatedBoundary.tsx`), and reset to a no-op on unmount. `redirecting` is reset by the
   same call (`setUnauthenticatedHandler`) and flipped exactly once per lapse by `invokeUnauthenticatedHandler`.
-- `QueryCache.onError`, `MutationCache.onError`, the Relay network and the direct mutation path call
-  `invokeUnauthenticatedHandler` on HTTP `401`. `useSessionRecovery` calls it when the account state is
+- `QueryCache.onError`, `MutationCache.onError`, the Relay network, the direct mutation path and `refreshViewerAccount`
+  call `invokeUnauthenticatedHandler` on HTTP `401`. `useSessionRecovery` calls it when the account state is
   `unauthenticated`, including a lapse that predates mount.
 - `confirmActiveAccount` publishes the confirmed account, selects its environment and seeds the retained Viewer query.
-  `refreshViewerAccount` updates the confirmed role and child status after a network read.
+  `refreshViewerAccount` checks the identity epoch and returned Viewer ID before publishing. A matching ID updates the
+  retained Relay record. A different ID disposes of the previous account's environment, CSRF token and authenticated
+  HTTP caches before seeding the new environment. Route loaders read role and child status from the retained record.
 - `markSessionLapsed` sets `unauthenticated`. Sign-out and successful password change use `forgetActiveUser`, which sets
   `disposed`. Both clear the previous account's client data.
 

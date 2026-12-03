@@ -188,6 +188,9 @@ export function ThemeProvider({ children }: Readonly<ThemeProviderProps>): React
 
   const setPreference = useCallback(
     async (next: ThemePreference, nextPalette: Palette = "periwinkle"): Promise<void> => {
+      const previousPreference = preference;
+      const previousEffective = effective;
+      const previousPalette = palette;
       userChangedRef.current = true;
       setFailure(null);
       const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
@@ -227,13 +230,13 @@ export function ThemeProvider({ children }: Readonly<ThemeProviderProps>): React
                 ![401, 403, 428].includes(error.status));
             if (validation) {
               if (readThemeCookie() === next) {
-                writePaletteCookie(palette);
-                applyPalette(preference, palette);
-                setPalette(palette);
-                writeThemeCookie(preference);
-                applyEffective(effective);
-                setPreferenceState(preference);
-                setEffectiveState(effective);
+                writePaletteCookie(previousPalette);
+                applyPalette(previousPreference, previousPalette);
+                setPalette(previousPalette);
+                writeThemeCookie(previousPreference);
+                applyEffective(previousEffective);
+                setPreferenceState(previousPreference);
+                setEffectiveState(previousEffective);
               }
               setFailure(PATCH_FAILURE_MESSAGE);
             } else {

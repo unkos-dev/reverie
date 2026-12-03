@@ -5,10 +5,18 @@ import { GraphQLExecutionError, graphqlNetwork } from "@/api/graphql";
 import { ApiError } from "@/api/errors";
 import ThemeDocument from "@/lib/relay/__generated__/ThemeProviderMutation.graphql";
 import CsrfDocument from "@/lib/relay/__generated__/csrfTokenQuery.graphql";
-import { __resetCsrfTokenForTesting } from "@/api/csrf";
-import { forgetActiveUser, rememberActiveUser } from "@/lib/active-user";
-import { setUnauthenticatedHandler } from "@/lib/query/client";
-import { relayEnvironment } from "@/lib/relay/environment";
+import { __resetCsrfTokenForTesting, __seedCsrfTokenForTesting, getCsrfToken } from "@/api/csrf";
+import {
+  activeUserEpoch,
+  confirmActiveAccount,
+  currentConfirmedAccount,
+  forgetActiveUser,
+  refreshViewerAccount,
+  rememberActiveUser,
+} from "@/lib/active-user";
+import { queryClient, setUnauthenticatedHandler } from "@/lib/query/client";
+import { queryKeys } from "@/lib/query/keys";
+import { confirmedRelayEnvironment, relayEnvironment } from "@/lib/relay/environment";
 import BootstrapDocument, {
   type libraryBootstrapQuery as BootstrapQuery,
 } from "@/lib/relay/__generated__/libraryBootstrapQuery.graphql";
@@ -191,10 +199,131 @@ test("GraphQL network preserves failures, CSRF recovery and account isolation", 
   await expect(firstFailure).rejects.toBeInstanceOf(ApiError);
   await expect(secondFailure).rejects.toBeInstanceOf(ApiError);
   expect(navigate).toHaveBeenCalledTimes(1);
+  expect(confirmedRelayEnvironment()).toBeNull();
   rememberActiveUser("second-account");
+  const secondEnv = relayEnvironment();
+  expect(secondEnv.getStore().getSource().get(data.viewer.id)).toBeUndefined();
   fetch.mockResolvedValueOnce(
     json({ errors: [{ message: "Forbidden", extensions: { code: "forbidden" } }] }),
   );
   await expect(request()).rejects.toBeInstanceOf(GraphQLExecutionError);
+  expect(confirmedRelayEnvironment()).toBe(secondEnv);
   expect(navigate).toHaveBeenCalledTimes(1);
+});
+
+test("Viewer refresh isolates accounts and discards outstanding GraphQL responses", async () => {
+  const firstId = "user_01h455vb4pex5vsknk084sn02q";
+  const nextId = "user_01h455vb4pex5vsknk084sn02r";
+  const viewer = {
+    id: firstId,
+    role: "ADULT",
+    isChild: false,
+    displayName: "First account",
+    email: null,
+    hasLocalPassword: true,
+    themePreference: "SYSTEM",
+  };
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(json({ data: { viewer } }));
+  const navigate = vi.fn();
+  setUnauthenticatedHandler(navigate);
+  await confirmActiveAccount();
+  const previous = relayEnvironment();
+  expect(currentConfirmedAccount()).toMatchObject({ accountId: firstId });
+  fetch.mockResolvedValueOnce(
+    json({ data: { viewer: { ...viewer, role: "CHILD", isChild: true } } }),
+  );
+  await refreshViewerAccount();
+  expect(currentConfirmedAccount()).toMatchObject({
+    accountId: firstId,
+    role: "CHILD",
+    isChild: true,
+  });
+  expect(confirmedRelayEnvironment()).toBe(previous);
+  queryClient.setQueryData(queryKeys.tokens.list(), ["first account tokens"]);
+  __seedCsrfTokenForTesting("first account token");
+
+  let respond: (response: Response) => void = () => {
+    throw new Error("Deferred request not initialised");
+  };
+  const pending = new Promise<Response>((resolve) => {
+    respond = resolve;
+  });
+  fetch.mockImplementationOnce(() => pending);
+  const published = vi.fn();
+  const completed = vi.fn();
+  const cancelledSource = fetchQuery<BootstrapQuery>(previous, BootstrapDocument, variables, {
+    fetchPolicy: "network-only",
+  });
+  const subscription = cancelledSource.subscribe({
+    next: published,
+    error: published,
+    complete: completed,
+  });
+  const cancelledRequest = cancelledSource.toPromise();
+  const signal = fetch.mock.calls.at(-1)?.[1]?.signal;
+  const epoch = activeUserEpoch();
+  const nextViewer = { ...viewer, id: nextId, displayName: "Next account" };
+  const nextRecordAtAbort = vi.fn(() => previous.getStore().getSource().get(nextId));
+  signal?.addEventListener("abort", nextRecordAtAbort, { once: true });
+  fetch.mockResolvedValueOnce(json({ data: { viewer: nextViewer } }));
+  await refreshViewerAccount();
+  const nextEnv = relayEnvironment();
+  expect(nextEnv).not.toBe(previous);
+  expect(currentConfirmedAccount()).toMatchObject({ accountId: nextId });
+  expect(signal?.aborted).toBe(true);
+  expect(nextRecordAtAbort).toHaveReturnedWith(undefined);
+  await vi.waitFor(() => {
+    expect(completed).toHaveBeenCalledOnce();
+  });
+  await expect(cancelledRequest).resolves.toBeUndefined();
+  respond(json({ data: bootstrapData("late-first-viewer") }));
+  fetch.mockResolvedValueOnce(json({ data: bootstrapData(nextId) }));
+  await request();
+  expect(published).not.toHaveBeenCalled();
+  expect(completed).toHaveBeenCalledOnce();
+  expect(previous.getStore().getSource().get(nextId)).toBeUndefined();
+  expect(previous.getStore().getSource().get("late-first-viewer")).toBeUndefined();
+  expect(nextEnv.getStore().getSource().get("late-first-viewer")).toBeUndefined();
+  expect(nextEnv.getStore().getSource().get(firstId)).toBeUndefined();
+  expect(queryClient.getQueryData(queryKeys.tokens.list())).toBeUndefined();
+  expect(getCsrfToken()).toBeNull();
+  expect(rememberActiveUser(firstId, epoch)).toBeNull();
+  expect(confirmedRelayEnvironment()).toBe(nextEnv);
+  subscription.unsubscribe();
+
+  fetch.mockImplementationOnce(() => new Promise<Response>(() => {}));
+  const lost = vi.fn();
+  const lostValues = vi.fn();
+  const lostSource = fetchQuery<BootstrapQuery>(nextEnv, BootstrapDocument, variables, {
+    fetchPolicy: "network-only",
+  });
+  const lostSubscription = lostSource.subscribe({
+    next: lostValues,
+    error: lostValues,
+    complete: lost,
+  });
+  const lostRequest = lostSource.toPromise();
+  const lostSignal = fetch.mock.calls.at(-1)?.[1]?.signal;
+  forgetActiveUser();
+  expect(lostSignal?.aborted).toBe(true);
+  await vi.waitFor(() => {
+    expect(lost).toHaveBeenCalledOnce();
+  });
+  await expect(lostRequest).resolves.toBeUndefined();
+  expect(lostValues).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+  lostSubscription.unsubscribe();
+
+  const aborted = new AbortController();
+  aborted.abort();
+  fetch.mockClear();
+  const alreadyCompleted = vi.fn();
+  await expect(
+    graphqlNetwork(getRequest(BootstrapDocument).params, variables, aborted.signal)
+      .do({ complete: alreadyCompleted, next: lostValues, error: lostValues })
+      .toPromise(),
+  ).resolves.toBeUndefined();
+  expect(alreadyCompleted).toHaveBeenCalledOnce();
+  expect(lostValues).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });

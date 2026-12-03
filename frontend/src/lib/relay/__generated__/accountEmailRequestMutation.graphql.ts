@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<a0641bf7465af623885330328293d004>>
- * @relayHash a1b3d097b3bf66a2a9c9db07aec72d2f
+ * @generated SignedSource<<0bc8f38b1d7658cb62f582d1c5cf4899>>
+ * @relayHash 4190d87c006b01fa1038563feae9d84f
  * @lightSyntaxTransform
  */
 
@@ -8,9 +8,10 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID f2110af4948619c5e0d6456aca133b405f5dff2437bfa12902ec6718221afe85
+// @relayRequestID 65b7b318af3c1b04e6d102eacc0e7019f47943854494d9702ea70b91cde1cb2e
 
 import { ConcreteRequest } from "relay-runtime";
+import { FragmentRefs } from "relay-runtime";
 export type accountEmailRequestMutation$variables = Record<PropertyKey, never>;
 export type accountEmailRequestMutation$data = {
   readonly requestEmailVerification:
@@ -21,10 +22,7 @@ export type accountEmailRequestMutation$data = {
     | {
         readonly __typename: "EmailVerificationRequested";
         readonly viewer: {
-          readonly email: string | null | undefined;
-          readonly emailVerified: boolean;
-          readonly id: string;
-          readonly mailEnabled: boolean;
+          readonly " $fragmentSpreads": FragmentRefs<"accountEmail_viewer">;
         };
       }
     | {
@@ -43,7 +41,14 @@ export type accountEmailRequestMutation = {
 };
 
 const node: ConcreteRequest = (function () {
-  var v0 = [
+  var v0 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "__typename",
+      storageKey: null,
+    },
+    v1 = [
       {
         alias: null,
         args: null,
@@ -52,91 +57,63 @@ const node: ConcreteRequest = (function () {
         storageKey: null,
       },
     ],
-    v1 = [
-      {
-        alias: null,
-        args: null,
-        concreteType: null,
-        kind: "LinkedField",
-        name: "requestEmailVerification",
-        plural: false,
-        selections: [
-          {
-            alias: null,
-            args: null,
-            kind: "ScalarField",
-            name: "__typename",
-            storageKey: null,
-          },
-          {
-            kind: "InlineFragment",
-            selections: [
-              {
-                alias: null,
-                args: null,
-                concreteType: "Viewer",
-                kind: "LinkedField",
-                name: "viewer",
-                plural: false,
-                selections: [
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "id",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "email",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "emailVerified",
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
-                    kind: "ScalarField",
-                    name: "mailEnabled",
-                    storageKey: null,
-                  },
-                ],
-                storageKey: null,
-              },
-            ],
-            type: "EmailVerificationRequested",
-            abstractKey: null,
-          },
-          {
-            kind: "InlineFragment",
-            selections: v0 /*:: as any*/,
-            type: "MailUnavailable",
-            abstractKey: null,
-          },
-          {
-            kind: "InlineFragment",
-            selections: v0 /*:: as any*/,
-            type: "EmailVerificationRefused",
-            abstractKey: null,
-          },
-        ],
-        storageKey: null,
-      },
-    ];
+    v2 = {
+      kind: "InlineFragment",
+      selections: v1 /*:: as any*/,
+      type: "MailUnavailable",
+      abstractKey: null,
+    },
+    v3 = {
+      kind: "InlineFragment",
+      selections: v1 /*:: as any*/,
+      type: "EmailVerificationRefused",
+      abstractKey: null,
+    };
   return {
     fragment: {
       argumentDefinitions: [],
       kind: "Fragment",
       metadata: null,
       name: "accountEmailRequestMutation",
-      selections: v1 /*:: as any*/,
+      selections: [
+        {
+          alias: null,
+          args: null,
+          concreteType: null,
+          kind: "LinkedField",
+          name: "requestEmailVerification",
+          plural: false,
+          selections: [
+            v0 /*:: as any*/,
+            {
+              kind: "InlineFragment",
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Viewer",
+                  kind: "LinkedField",
+                  name: "viewer",
+                  plural: false,
+                  selections: [
+                    {
+                      args: null,
+                      kind: "FragmentSpread",
+                      name: "accountEmail_viewer",
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
+              type: "EmailVerificationRequested",
+              abstractKey: null,
+            },
+            v2 /*:: as any*/,
+            v3 /*:: as any*/,
+          ],
+          storageKey: null,
+        },
+      ],
       type: "Mutation",
       abstractKey: null,
     },
@@ -145,10 +122,71 @@ const node: ConcreteRequest = (function () {
       argumentDefinitions: [],
       kind: "Operation",
       name: "accountEmailRequestMutation",
-      selections: v1 /*:: as any*/,
+      selections: [
+        {
+          alias: null,
+          args: null,
+          concreteType: null,
+          kind: "LinkedField",
+          name: "requestEmailVerification",
+          plural: false,
+          selections: [
+            v0 /*:: as any*/,
+            {
+              kind: "InlineFragment",
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "Viewer",
+                  kind: "LinkedField",
+                  name: "viewer",
+                  plural: false,
+                  selections: [
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "email",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "emailVerified",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "mailEnabled",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
+                      name: "id",
+                      storageKey: null,
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
+              type: "EmailVerificationRequested",
+              abstractKey: null,
+            },
+            v2 /*:: as any*/,
+            v3 /*:: as any*/,
+          ],
+          storageKey: null,
+        },
+      ],
     },
     params: {
-      id: "f2110af4948619c5e0d6456aca133b405f5dff2437bfa12902ec6718221afe85",
+      id: "65b7b318af3c1b04e6d102eacc0e7019f47943854494d9702ea70b91cde1cb2e",
       metadata: {},
       name: "accountEmailRequestMutation",
       operationKind: "mutation",
@@ -157,6 +195,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "595ced5d3e97815f21b2deee05ab8720";
+(node as any).hash = "c4e3a3113e3387e698b6978408d31e52";
 
 export default node;

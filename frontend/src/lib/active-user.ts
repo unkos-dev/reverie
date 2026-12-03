@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from "react";
 import type { PreloadedQuery } from "react-relay";
-import { fetchQuery, getRequest, graphql, type Environment } from "relay-runtime";
+import { createOperationDescriptor, getRequest, graphql, type Environment } from "relay-runtime";
 import { z } from "zod";
 
 import { clearCsrfToken } from "@/api/csrf";
-import { ApiError } from "@/api/errors";
 import { fetchAccountConfirmation } from "@/api/graphql";
-import { clearAuthenticatedQueryCache } from "@/lib/query/client";
+import { clearAuthenticatedQueryCache, invokeUnauthenticatedHandler } from "@/lib/query/client";
 import {
   relayEnvironment,
   seedConfirmedViewerQuery,
@@ -41,8 +40,6 @@ const confirmationSchema = z.object({
 type ConfirmedAccount = {
   status: "confirmed";
   accountId: string;
-  role: activeUserQuery["response"]["viewer"]["role"];
-  isChild: boolean;
   environment: Environment;
   queryRef: PreloadedQuery<activeUserQuery>;
 };
@@ -81,8 +78,19 @@ export function rememberActiveUser(id: string, expectedEpoch = identityEpoch): n
   return identityEpoch;
 }
 
-export function currentConfirmedAccount(): ConfirmedAccount | null {
-  return accountState.status === "confirmed" ? accountState : null;
+export function currentConfirmedAccount() {
+  const account = accountState;
+  if (account.status !== "confirmed") return null;
+  const operation = createOperationDescriptor(getRequest(query), {});
+  const result = confirmationSchema.safeParse(account.environment.lookup(operation.fragment).data);
+  if (!result.success || result.data.viewer.id !== account.accountId) return null;
+  const { role, isChild } = result.data.viewer;
+  return { ...account, role, isChild };
+}
+
+function publishConfirmedAccount(accountId: string, data: Record<string, unknown>): void {
+  const queryRef = seedConfirmedViewerQuery(query, data);
+  setAccountState({ status: "confirmed", accountId, environment: relayEnvironment(), queryRef });
 }
 
 function subscribe(listener: () => void): () => void {
@@ -113,15 +121,7 @@ export async function confirmActiveAccount(signal?: AbortSignal): Promise<Accoun
       const { viewer } = confirmationSchema.parse(result.data);
       const confirmedEpoch = rememberActiveUser(viewer.id, epoch);
       if (confirmedEpoch === null || confirmedEpoch !== identityEpoch) return accountState;
-      const queryRef = seedConfirmedViewerQuery(query, result.data);
-      setAccountState({
-        status: "confirmed",
-        accountId: viewer.id,
-        role: viewer.role,
-        isChild: viewer.isChild,
-        environment: relayEnvironment(),
-        queryRef,
-      });
+      publishConfirmedAccount(viewer.id, result.data);
       return accountState;
     })().catch((error: unknown) => {
       if (epoch === identityEpoch || inFlight?.controller === controller)
@@ -157,22 +157,31 @@ export async function confirmActiveAccount(signal?: AbortSignal): Promise<Accoun
 }
 
 export async function refreshViewerAccount(): Promise<void> {
-  const account = currentConfirmedAccount();
-  if (account === null) return;
-  const epoch = identityEpoch;
+  const account = accountState;
+  if (account.status !== "confirmed") return;
+  let epoch = identityEpoch;
   try {
-    const result = await fetchQuery<activeUserQuery>(
-      account.environment,
-      query,
-      {},
-      {
-        fetchPolicy: "network-only",
-      },
-    ).toPromise();
-    if (epoch !== identityEpoch || result === undefined) return;
-    setAccountState({ ...account, role: result.viewer.role, isChild: result.viewer.isChild });
+    const request = getRequest(query);
+    const documentId = request.params.id;
+    if (documentId === null) throw new Error("A generated account query ID is required.");
+    // THREAT: Check the session identity before publishing into the retained Relay store.
+    const result = await fetchAccountConfirmation(documentId);
+    if (epoch !== identityEpoch) return;
+    if (result.kind === "unauthenticated") {
+      invokeUnauthenticatedHandler();
+      return;
+    }
+    const { viewer } = confirmationSchema.parse(result.data);
+    if (viewer.id !== account.accountId) {
+      const confirmedEpoch = rememberActiveUser(viewer.id, epoch);
+      if (confirmedEpoch === null || confirmedEpoch !== identityEpoch) return;
+      epoch = confirmedEpoch;
+      publishConfirmedAccount(viewer.id, result.data);
+    } else {
+      account.environment.commitPayload(createOperationDescriptor(request, {}), result.data);
+    }
   } catch (error) {
-    if (epoch !== identityEpoch || (error instanceof ApiError && error.status === 401)) return;
+    if (epoch !== identityEpoch) return;
     setAccountState({
       status: "error",
       error: error instanceof Error ? error : new Error("Account refresh failed."),

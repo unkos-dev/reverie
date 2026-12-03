@@ -1878,7 +1878,7 @@ mod tests {
         } else if text.contains("updateThemePreference(") {
             json!({"themePreference":"DARK"})
         } else if text.contains("changeOwnPassword(") {
-            json!({"currentPassword":test_support::mail::PASSWORD,"newPassword":"frosty ocean kinetic trumpet"})
+            json!({"currentPassword":test_support::mail::PASSWORD,"newPassword":format!("{} cedar", test_support::mail::PASSWORD)})
         } else {
             serde_json::Value::Null
         };

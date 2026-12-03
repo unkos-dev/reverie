@@ -1,20 +1,32 @@
-import { Suspense, useCallback, useEffect, useState, type ReactElement } from "react";
+import {
+  Suspense,
+  startTransition,
+  useCallback,
+  useEffect,
+  useState,
+  type ReactElement,
+} from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import {
+  useFragment,
   useMutation,
   usePreloadedQuery,
   useQueryLoader,
-  useRelayEnvironment,
+  type LoadQueryOptions,
   type PreloadedQuery,
 } from "react-relay";
 import { Link, useLoaderData, useRevalidator } from "react-router";
-import { fetchQuery, graphql, type Subscription } from "relay-runtime";
+import { graphql } from "relay-runtime";
 
 import { ApiError } from "@/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
+import type {
+  accountEmail_viewer$data,
+  accountEmail_viewer$key,
+} from "@/lib/relay/__generated__/accountEmail_viewer.graphql";
 import type { accountEmailQuery } from "@/lib/relay/__generated__/accountEmailQuery.graphql";
 import type { accountEmailRequestMutation } from "@/lib/relay/__generated__/accountEmailRequestMutation.graphql";
 import { AuthShell } from "./auth-shell";
@@ -22,9 +34,7 @@ import { AuthShell } from "./auth-shell";
 const accountEmailQueryDocument = graphql`
   query accountEmailQuery @throwOnFieldError {
     viewer {
-      email
-      emailVerified
-      mailEnabled
+      ...accountEmail_viewer
     }
   }
 `;
@@ -35,10 +45,7 @@ const requestMutation = graphql`
       __typename
       ... on EmailVerificationRequested {
         viewer {
-          id
-          email
-          emailVerified
-          mailEnabled
+          ...accountEmail_viewer
         }
       }
       ... on MailUnavailable {
@@ -67,7 +74,10 @@ const emailBody = {
 
 export function Component(): ReactElement | null {
   const prepared = useLoaderData<PreloadedQuery<accountEmailQuery> | null>();
-  const [reference] = useQueryLoader<accountEmailQuery>(accountEmailQueryDocument, prepared);
+  const [reference, loadQuery] = useQueryLoader<accountEmailQuery>(
+    accountEmailQueryDocument,
+    prepared,
+  );
   const revalidator = useRevalidator();
   if (reference === null || reference === undefined) return null;
 
@@ -98,7 +108,7 @@ export function Component(): ReactElement | null {
           </AuthShell>
         }
       >
-        <AccountEmailContent reference={reference} />
+        <AccountEmailContent reference={reference} loadQuery={loadQuery} />
       </Suspense>
     </ErrorBoundary>
   );
@@ -106,10 +116,23 @@ export function Component(): ReactElement | null {
 
 function AccountEmailContent({
   reference,
-}: Readonly<{ reference: PreloadedQuery<accountEmailQuery> }>): ReactElement {
-  const { viewer } = usePreloadedQuery<accountEmailQuery>(accountEmailQueryDocument, reference);
+  loadQuery,
+}: Readonly<{
+  reference: PreloadedQuery<accountEmailQuery>;
+  loadQuery: (variables: accountEmailQuery["variables"], options?: LoadQueryOptions) => void;
+}>): ReactElement {
+  const data = usePreloadedQuery<accountEmailQuery>(accountEmailQueryDocument, reference);
+  const viewer = useFragment<accountEmail_viewer$key>(
+    graphql`
+      fragment accountEmail_viewer on Viewer @throwOnFieldError {
+        email
+        emailVerified
+        mailEnabled
+      }
+    `,
+    data.viewer,
+  );
   const { email, emailVerified } = viewer;
-  const environment = useRelayEnvironment();
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const view = emailView(viewer, sent);
@@ -117,25 +140,17 @@ function AccountEmailContent({
 
   useEffect(() => {
     if (email === null || emailVerified) return;
-    let background: Subscription | undefined;
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
-      background?.unsubscribe();
-      background = fetchQuery<accountEmailQuery>(
-        environment,
-        accountEmailQueryDocument,
-        {},
-        {
-          fetchPolicy: "network-only",
-        },
-      ).subscribe({ error: () => {} });
+      startTransition(() => {
+        loadQuery({}, { fetchPolicy: "network-only" });
+      });
     };
     document.addEventListener("visibilitychange", refresh);
     return () => {
       document.removeEventListener("visibilitychange", refresh);
-      background?.unsubscribe();
     };
-  }, [email, emailVerified, environment]);
+  }, [email, emailVerified, loadQuery]);
 
   const [request, isInFlight] = useMutation<accountEmailRequestMutation>(requestMutation);
 
@@ -202,7 +217,7 @@ function AccountEmailContent({
 }
 
 function emailView(
-  { email, emailVerified, mailEnabled }: accountEmailQuery["response"]["viewer"],
+  { email, emailVerified, mailEnabled }: accountEmail_viewer$data,
   sent: boolean,
 ): keyof typeof emailBody {
   if (email === null) return "no-address";
