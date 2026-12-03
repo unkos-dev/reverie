@@ -78,14 +78,17 @@ url = "https://github.com/sourcefrog/cargo-mutants/releases/download/v27.1.0/car
 url_api = "https://api.github.com/repos/sourcefrog/cargo-mutants/releases/assets/436335520"
 
 [[tools."github:unkos-dev/specful"]]
-version = "0.6.0"
+version = "0.6.1"
 backend = "github:unkos-dev/specful"
-specifiers = ["v0.6.0"]
+specifiers = ["0.6.1"]
+
+[tools."github:unkos-dev/specful".options]
+version_prefix = "v"
 
 [tools."github:unkos-dev/specful"."platforms.linux-x64"]
-checksum = "sha256:d70fabdaee99fac7b0d2f9aeccb0682b8dcedb7ca5d6653701c467caf4e5b18e"
-url = "https://github.com/unkos-dev/specful/releases/download/v0.6.0/specful-x86_64-unknown-linux-musl.tar.xz"
-url_api = "https://api.github.com/repos/unkos-dev/specful/releases/assets/777900081"
+checksum = "sha256:02991030591e71c1428e64ff2b40adc54919c8fb680bea86e0d416acc6f9ec61"
+url = "https://github.com/unkos-dev/specful/releases/download/v0.6.1/specful-x86_64-unknown-linux-musl.tar.xz"
+url_api = "https://api.github.com/repos/unkos-dev/specful/releases/assets/822736991"
 provenance = "github-attestations"
 
 [[tools.gitleaks]]
