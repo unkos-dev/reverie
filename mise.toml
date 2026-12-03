@@ -72,7 +72,8 @@ filter_bins = "cargo-mutants"
 
 # Specification linter for docs/specs, run by `just infra::specful`.
 [tools."github:unkos-dev/specful"]
-version = "v0.6.0"
+version = "0.6.1"
+version_prefix = "v"
 filter_bins = "specful"
 
 [tools."github:opengrep/opengrep"]
