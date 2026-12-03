@@ -26,7 +26,7 @@ and no Domain. Enable it even when the proxy supplies HSTS itself, because it al
 the cookie rename signs existing HTTPS users out once.
 
 See
-[Content Security Policy and security headers](../security/content-security-policy.md)
+[Content Security Policy and security headers](./content-security-policy.md)
 for the full header set.
 
 ### Caddy
@@ -109,7 +109,7 @@ Do not expose a direct-HTTP deployment to the internet.
 ## Choosing a CSP violation-reporting target
 
 See
-[Content Security Policy and security headers](../security/content-security-policy.md#opt-in-csp-violation-reporting)
+[Content Security Policy and security headers](./content-security-policy.md#opt-in-csp-violation-reporting)
 for the full list of supported sinks. Two patterns in common use:
 
 ### Sentry

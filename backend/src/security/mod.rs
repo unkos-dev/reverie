@@ -12,7 +12,7 @@
 //! (`docs/adr/0004-tiered-comment-policy-for-an-open-source-codebase.md`). Threat annotations are
 //! expressed inline (`// THREAT:`) and as one-line statements at the top
 //! of Tier 1 docstrings. The documented response-header policy lives in
-//! `docs/security/content-security-policy.md`; that document and these
+//! `docs/deployment/content-security-policy.md`; that document and these
 //! docstrings must agree, since they are the two surfaces a security
 //! auditor will read.
 

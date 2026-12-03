@@ -35,7 +35,8 @@
 "security":
   - changed-files:
       - any-glob-to-any-file:
-          - "docs/security/**"
+          - "docs/specs/security/**"
+          - "docs/deployment/content-security-policy.md"
           - "backend/src/auth/**"
           - ".github/workflows/codeql.yml"
           - "**/*csp*"

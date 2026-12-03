@@ -165,7 +165,7 @@ all use the same session-store deletion owner.
   operational error. `frontend/src/lib/query/client.ts` exports `setUnauthenticatedHandler`,
   `invokeUnauthenticatedHandler`, and the shared `queryClient` singleton; `frontend/src/lib/active-user.ts` exports
   `activeUserEpoch`, `rememberActiveUser`, and `forgetActiveUser`.
-- The operator-facing cookie table in `docs/security/content-security-policy.md` documents the session cookie's wire
+- The operator-facing cookie table in `docs/deployment/content-security-policy.md` documents the session cookie's wire
   names (`__Host-id` on HTTPS, `id` on HTTP), path (`/`), and observed `Max-Age` (24 hours, renewed on each request) as
   the canonical reference for self-hosters; this Design does not restate it as a second source.
 
@@ -368,5 +368,5 @@ deployment has no need to tune it.
 
 ## More information
 
-- [Content Security Policy reference](../../../security/content-security-policy.md), "Cookies": the session cookie's
+- [Content Security Policy reference](../../../deployment/content-security-policy.md), "Cookies": the session cookie's
   wire name, path, and observed `Max-Age`, as the canonical operator-facing reference.

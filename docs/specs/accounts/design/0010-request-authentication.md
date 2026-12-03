@@ -279,6 +279,3 @@ model this subject feeds cannot be bypassed by a handler reaching around the ass
 
 - [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html), sections 2.1.3 and 5.2: the AAL1 overall timeout
   and termination when either timeout expires.
-
-- [Reverie security guidance](../../../security/claude-security-guidance.md), "OIDC & sessions": records the same
-  `require_admin()` / `require_not_child()` single-enforcement-point rule as a reviewer-facing checklist entry.

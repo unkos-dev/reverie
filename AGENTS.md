@@ -161,7 +161,7 @@ These are absolute invariants for the Reverie repository.
 
 - `backend/` — Rust + Axum (See `backend/AGENTS.md` for specific rules)
 - `frontend/` — React + Vite + TS (See `frontend/AGENTS.md` for specific rules)
-- `docs/` — Repository documentation (deployment, design, security, schema)
+- `docs/` — Repository documentation (deployment, design)
 - `docs/specs/` — Requirements and Designs, navigated from `docs/specs/index.md`
 - `website/` — Starlight site
 - `docs/adr/` — Architecture Decision Records under the Specful profile
