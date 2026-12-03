@@ -44,6 +44,9 @@ type ConfirmedAccount = {
   queryRef: PreloadedQuery<activeUserQuery>;
 };
 
+type ConfirmedViewerAccount = ConfirmedAccount &
+  Pick<z.infer<typeof confirmationSchema>["viewer"], "role" | "isChild">;
+
 type AccountState =
   | { status: "idle" | "loading" | "unauthenticated" | "disposed" }
   | { status: "error"; error: Error }
@@ -78,7 +81,7 @@ export function rememberActiveUser(id: string, expectedEpoch = identityEpoch): n
   return identityEpoch;
 }
 
-export function currentConfirmedAccount() {
+export function currentConfirmedAccount(): ConfirmedViewerAccount | null {
   const account = accountState;
   if (account.status !== "confirmed") return null;
   const operation = createOperationDescriptor(getRequest(query), {});
