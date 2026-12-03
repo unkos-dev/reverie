@@ -12,6 +12,10 @@ input AddShelfItemInput {
 
 union AddShelfItemResult = ShelfItemAdded | NotFound
 
+type AuthBusy {
+  message: String!
+}
+
 type Author {
   id: ID!
   name: String!
@@ -89,6 +93,13 @@ input BooksFilter {
   q: String
 }
 
+input ChangeOwnPasswordInput {
+  currentPassword: String!
+  newPassword: String!
+}
+
+union ChangeOwnPasswordResult = PasswordChanged | PasswordChangeRefused | AuthBusy
+
 enum ContentRating {
   EVERYONE
   TEEN
@@ -140,6 +151,14 @@ enum Direction {
 }
 
 scalar ETag @specifiedBy(url: "https://github.com/unkos-dev/reverie/blob/main/docs/specs/api/design/0031-graphql-execution-and-relay-browser-data.md#custom-scalars")
+
+type EmailVerificationRefused {
+  message: String!
+}
+
+type EmailVerificationRequested {
+  viewer: Viewer!
+}
 
 enum EnrichmentStatus {
   PENDING
@@ -355,6 +374,10 @@ input LockMetadataFieldInput {
 }
 
 union LockMetadataFieldResult = MetadataFieldLockAdded | MetadataInvalid | NotFound
+
+type MailUnavailable {
+  message: String!
+}
 
 type Manifestation implements Node @fetchable(field_name: "id") {
   id: ID!
@@ -629,6 +652,9 @@ type MoodEdge {
 }
 
 type Mutation {
+  updateThemePreference(input: UpdateThemePreferenceInput!): UpdateThemePreferenceResult!
+  requestEmailVerification: RequestEmailVerificationResult!
+  changeOwnPassword(input: ChangeOwnPasswordInput!): ChangeOwnPasswordResult!
   updateLibraryPreferences(input: UpdateLibraryPreferencesInput!): UpdateLibraryPreferencesResult!
   refreshMetadata(input: RefreshMetadataInput!): RefreshMetadataResult!
   updateMetadata(input: UpdateMetadataInput!): UpdateMetadataResult!
@@ -680,6 +706,14 @@ type PageInfo {
   When paginating forwards, the cursor to continue.
   """
   endCursor: String
+}
+
+type PasswordChangeRefused {
+  message: String!
+}
+
+type PasswordChanged {
+  changed: Boolean!
 }
 
 type PendingField {
@@ -792,6 +826,8 @@ input RenameShelfInput {
 }
 
 union RenameShelfResult = ShelfRenamed | ShelfNameInvalid | ShelfNameTaken | SystemShelfImmutable | NotFound
+
+union RequestEmailVerificationResult = EmailVerificationRequested | MailUnavailable | EmailVerificationRefused
 
 input RevertMetadataFieldInput {
   id: ID!
@@ -1097,6 +1133,16 @@ type TagEdge {
   cursor: String!
 }
 
+enum ThemePreference {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+type ThemePreferenceUpdated {
+  viewer: Viewer!
+}
+
 input UnlockMetadataFieldInput {
   id: ID!
   fieldName: String!
@@ -1130,6 +1176,18 @@ input UpdateReadingStateInput {
 
 union UpdateReadingStateResult = ReadingStateUpdated | StaleBaseline | MetadataInvalid | NotFound
 
+input UpdateThemePreferenceInput {
+  themePreference: ThemePreference!
+}
+
+union UpdateThemePreferenceResult = ThemePreferenceUpdated
+
+enum UserRole {
+  ADMIN
+  ADULT
+  CHILD
+}
+
 enum ValidationStatus {
   PENDING
   CLEAN
@@ -1145,6 +1203,13 @@ type Viewer implements Node {
   id: ID!
   isChild: Boolean!
   displayName: String!
+  role: UserRole!
+  email: String
+  emailVerified: Boolean!
+  mailEnabled: Boolean!
+  hasLocalPassword: Boolean!
+  themePreference: ThemePreference!
+  csrfToken: String
   libraryPreferences: LibraryPreferences!
 }
 

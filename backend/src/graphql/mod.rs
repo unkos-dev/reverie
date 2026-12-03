@@ -14,7 +14,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::auth::{middleware::CurrentUser, scope::Scope};
 use crate::error::AppError;
 use crate::extract::ApiJson;
-use crate::security::csrf::verify_session_csrf;
+use crate::models::{role::Role, theme_preference::ThemePreference as StoredThemePreference};
+use crate::security::csrf::{CSRF_SESSION_KEY, verify_session_csrf};
 use crate::state::AppState;
 use id::Kind as _;
 
@@ -131,6 +132,19 @@ pub struct Query;
 
 struct ReadScope;
 struct WriteScope;
+struct BrowserSession;
+impl async_graphql::Guard for BrowserSession {
+    fn check(
+        &self,
+        ctx: &Context<'_>,
+    ) -> impl std::future::Future<Output = async_graphql::Result<()>> {
+        std::future::ready(
+            ctx.data::<CurrentUser>()
+                .and_then(|user| user.require_browser_session().map_err(safe_error)),
+        )
+    }
+}
+
 impl async_graphql::Guard for WriteScope {
     fn check(
         &self,
@@ -158,6 +172,46 @@ impl async_graphql::Guard for ReadScope {
 #[async_graphql::TypeDirective(location = "Object", rename_args = "snake_case")]
 fn fetchable(field_name: String) {}
 
+output_enum!(UserRole { Admin => "ADMIN", Adult => "ADULT", Child => "CHILD" });
+impl From<Role> for UserRole {
+    fn from(value: Role) -> Self {
+        match value {
+            Role::Admin => Self::Admin,
+            Role::Adult => Self::Adult,
+            Role::Child => Self::Child,
+        }
+    }
+}
+impl From<UserRole> for Role {
+    fn from(value: UserRole) -> Self {
+        match value {
+            UserRole::Admin => Self::Admin,
+            UserRole::Adult => Self::Adult,
+            UserRole::Child => Self::Child,
+        }
+    }
+}
+
+input_output_enum!(ThemePreference { System => "SYSTEM", Light => "LIGHT", Dark => "DARK" });
+impl From<StoredThemePreference> for ThemePreference {
+    fn from(value: StoredThemePreference) -> Self {
+        match value {
+            StoredThemePreference::System => Self::System,
+            StoredThemePreference::Light => Self::Light,
+            StoredThemePreference::Dark => Self::Dark,
+        }
+    }
+}
+impl From<ThemePreference> for StoredThemePreference {
+    fn from(value: ThemePreference) -> Self {
+        match value {
+            ThemePreference::System => Self::System,
+            ThemePreference::Light => Self::Light,
+            ThemePreference::Dark => Self::Dark,
+        }
+    }
+}
+
 /// Caller-owned identity, independent of existing browser account projections.
 #[derive(async_graphql::SimpleObject)]
 #[graphql(complex)]
@@ -166,6 +220,8 @@ pub struct Viewer {
     is_child: bool,
     #[graphql(skip)]
     preferences: Option<crate::services::preferences::PreferencesResponse>,
+    #[graphql(skip)]
+    saved_theme: Option<ThemePreference>,
 }
 
 impl Viewer {
@@ -177,6 +233,7 @@ impl Viewer {
             id: id::User::encode(user.user_id),
             is_child: user.is_child(),
             preferences,
+            saved_theme: None,
         }
     }
 }
@@ -184,19 +241,62 @@ impl Viewer {
 #[async_graphql::ComplexObject]
 impl Viewer {
     async fn display_name(&self, ctx: &Context<'_>) -> async_graphql::Result<String> {
-        let user = ctx.data::<CurrentUser>()?;
-        let mut tx = crate::db::acquire_with_rls(ctx.data::<sqlx::PgPool>()?, user.user_id)
+        let loader = ctx.data::<loaders::RequestLoader>()?.loader();
+        Ok(loader.account_profile().await?.display_name.clone())
+    }
+
+    async fn role(&self, ctx: &Context<'_>) -> async_graphql::Result<UserRole> {
+        let loader = ctx.data::<loaders::RequestLoader>()?.loader();
+        Ok(loader.account_profile().await?.role.into())
+    }
+
+    async fn email(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
+        let loader = ctx.data::<loaders::RequestLoader>()?.loader();
+        Ok(loader.account_profile().await?.email.clone())
+    }
+
+    #[graphql(guard = "BrowserSession")]
+    async fn email_verified(&self, ctx: &Context<'_>) -> async_graphql::Result<bool> {
+        let loader = ctx.data::<loaders::RequestLoader>()?.loader();
+        Ok(loader.account_profile().await?.email_verified)
+    }
+
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "async-graphql accepts a guarded resolver only as an async fn"
+    )]
+    #[graphql(guard = "BrowserSession")]
+    async fn mail_enabled(&self, ctx: &Context<'_>) -> async_graphql::Result<bool> {
+        Ok(ctx.data::<AppState>()?.mail.is_some())
+    }
+
+    async fn has_local_password(&self, ctx: &Context<'_>) -> async_graphql::Result<bool> {
+        let loader = ctx.data::<loaders::RequestLoader>()?.loader();
+        Ok(loader.account_profile().await?.has_local_password)
+    }
+
+    async fn theme_preference(&self, ctx: &Context<'_>) -> async_graphql::Result<ThemePreference> {
+        if let Some(theme) = self.saved_theme {
+            return Ok(theme);
+        }
+        let loader = ctx.data::<loaders::RequestLoader>()?.loader();
+        Ok(loader.account_profile().await?.theme_preference.into())
+    }
+
+    async fn csrf_token(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
+        // THREAT: Only browser sessions can read their session-bound synchronizer token.
+        if ctx
+            .data::<CurrentUser>()?
+            .require_browser_session()
+            .is_err()
+        {
+            return Ok(None);
+        }
+        ctx.data::<Session>()?
+            .get::<String>(CSRF_SESSION_KEY)
             .await
-            .map_err(|error| safe_error(AppError::Internal(error.into())))?;
-        let display_name =
-            sqlx::query_scalar!("SELECT display_name FROM users WHERE id = $1", user.user_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(|error| safe_error(AppError::Internal(error.into())))?;
-        tx.commit()
-            .await
-            .map_err(|error| safe_error(AppError::Internal(error.into())))?;
-        Ok(display_name)
+            .map_err(|error| safe_error(AppError::Internal(error.into())))
     }
 
     #[graphql(guard = "ReadScope")]
@@ -718,7 +818,7 @@ mod tests {
             CSRF_MISMATCH, CSRF_MISSING, INVALID_REQUEST_BODY, UNAUTHORIZED, VALIDATION,
         };
         let (server, auth, user_id) = server(&pool).await;
-        let query = json!({"query":"{ viewer { id displayName isChild } }"});
+        let query = json!({"query":"{ viewer { id displayName email role isChild hasLocalPassword themePreference csrfToken } }"});
         assert_problem(
             &server.post("/api/graphql").json(&query).await,
             401,
@@ -742,7 +842,7 @@ mod tests {
         let bearer = format!("Bearer {}{}.{}", token::TOKEN_PREFIX, token.id, secret);
         let response = server
             .post("/api/graphql")
-            .add_header("authorization", bearer)
+            .add_header("authorization", bearer.clone())
             .json(&query)
             .await;
         response.assert_status_ok();
@@ -750,6 +850,28 @@ mod tests {
             response.json::<serde_json::Value>()["data"]["viewer"]["id"],
             id::User::encode(user_id).as_str()
         );
+        for credential in [&bearer, &auth] {
+            let visible: serde_json::Value = server
+                .post("/api/graphql")
+                .add_header("authorization", credential.clone())
+                .json(&query)
+                .await
+                .json();
+            assert_graph_ok(&visible);
+            assert_eq!(
+                visible["data"]["viewer"]["csrfToken"],
+                serde_json::Value::Null
+            );
+            for field in ["emailVerified", "mailEnabled"] {
+                let denied: serde_json::Value = server
+                    .post("/api/graphql")
+                    .add_header("authorization", credential.clone())
+                    .json(&json!({"query":format!("{{ viewer {{ {field} }} }}")}))
+                    .await
+                    .json();
+                assert_graph_code(&denied, "forbidden");
+            }
+        }
         assert!(
             response
                 .header("content-security-policy")
@@ -788,35 +910,76 @@ mod tests {
             .insert("signed_in_at", jiff::Timestamp::now())
             .await
             .unwrap();
-        session
-            .insert("csrf_token", "graphql-test-csrf")
-            .await
-            .unwrap();
+        let csrf_token = "t".repeat(43);
+        session.insert("csrf_token", &csrf_token).await.unwrap();
         session.save().await.unwrap();
         let mut state = test_support::test_state();
         state.pool = app;
         let session_server = TestServer::new(crate::build_router_with_session_store(state, store));
         let cookie = format!("id={}", session.id().unwrap());
-        for (csrf, status, slug) in [
-            (None, 428, Some(CSRF_MISSING)),
-            (Some("wrong"), 403, Some(CSRF_MISMATCH)),
-            (Some("graphql-test-csrf"), 200, None),
-        ] {
-            let request = session_server
+        let post = |body: serde_json::Value| {
+            session_server
                 .post("/api/graphql")
                 .add_header("cookie", cookie.clone())
-                .json(&query);
+                .json(&body)
+        };
+        let visible = post(query).await;
+        visible.assert_status_ok();
+        assert_eq!(visible.header("cache-control"), "no-store");
+        let visible: serde_json::Value = visible.json();
+        assert_graph_ok(&visible);
+        assert_eq!(visible["data"]["viewer"]["csrfToken"], csrf_token);
+
+        let theme_read = json!({"query":"{ viewer { themePreference } }"});
+        let theme_write = "updateThemePreference(input: { themePreference: DARK }) { __typename ... on ThemePreferenceUpdated { viewer { themePreference } } }";
+        let write = json!({"query":format!("mutation {{ {theme_write} }}")});
+        for (csrf, status, slug) in [
+            (None, 428, CSRF_MISSING),
+            (Some("wrong"), 403, CSRF_MISMATCH),
+        ] {
+            let request = post(write.clone());
             let request = if let Some(csrf) = csrf {
                 request.add_header("x-csrf-token", csrf)
             } else {
                 request
             };
-            let response = request.await;
-            match slug {
-                Some(slug) => assert_problem(&response, status, slug),
-                None => assert_eq!(response.status_code().as_u16(), status),
-            }
+            assert_problem(&request.await, status, slug);
+            let unchanged: serde_json::Value = post(theme_read.clone()).await.json();
+            assert_graph_ok(&unchanged);
+            assert_eq!(unchanged["data"]["viewer"]["themePreference"], "SYSTEM");
         }
+        let multi = format!(
+            "query ReadTheme {{ viewer {{ themePreference }} }} mutation SaveTheme {{ {theme_write} }}"
+        );
+        for body in [
+            json!({"query":multi, "operationName":"SaveTheme"}),
+            json!({"query":multi}),
+        ] {
+            assert_problem(&post(body).await, 428, CSRF_MISSING);
+        }
+        let selected = post(json!({"query":multi, "operationName":"ReadTheme"})).await;
+        selected.assert_status_ok();
+        let selected: serde_json::Value = selected.json();
+        assert_graph_ok(&selected);
+        assert_eq!(selected["data"]["viewer"]["themePreference"], "SYSTEM");
+        assert_problem(
+            &post(write.clone())
+                .add_header("authorization", bearer)
+                .await,
+            428,
+            CSRF_MISSING,
+        );
+        let saved = post(write).add_header("x-csrf-token", csrf_token).await;
+        saved.assert_status_ok();
+        let saved: serde_json::Value = saved.json();
+        assert_graph_result(&saved, "updateThemePreference", "ThemePreferenceUpdated");
+        assert_eq!(
+            saved["data"]["updateThemePreference"]["viewer"]["themePreference"],
+            "DARK"
+        );
+        let persisted: serde_json::Value = post(theme_read).await.json();
+        assert_graph_ok(&persisted);
+        assert_eq!(persisted["data"]["viewer"]["themePreference"], "DARK");
         mutation_scope_boundary(&pool).await;
         let error = safe_error(AppError::Internal(anyhow::anyhow!(
             "private-database-credential"
@@ -841,6 +1004,60 @@ mod tests {
         assert_eq!(
             extensions.get("errors"),
             Some(&async_graphql::value!({"name": "Required"}))
+        );
+    }
+
+    // REV-REQ-0041 and REV-REQ-0074.
+    #[sqlx::test(migrations = "./migrations")]
+    async fn graphql_change_own_password_policy_and_ceiling(pool: PgPool) {
+        let mut state = test_support::test_state();
+        state.pool = db::app_pool_for(&pool).await;
+        state.ingestion_pool = db::ingestion_pool_for(&pool).await;
+        state.config.password_min_zxcvbn_score = 3;
+        state.hash_limiter = crate::auth::password::HashLimiter::new(1);
+        let email = "graph-password@example.test";
+        let current = test_support::mail::PASSWORD;
+        db::create_adult_with_password(&state.pool, "Graph password", email, current).await;
+
+        let mut browser = TestServer::new(crate::build_router(state.clone()));
+        browser.save_cookies();
+        let csrf = test_support::mail::login(&browser, email, current).await;
+        let mutation = "mutation($input: ChangeOwnPasswordInput!) { changeOwnPassword(input: $input) { __typename ... on PasswordChangeRefused { message } } }";
+        let held = state.hash_limiter.acquire().await.unwrap();
+        let too_long = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            browser_graph(
+                &browser,
+                &csrf,
+                mutation,
+                json!({"input":{"currentPassword":current,"newPassword":"é".repeat(257)}}),
+            ),
+        )
+        .await
+        .unwrap();
+        assert_graph_result(&too_long, "changeOwnPassword", "PasswordChangeRefused");
+        assert_eq!(
+            too_long["data"]["changeOwnPassword"]["message"],
+            "password must be at most 256 characters"
+        );
+        drop(held);
+
+        let weak = browser_graph(
+            &browser,
+            &csrf,
+            mutation,
+            json!({"input":{"currentPassword":current,"newPassword":"passwordpassword"}}),
+        )
+        .await;
+        assert_graph_result(&weak, "changeOwnPassword", "PasswordChangeRefused");
+        let fresh_browser = TestServer::new(crate::build_router(state));
+        assert_eq!(
+            fresh_browser
+                .post("/auth/local/login")
+                .json(&json!({"email":email,"password":current}))
+                .await
+                .status_code(),
+            axum::http::StatusCode::NO_CONTENT
         );
     }
 
@@ -917,6 +1134,10 @@ mod tests {
                 let shelf_name = format!("Scoped shelf {index}");
                 let admitted =
                     reader_query(&fixture, auth, &query, json!({"shelfName":shelf_name})).await;
+                if *name == "requestEmailVerification" {
+                    assert_graph_code(&admitted, "forbidden");
+                    continue;
+                }
                 assert_admitted(name, &admitted);
                 if *name == "createShelf" {
                     assert_graph_ok(&admitted);
@@ -1084,6 +1305,18 @@ mod tests {
         let tag = serde_json::to_string(&baseline).unwrap();
         vec![
             (
+                "updateThemePreference",
+                "updateThemePreference(input: { themePreference: DARK }) { __typename }".to_owned(),
+            ),
+            (
+                "requestEmailVerification",
+                "requestEmailVerification { __typename }".to_owned(),
+            ),
+            (
+                "changeOwnPassword",
+                "changeOwnPassword(input: { currentPassword: \"test-current\", newPassword: \"test-next\" }) { __typename }".to_owned(),
+            ),
+            (
                 "updateLibraryPreferences",
                 "updateLibraryPreferences(input: { density: COMPACT }) { __typename }".to_owned(),
             ),
@@ -1172,6 +1405,14 @@ mod tests {
             let current = browser_graph(&browser, &csrf, TITLE_READ, json!({"id":id})).await;
             let saved = browser_graph(&browser, &csrf, TITLE_SAVE, json!({"id":id,"baseline":current["data"]["manifestation"]["metadata"]["etag"],"patch":{"title":name}})).await;
             assert_graph_result(&saved, "updateMetadata", "MetadataSaved");
+            let requested = browser_graph(
+                &browser,
+                &csrf,
+                "mutation { requestEmailVerification { __typename } }",
+                json!({}),
+            )
+            .await;
+            assert_graph_result(&requested, "requestEmailVerification", "MailUnavailable");
         }
     }
     async fn mutation_child_controls(pool: &PgPool, fixture: &ReaderFixture, id: &str) {
