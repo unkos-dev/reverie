@@ -766,21 +766,26 @@ function ReaderStrip({
     const { shelfId, name, checked } = change;
     const input = { shelfId, manifestationId: id };
     const connections = [ConnectionHandler.getConnectionID(id, "BookPage_manualShelves")];
-    const description = checked ? `added to ${name}` : `removed from ${name}`;
-    setShelfFeedback({ state: "saving", message: `Saving ${description}…` });
+    setShelfFeedback({
+      state: "saving",
+      message: checked ? `Adding to ${name}…` : `Removing from ${name}…`,
+    });
 
     function succeed(): void {
       invalidateLibraryVisits(environment, ["shelfFacets"], { shelfId });
       environment.commitUpdate((store) => {
         store.get(shelfId)?.invalidateRecord();
       });
-      setShelfFeedback({ state: "saved", message: `Saved ${description}.` });
+      setShelfFeedback({
+        state: "saved",
+        message: checked ? `Added to ${name}.` : `Removed from ${name}.`,
+      });
     }
 
     function fail(error?: Error): void {
       const retry = error !== undefined && editingFailureAction(error) === "retry";
       setShelfFeedback({
-        message: `Couldn't save ${description}. Check your connection and try again.`,
+        message: `${checked ? `Couldn't add to ${name}.` : `Couldn't remove from ${name}.`} Check your connection and try again.`,
         state: "error",
         retry: retry ? change : undefined,
       });
@@ -1034,11 +1039,6 @@ function ReaderOutcome<Retry>({
         "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 transition-opacity @max-[620px]/book-study:block duration-200 ease-(--ease-standard) starting:opacity-0 motion-reduce:transition-none",
         feedback.state === "saved" && "reader-outcome-leave",
       )}
-      style={
-        feedback.state === "saved"
-          ? { animationDuration: `${String(SAVED_VISIBLE_MS)}ms` }
-          : undefined
-      }
     >
       <p
         className="flex items-center gap-1.5 @max-[620px]/book-study:inline [&>svg]:@max-[620px]/book-study:me-1.5 [&>svg]:@max-[620px]/book-study:inline [&>svg]:@max-[620px]/book-study:align-[-0.15em]"
