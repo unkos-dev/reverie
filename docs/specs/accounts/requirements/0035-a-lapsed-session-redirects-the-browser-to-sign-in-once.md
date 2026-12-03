@@ -11,29 +11,27 @@ governed-by:
 
 ## Statement
 
-WHEN the browser client, on a page that requires a signed-in reader, learns that its session is no longer authenticated,
-because a request answers `401 Unauthorized` or because `GET /auth/me` answers `401` or `403`, the client MUST navigate
-the browser to sign-in exactly once for that lapse, however many requests discover it together.
+WHEN a request for a protected view returns an authoritative `401 Unauthorized`, the browser client MUST clear
+authenticated client data and start exactly one sign-in flow for that session lapse. Concurrent failures and failures
+that arrive before the protected view mounts MUST join the same flow.
 
 ## Rationale
 
-A lapsed session typically fails every request in flight on the page at the same moment, not just one. Without a single
-point of coordination, each failing request would independently attempt to redirect the browser, and concurrent
-navigations race for the same destination and cannot be relied on to converge cleanly. A page whose only request is the
-identity check learns of the lapse from that check alone, and without recovery would leave the reader on a degraded
-page. An identity check that fails for any other reason has not established that the session lapsed. See the
-[OWASP Session Management cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
-on handling session expiration client-side. See
-[REV-ADR-0015](../../../adr/0015-first-party-session-layer-on-the-tower-sessions-core.md).
+[RFC 9110 §§15.5.2 and 15.5.4](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.2) distinguish missing valid
+authentication credentials from refusal to fulfil a request. A forbidden response alone does not establish a session
+lapse.
+[OWASP ASVS 5.0.0 V14.3.1](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x23-V14-Data-Protection.md#v143-client-side-data-protection)
+applies at Level 2 and requires removal of authenticated client data when a session ends. One flow avoids competing
+navigations when multiple requests discover the lapse together.
 
 ## Acceptance criteria
 
-- Several requests that fail together for the same lapsed session produce exactly one navigation to sign-in, not one per
-  failing request. Checked by `` `is guarded — repeated calls navigate once` `` in
+- An authoritative `401` from the account query clears the previous account's Relay records, token cache and
+  authenticated HTTP query and mutation caches, then navigates to sign-in once. Checked by
+  `an unauthenticated Viewer clears private caches and navigates once` in
   `frontend/tests/browser/lib/query/client.test.tsx`.
-- `GET /auth/me` answering `401` or `403`, with no other request failing, navigates the browser to sign-in once. Checked
-  by `` `an identity check answering %i navigates to sign-in once` `` in
-  `frontend/tests/browser/lib/query/client.test.tsx`.
-- `GET /auth/me` failing with a network error or with a status other than `401` or `403` does not navigate the browser
-  to sign-in. Checked by `` `%s from the identity check does not navigate to sign-in` `` in
-  `frontend/tests/browser/lib/query/client.test.tsx`.
+- Concurrent `401` responses before the protected view mounts lead to one document navigation to sign-in. Checked by
+  `concurrent identity and account-query 401s produce one document navigation` in
+  `frontend/tests/journeys/auth-session.spec.ts`.
+- A `403`, `500` or network failure during account confirmation does not trigger sign-in. Checked by the route-error
+  cases in `frontend/tests/browser/lib/query/client.test.tsx`.

@@ -37,5 +37,5 @@ types this exemption covers.
   `backend/src/routes/tokens.rs`.
 - A `POST` mutation authenticated by a bearer device token, carrying no `X-CSRF-Token` header, reaches its handler
   rather than being refused for a missing or mismatched token. No automated check exercises this case directly; it is
-  verified by inspection of `csrf_required` in `backend/src/security/csrf.rs`, whose exemption reads only the session's
-  `user_id` claim and does not distinguish a Bearer-authenticated request from any other session-less request.
+  verified by inspection of `verify_session_csrf` in `backend/src/security/csrf.rs`, which checks only the session's
+  `user_id` claim. Both `csrf_required` and `graphql::execute` call it.

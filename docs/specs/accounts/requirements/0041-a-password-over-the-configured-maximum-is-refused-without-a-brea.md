@@ -39,6 +39,8 @@ the length cap first, ahead of any other policy work.
 - Oversized candidates cause no breach-check request, even if a caller constructs a policy with a larger maximum.
   Checked against a recording server by `password_ceiling_precedes_strength_and_breach_processing`.
 - Sign-in and own-password change reject oversized input while the only hashing permit is held; valid 256-code-point
-  input is verified in full. Checked by `password_ceiling_login_and_own_change_preserve_full_unicode_input`.
+  input is verified in full on the HTTP path. Checked by
+  `password_ceiling_login_and_own_change_preserve_full_unicode_input`. `graphql_change_own_password_policy_and_ceiling`
+  in `backend/src/graphql/mod.rs` checks refusal before hashing on the GraphQL path.
 - Configuration accepts maxima of 64 and 256 and refuses 63, 257 and 300. Checked by
   `password_policy_default_and_configurable_floor`.

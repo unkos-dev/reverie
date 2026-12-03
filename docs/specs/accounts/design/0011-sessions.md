@@ -17,8 +17,8 @@ governed-by:
 
 This Design covers the first-party session mechanism that carries a browser's authenticated identity across requests:
 the Postgres-backed store, the cookie policy, the 24-hour idle-expiry window and 30-day absolute lifetime, the id
-rotation and identity claims written at sign-in, the hourly expiry sweep, the `GET /auth/me` profile endpoint, and the
-client's single funnel for reacting to a lapsed session.
+rotation and identity claims written at sign-in, the hourly expiry sweep, and session confirmation and recovery in the
+browser.
 
 ## Purpose and boundaries
 
@@ -27,22 +27,21 @@ This subject owns: the `tower_sessions::SessionStore` implementation over `tower
 (`build_router_with_session_store` in `backend/src/lib.rs`); the login and logout helpers that rotate the session id and
 write or clear the identity claims a session carries (`backend/src/auth/session.rs`); the hourly expired-row sweep
 (`backend/src/services/session_sweep.rs`); the `GET /auth/me` profile endpoint and the `POST /auth/logout` handler
-(`backend/src/routes/auth.rs`); and, on the client, the shared `/auth/me` query, the once-guarded funnel that reacts to
-a lapsed session, and the in-memory confirmed-account lifecycle that scopes the Relay environment
-(`frontend/src/hooks/useAuthMe.ts`, `frontend/src/hooks/useSessionRecovery.ts`, `frontend/src/lib/query/client.ts`,
-`frontend/src/lib/active-user.ts`, `frontend/src/components/AuthenticatedBoundary.tsx`).
+(`backend/src/routes/auth.rs`). The browser confirms the account through the GraphQL `activeUserQuery` and scopes Relay
+to that account. `active-user.ts`, `AuthenticatedBoundary`, `useSessionRecovery` and the shared query client coordinate
+account disposal and recovery on a lapse.
 
 It does not own how a session's identity claims are read back and turned into a `CurrentUser`, the disabled-account and
 stale-`session_version` checks that decide whether a rehydrated session is still valid, or the Basic/Bearer credential
 paths a request falls back to when no session claims an identity, all of which belong to the Design "Request
 authentication". It does not own minting or validating the CSRF synchronizer token the session also carries (session key
-`csrf_token`), which is the Design "CSRF protection"; this subject only carries that value and echoes it back from
-`/auth/me`. `POST /auth/logout` is a session-authenticated mutating request like any other and sits under that Design's
-gate: a caller with no `X-CSRF-Token` header receives `428`, and a caller whose header does not match the session's
-token receives `403`, before this subject's `logout` handler runs; the handler's own doc comment records both outcomes.
-It does not own the row-level-security exemption or the role grants on `tower_sessions.session`, which are the Design
-"Row-level security and database context". It does not own the local password or OIDC credential flows that call into
-this subject's `login` helper once a credential has already been verified, those being the Design "Local password
+`csrf_token`), which is the Design "CSRF protection"; the session carries that value for the retained HTTP profile and
+the GraphQL token read. `POST /auth/logout` is a session-authenticated mutating request like any other and sits under
+that Design's gate: a caller with no `X-CSRF-Token` header receives `428`, and a caller whose header does not match the
+session's token receives `403`, before this subject's `logout` handler runs; the handler's own doc comment records both
+outcomes. It does not own the row-level-security exemption or the role grants on `tower_sessions.session`, which are the
+Design "Row-level security and database context". It does not own the local password or OIDC credential flows that call
+into this subject's `login` helper once a credential has already been verified, those being the Design "Local password
 sign-in" and the Design "OIDC sign-in" (`backend/src/routes/auth.rs::callback`). It does not own the response security
 headers a session-layer failure response lacks, only the fact that it lacks them; that is the Design "Response security
 headers and CSP".
@@ -55,7 +54,7 @@ Depended on by: every request whose identity resolution reaches the session-cook
 OIDC sign-in handlers, which call this subject's `login` helper once a credential is verified; the authenticated
 boundary (`frontend/src/components/AuthenticatedBoundary.tsx`), which mounts the 401-recovery funnel above every route
 that requires a session, and the app shell (`frontend/src/App.tsx`, `frontend/src/components/shell/AppShell.tsx` and
-everything it renders), which reads the shared `/auth/me` query for the signed-in identity.
+everything it renders), which reads the signed-in identity from the Relay Viewer record.
 
 ## Structure
 
@@ -66,13 +65,16 @@ everything it renders), which reads the shared `/auth/me` query for the signed-i
 | Session row (`id`, `data`, `expiry_date`) | `tower_sessions.session` | `PostgresStore`, via `SessionManagerLayer` |
 | `user_id` / `session_version` claims | Same row, in `data` | `auth::session::login`; write-only here |
 | `signed_in_at` claim | Same row, in `data` | `auth::session::login`; sole writer |
-| `csrf_token` claim | Same row, in `data` | The Design "CSRF protection" (read back only, in `me`) |
+| `csrf_token` claim | Same row, in `data` | The Design "CSRF protection" (read by `me` and `Viewer.csrfToken`) |
 | Session cookie (`__Host-id` on HTTPS, `id` on HTTP) | Browser cookie jar | `SessionManagerLayer`; final removal correction |
 | `sign_in_started` marker | Session `data` | OIDC start |
 | Cohort and `won_at` | `sign_in_cohorts` | `models::sign_in`; session deletion cascade |
 | Pending OIDC attempt | `oidc_sign_in_attempts` | `models::sign_in`; cohort deletion cascade |
 | 401-funnel handler + guard | `client.ts` module state | `setUnauthenticatedHandler` / `invokeUnauthenticatedHandler` |
-| Confirmed account + identity epoch | `active-user.ts` module state | `rememberActiveUser` / `forgetActiveUser` |
+| Account state, identity epoch and in-flight confirmation | `active-user.ts` | Confirmation, refresh, lapse and disposal |
+| Account Relay environment, records and retained query | `relay/environment.ts` | `setRelayAccount` and `seedConfirmedViewerQuery` |
+| Authenticated HTTP query and mutation caches | `query/client.ts` | `queryClient`; `clearAuthenticatedQueryCache` evicts them |
+| CSRF token and generation | `api/csrf.ts` | CSRF refresh and `clearCsrfToken` |
 
 `auth::session::signed_in_user` reads `user_id`, `signed_in_at` and `session_version` for `CurrentUser` and the three
 sign-in entry points. Before the user lookup it refuses a missing sign-in time or an age of 30 days or more. It flushes
@@ -94,15 +96,13 @@ Call sites that dispatch to those owners:
 - `unauthenticatedHandler`: replaced once, by the mount effect in `AuthenticatedBoundary`
   (`frontend/src/components/AuthenticatedBoundary.tsx`), and reset to a no-op on unmount. `redirecting` is reset by the
   same call (`setUnauthenticatedHandler`) and flipped exactly once per lapse by `invokeUnauthenticatedHandler`.
-- `invokeUnauthenticatedHandler` is called from three places: `queryClient`'s `QueryCache.onError`, for any query that
-  rejects with an `ApiError` whose status is 401; its `MutationCache.onError`, for any mutation that does; and
-  `useSessionRecovery`'s effect, when the shared `/auth/me` query settles with `data === undefined` (a 401 or 403
-  response, per `useAuthMe`).
-- `rememberActiveUser`: the one call site is inside `useAuthMe`'s `queryFn`, on every successful parse of `/auth/me`, so
-  a boot with an already-live session establishes the confirmed account and its Relay environment the same way a fresh
-  sign-in does.
-- `forgetActiveUser`: two call sites, `invokeUnauthenticatedHandler` (the 401/lapsed-session path) and the sign-out
-  handler inside `UserChip` in `frontend/src/components/shell/UserMenu.tsx` (explicit sign-out).
+- `QueryCache.onError`, `MutationCache.onError`, the Relay network and the direct mutation path call
+  `invokeUnauthenticatedHandler` on HTTP `401`. `useSessionRecovery` calls it when the account state is
+  `unauthenticated`, including a lapse that predates mount.
+- `confirmActiveAccount` publishes the confirmed account, selects its environment and seeds the retained Viewer query.
+  `refreshViewerAccount` updates the confirmed role and child status after a network read.
+- `markSessionLapsed` sets `unauthenticated`. Sign-out and successful password change use `forgetActiveUser`, which sets
+  `disposed`. Both clear the previous account's client data.
 
 The session store owns row persistence and deletion. The sign-in model owns cohort and attempt mutations for both
 providers: `join_pending` and `start_oidc_attempt` create cohorts, `start_oidc_attempt` replaces the pending attempt,
@@ -140,13 +140,10 @@ all use the same session-store deletion owner.
   session's `csrf_token` claim alongside the caller's profile; `logout` requires only a `Session` extractor, so it is
   idempotent for a caller with no session to destroy, and sits under the CSRF gate described in Purpose and boundaries
   for a caller that does have one.
-- On the client, `frontend/src/hooks/useAuthMe.ts` is the one `/auth/me` query every other piece of this subject reads
-  or reacts to: `frontend/src/hooks/useSessionRecovery.ts` observes its settled state, and
-  `frontend/src/components/shell/UserMenu.tsx` reads its `data` to render the signed-in identity.
-  `AuthenticatedBoundary` wires `useSessionRecovery` and the `QueryCache` and `MutationCache` handler together in a
-  pathless layout route that every authenticated route sits under (the app shell route and `/account/password`), in a
-  declared order it documents as load-bearing (see Failure and recovery). `frontend/src/lib/query/client.ts` is the one
-  module owning the once-guarded funnel both paths call into.
+- `frontend/src/lib/active-user.ts` confirms the account with `activeUserQuery` over `POST /api/graphql`.
+  `AuthenticatedBoundary` mounts `RelayEnvironmentProvider` above the app shell and both account routes.
+  `useSessionRecovery` observes the account state after the boundary wires the redirect handler.
+  `frontend/src/lib/query/client.ts` owns the once-guarded funnel.
 
 ## Interfaces and dependencies
 
@@ -159,29 +156,25 @@ all use the same session-store deletion owner.
 - `GET /auth/me` (`MeResponse`: `id`, `display_name`, `email`, `role`, `is_child`, `has_local_password`,
   `theme_preference`, `csrf_token`) and `POST /auth/logout` (`204 No Content`), documented in the OpenAPI spec generated
   from `backend/src/routes/auth.rs`.
-- `frontend/src/hooks/useAuthMe.ts` exports `useAuthMe`, returning `{ data, isLoading, isError }` over a Zod-validated
-  `AuthMe`; the query function returns `null` on a `401` or `403` response, and the hook exposes that as
-  `data: undefined` (`data ?? undefined`) so callers treat it as the ordinary "logged out" state rather than an
-  operational error. `frontend/src/lib/query/client.ts` exports `setUnauthenticatedHandler`,
-  `invokeUnauthenticatedHandler`, and the shared `queryClient` singleton; `frontend/src/lib/active-user.ts` exports
-  `activeUserEpoch`, `rememberActiveUser`, and `forgetActiveUser`.
+- The GraphQL `activeUserQuery` returns `Viewer.id`, `role`, `isChild` and fragment data used by the shell and
+  authenticated pages. `useAccountState` exposes the current account state to the boundary and session recovery.
+- `setUnauthenticatedHandler` wires the redirect, and `invokeUnauthenticatedHandler` starts the once-guarded sign-in
+  flow. `clearAuthenticatedQueryCache` retains only the public setup-status query and clears the mutation cache.
 - The operator-facing cookie table in `docs/deployment/content-security-policy.md` documents the session cookie's wire
   names (`__Host-id` on HTTPS, `id` on HTTP), path (`/`), and observed `Max-Age` (24 hours, renewed on each request) as
   the canonical reference for self-hosters; this Design does not restate it as a second source.
 
 The profile's `has_local_password` predicate uses a credential-existence query without reading the password hash,
 independently of external identities. The shell shows "Change password" for local and dual-capability accounts and hides
-it for OIDC-only accounts. The password-change endpoint still rejects an account without a local credential. The client
-requires the capability field in its Zod schema rather than assuming it when absent.
+it for OIDC-only accounts. The password-change service rejects an account without a local credential. The shell reads
+the capability through `Viewer.hasLocalPassword`.
 
 ## Data and state
 
-The confirmed-account lifecycle in `active-user.ts` owns Relay environment selection. Replacing or forgetting an account
-aborts its in-flight Relay requests, clears its records and releases the old environment before another account adopts
-one. GraphQL HTTP 401 failures from Relay call the existing once-guarded recovery funnel, which forgets the confirmed
-account and clears its Relay environment before navigation. Execution-level field denial does not trigger that funnel.
-An identity epoch prevents a delayed `/auth/me` completion from recreating the Relay environment after account loss.
-Query continues to own existing HTTP workflows.
+The confirmed-account lifecycle selects one Relay environment per account. Replacement or disposal aborts requests,
+clears records, and releases the retained Viewer query. It also evicts authenticated HTTP data and clears the CSRF
+token. The identity epoch prevents a late confirmation from re-establishing a disposed account. TanStack Query owns the
+remaining HTTP workflows.
 
 - **The session row.** `tower_sessions.session` (`id text`, `data bytea`, `expiry_date timestamptz`), created by the
   initial schema migration, with a check constraint bounding `expiry_date` to the range a `timestamptz` can decode
@@ -209,8 +202,8 @@ Query continues to own existing HTTP workflows.
   writes. A session without a user id is anonymous, including an OIDC flow before `/auth/callback` completes. An
   identity without a recorded sign-in time is refused and flushed.
 - **Confirmed-account module state.** `confirmedAccount` and `identityEpoch` in `frontend/src/lib/active-user.ts` live
-  in memory for the JS realm's lifetime, driving Relay environment selection and rejecting delayed `/auth/me`
-  confirmations after account loss.
+  in memory for the JS realm's lifetime. The account state distinguishes idle, loading, confirmed, unauthenticated,
+  disposed and operational error states.
 - **The 401 funnel's guard state.** `unauthenticatedHandler` and `redirecting` are plain module-level variables in
   `frontend/src/lib/query/client.ts`, living for the JS realm's lifetime; a full-page navigation (which every path that
   sets `redirecting` ends in) discards them along with everything else in that realm.
@@ -249,26 +242,20 @@ in, and is refused by the OIDC callback.
    the same way a mutation does, because the save is unconditional on the layer, not on whether the handler wrote to
    `session`.
 
-**Reacting to a lapsed session on the client**, the funnel its independent triggers share. Every authenticated route is
-a descendant of the `AuthenticatedBoundary` layout route; the pre-auth screens (`/login`, `/setup`, `/forgot-password`)
-are siblings of it, so no handler is wired there and a 401 from a sign-in attempt does not redirect:
+**Confirming the account.** Protected loaders share one in-flight `activeUserQuery`. An aborted loader stops waiting
+without aborting the shared request. A matching identity epoch allows confirmation to seed the account's Relay
+environment and retain one store-only query reference. A response with HTTP `401` settles as unauthenticated. A `403`,
+server error or network failure reaches the route error boundary.
 
-1. `AuthenticatedBoundary`'s mount effect calls `setUnauthenticatedHandler` with a provider-aware redirect (the OIDC
-   initiator when the cached `/auth/setup/status` reports OIDC enabled, `/login` otherwise, falling back to `/login` if
-   that query itself fails) before any other effect in the tree runs, because React commits effects in declaration order
-   and this effect is declared first.
-2. `useSessionRecovery` (mounted immediately after) reads the shared `/auth/me` query via `useAuthMe`; when that query
-   has settled (`!isLoading`) without an operational error (`!isError`) and its data is `undefined`, the shape a 401 or
-   403 response takes, its own effect calls `invokeUnauthenticatedHandler()`.
-3. Independently, any other query on the page that rejects with an `ApiError` whose status is 401 trips the same call
-   through `queryClient`'s `QueryCache.onError`, and any mutation that does so through its `MutationCache.onError`; a
-   mutation's own `onError` still runs. A lapsed session commonly trips several requests in the same tick (every
-   in-flight request on the page); each one calls `invokeUnauthenticatedHandler`, but only the first to run finds
-   `redirecting` still `false`, it sets the guard, clears the confirmed account and its Relay environment via
-   `forgetActiveUser()`, and invokes the wired handler (a `window.location.assign` to the resolved target); every other
-   caller in the same tick or after finds the guard already set and returns without effect.
-4. The full-page navigation the handler performs ends the funnel: the guard and the handler reference are discarded with
-   the rest of the JS realm, and a fresh page load re-wires both from `AuthenticatedBoundary`'s mount effect.
+**Reacting to a lapsed session.** The boundary wires the handler before `useSessionRecovery` observes an unauthenticated
+account. The first trigger clears authenticated data and starts one provider-aware document navigation. A lapse before
+mount remains in account state and the recovery effect starts the flow once the boundary mounts. The handler uses the
+OIDC initiator when setup status enables OIDC and `/login` otherwise. It checks the identity epoch and mount lifetime
+again after resolving the destination.
+
+Explicit sign-out or password change sets the account to disposed and releases its data before navigation. A boundary
+that remains mounted during that navigation renders no protected content and does not start the generic recovery flow.
+Pre-authentication routes sit outside this boundary.
 
 **The hourly sweep**, driven from `run` alongside the other background workers: `run_sweep` ticks on a fixed one-hour
 interval and skips its first tick. It reclaims each authentication source map through governor's `retain_recent`, then

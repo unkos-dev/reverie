@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("GraphQL network validates responses and requires CSRF only for mutations", async () => {
+test("GraphQL network preserves failures, CSRF recovery and account isolation", async () => {
   __resetCsrfTokenForTesting();
   rememberActiveUser("first-account");
   const fetch = vi.spyOn(globalThis, "fetch");
