@@ -867,7 +867,7 @@ function ReaderStrip({
                   <ToggleButton
                     key={value}
                     id={value}
-                    className="group text-fg-muted data-selected:text-fg relative isolate inline-flex h-[26px] items-center gap-1 rounded-[7px] border border-transparent px-[7px] text-[0.8125rem] whitespace-nowrap transition-colors duration-200 motion-reduce:transition-none"
+                    className="group text-fg-muted data-selected:text-fg relative isolate inline-flex h-[26px] items-center gap-1 rounded-[7px] border border-transparent px-[7px] text-sm whitespace-nowrap transition-colors duration-200 motion-reduce:transition-none"
                   >
                     <SelectionIndicator className="border-border-control bg-surface-2 data-entering:opacity-0 data-exiting:opacity-0 pointer-events-none absolute -inset-y-px -left-px -z-10 w-[calc(100%+2px)] rounded-[7px] border transition-[translate,width,opacity] duration-200 ease-(--ease-standard) motion-reduce:transition-none" />
                     <span

@@ -520,10 +520,13 @@ function VersionsLedger({
   return (
     <div className="grid items-start gap-9 min-[960px]:grid-cols-[minmax(0,1.35fr)_minmax(0,0.75fr)] min-[960px]:gap-12">
       <section aria-labelledby="book-field-ledger">
-        <h2 id="book-field-ledger" className="text-fg text-lg font-semibold">
+        <h2
+          id="book-field-ledger"
+          className="text-fg text-[clamp(1rem,0.93rem+0.3vw,1.125rem)] font-semibold"
+        >
           Fields, locks &amp; pending drafts
         </h2>
-        <p className="text-fg-muted mt-3.5 mb-5 text-[0.84375rem]">{pendingText}</p>
+        <p className="text-fg-muted mt-3.5 mb-5 text-sm">{pendingText}</p>
         <div>
           {fieldNames.map((field) => (
             <FieldGroup
@@ -542,7 +545,10 @@ function VersionsLedger({
         </div>
       </section>
       <section aria-labelledby="book-file-record">
-        <h2 id="book-file-record" className="text-fg text-lg font-semibold">
+        <h2
+          id="book-file-record"
+          className="text-fg text-[clamp(1rem,0.93rem+0.3vw,1.125rem)] font-semibold"
+        >
           File &amp; catalogue record
         </h2>
         {book.isbnMismatch ? (
@@ -556,12 +562,7 @@ function VersionsLedger({
             value == null ? null : (
               <div key={label} className="min-w-0">
                 <dt className="text-fg-muted mb-1 text-xs font-medium">{label}</dt>
-                <dd
-                  className={cn(
-                    "text-fg text-[0.84375rem] wrap-break-word",
-                    mono && "font-mono text-xs",
-                  )}
-                >
+                <dd className={cn("text-fg text-sm wrap-break-word", mono && "font-mono text-xs")}>
                   {value}
                 </dd>
               </div>
@@ -613,7 +614,9 @@ function OtherEditions({
   if (editions.length === 0 && !hasNext) return null;
   return (
     <section className="border-hairline mt-5 space-y-3.5 border-t pt-4">
-      <h2 className="text-fg text-lg font-semibold">Other editions of this work</h2>
+      <h2 className="text-fg text-[clamp(1rem,0.93rem+0.3vw,1.125rem)] font-semibold">
+        Other editions of this work
+      </h2>
       <ul className="space-y-2">
         {editions.map((edition) => {
           const year = edition.publicationDate?.slice(0, 4);
@@ -823,7 +826,7 @@ function FieldGroup({
           {label}
         </h3>
         {canonical === undefined ? null : (
-          <p className="text-fg col-span-2 row-start-2 text-[0.84375rem] leading-[1.45] wrap-break-word min-[641px]:col-span-1 min-[641px]:row-start-auto">
+          <p className="text-fg col-span-2 row-start-2 text-sm leading-[1.45] wrap-break-word min-[641px]:col-span-1 min-[641px]:row-start-auto">
             {canonical ?? <em className="text-fg-muted">Unset</em>}
           </p>
         )}
@@ -1020,7 +1023,7 @@ function PendingRow({
               </span>
             ))}
           </p>
-          <p className="text-fg mt-1 text-[0.84375rem] wrap-break-word">{value}</p>
+          <p className="text-fg mt-1 text-sm wrap-break-word">{value}</p>
         </div>
         <div className="flex shrink-0 gap-1.5">
           <Button
