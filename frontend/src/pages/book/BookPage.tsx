@@ -412,7 +412,12 @@ function BookInformation({
       <div className="@container/book-study min-w-0 max-w-[904px]">
         <header>
           <h1
-            className={`font-book text-fg font-medium leading-[1.12] tracking-[0.01em] [font-variant-caps:small-caps] [font-synthesis-small-caps:none] text-balance wrap-break-word hyphens-auto ${title.length > 50 ? "text-[clamp(1.4rem,1.05rem+1.5vw,2.35rem)]" : "text-[clamp(1.6rem,1.15rem+1.8vw,2.75rem)]"}`}
+            className={cn(
+              "font-book text-fg font-medium leading-[1.12] tracking-[0.01em] [font-variant-caps:small-caps] [font-synthesis-small-caps:none] text-balance wrap-break-word hyphens-auto",
+              title.length > 50
+                ? "text-[clamp(1.4rem,1.05rem+1.5vw,2.35rem)]"
+                : "text-[clamp(1.6rem,1.15rem+1.8vw,2.75rem)]",
+            )}
           >
             {title}
           </h1>
