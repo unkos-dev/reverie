@@ -1,17 +1,19 @@
 /**
- * Self-hosted variable woff2 @font-face declarations for the
- * canonical type stack. Files live at
- * `frontend/public/fonts/fontshare/files/`; SHA256SUMS in the same
- * directory pins integrity. URL paths are absolute (`/fonts/...`)
+ * Self-hosted woff2 @font-face declarations for the canonical type
+ * stack. Files live under `frontend/public/fonts/<family>/files/`;
+ * SHA256SUMS in each directory pins integrity. URL paths are absolute (`/fonts/...`)
  * because Vite serves `public/` at the root in both dev and prod.
  *
  * - Mona Sans — interface text and headings.
+ * - Spectral — book titles, subtitles and descriptions.
  * - Author Variable — generated-cover face.
  * - Satoshi Variable — wordmark.
- * - JetBrains Mono Regular — metadata surfaces (ISBN, IDs, format codes).
+ * - JetBrains Mono — metadata surfaces (ISBN, IDs, format codes).
  *
- * font-display: swap so the system fallback paints first and the
- * webfont swaps in when ready, avoiding FOIT on slow connections.
+ * font-display: swap so a fallback paints first and the webfont swaps
+ * in when ready, avoiding FOIT on slow connections. The `Fallback`
+ * faces resize metric-compatible local fonts to the webfont's metrics,
+ * so the swap keeps line breaks.
  *
  * FFL clause-02 acceptance is documented in
  * `frontend/public/fonts/fontshare/README.md` — self-hosting these
@@ -44,17 +46,9 @@
 }
 
 @font-face {
-  font-family: "Satoshi Variable";
-  src: url("/fonts/fontshare/files/Satoshi-VariableItalic.woff2") format("woff2-variations");
-  font-weight: 400 700;
-  font-style: italic;
-  font-display: swap;
-}
-
-@font-face {
   font-family: "JetBrains Mono";
-  src: url("/fonts/fontshare/files/JetBrainsMono-Regular.woff2") format("woff2");
-  font-weight: 400;
+  src: url("/fonts/fontshare/files/JetBrainsMono-Variable.woff2") format("woff2-variations");
+  font-weight: 100 800;
   font-style: normal;
   font-display: swap;
 }
@@ -68,9 +62,76 @@
 }
 
 @font-face {
-  font-family: "Mona Sans";
-  src: url("/fonts/mona-sans/files/MonaSansVF-Italic.woff2") format("woff2-variations");
-  font-weight: 200 900;
-  font-style: italic;
+  font-family: "Mona Sans Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  font-weight: 100 549;
+  size-adjust: 102.59%;
+  ascent-override: 106.25%;
+  descent-override: 31.19%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Mona Sans Fallback";
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("Arimo Bold");
+  font-weight: 550 900;
+  size-adjust: 98.95%;
+  ascent-override: 110.16%;
+  descent-override: 32.34%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: Spectral;
+  src: url("/fonts/spectral/files/Spectral-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
+}
+
+@font-face {
+  font-family: Spectral;
+  src: url("/fonts/spectral/files/Spectral-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Spectral;
+  src: url("/fonts/spectral/files/Spectral-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Spectral Fallback";
+  src: local("Times New Roman"), local("Liberation Serif"), local("Tinos");
+  font-weight: 400;
+  size-adjust: 110.09%;
+  ascent-override: 96.19%;
+  descent-override: 42.06%;
+  line-gap-override: 0%;
+}
+
+/* Sized to Spectral small capitals: the 500 weight sets only small-capital titles. */
+@font-face {
+  font-family: "Spectral Fallback";
+  src: local("Times New Roman"), local("Liberation Serif"), local("Tinos");
+  font-weight: 500;
+  size-adjust: 134.15%;
+  ascent-override: 78.94%;
+  descent-override: 34.51%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Spectral Fallback";
+  src: local("Times New Roman Bold"), local("Liberation Serif Bold"), local("Tinos Bold");
+  font-weight: 600;
+  size-adjust: 105.65%;
+  ascent-override: 100.24%;
+  descent-override: 43.82%;
+  line-gap-override: 0%;
 }

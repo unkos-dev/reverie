@@ -170,7 +170,7 @@ export function ShelfHeader({
   return (
     <header className="flex flex-col gap-4 px-2 py-5">
       <div className="flex min-w-0 items-baseline gap-3">
-        <h1 className="min-w-0 truncate font-sans text-4xl font-extrabold tracking-tight">
+        <h1 className="min-w-0 truncate font-display text-4xl font-extrabold tracking-tight">
           {name}
         </h1>
         {data == null ? null : (

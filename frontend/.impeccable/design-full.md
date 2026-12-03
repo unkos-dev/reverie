@@ -35,30 +35,54 @@ colors:
   danger-monochrome: "#ff8a93"
 typography:
   display:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "2.25rem"
     fontWeight: 800
     lineHeight: 1.111111
     letterSpacing: "-0.025em"
   title:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.5
   body:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.5
   table-cell:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.428571
   label:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "0.75rem"
     fontWeight: 500
+    lineHeight: 1.333333
+  book-title:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "clamp(1.6rem, 1.15rem + 1.8vw, 2.75rem)"
+    fontWeight: 500
+    lineHeight: 1.12
+    letterSpacing: "0.01em"
+    fontFeature: '"smcp"'
+  book-title-long:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "clamp(1.4rem, 1.05rem + 1.5vw, 2.35rem)"
+    fontWeight: 500
+    lineHeight: 1.12
+    letterSpacing: "0.01em"
+    fontFeature: '"smcp"'
+  book-text:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "1.25rem"
+    fontWeight: 400
+    lineHeight: 1.6
+  book-listing:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "0.9375rem"
+    fontWeight: 600
     lineHeight: 1.333333
   metadata:
     fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -157,7 +181,7 @@ The collection supplies the imagery and colour. A floating translucent navigatio
 with compact controls where catalogue density helps and open editorial space where reading and study lead. Covers retain
 their own artwork rather than adopting the interface palette.
 
-Mona Sans carries the interface. Periwinkle marks primary actions, selection, focus, and reading progress. The dark
+Mona Sans carries the interface, and Spectral carries the books' own titles and descriptions. Periwinkle marks primary actions, selection, focus, and reading progress. The dark
 palette places a near-black sheet inside an ink-navy shell; light uses cool pale grounds, and Monochrome uses graphite.
 The interface has no decorative texture. Existing generated covers retain their cloth textures and metallic detail.
 
@@ -206,21 +230,37 @@ These artwork colours do not become interface accents.
 
 ## Typography
 
-Mona Sans is the self-hosted interface family, with system sans-serif fallbacks and tabular figures. JetBrains Mono
-identifies ISBNs, identifiers, and format codes. Satoshi remains in the uppercase wordmark. Author remains in generated
-cover titles, in italic at 600 weight.
+Mona Sans is the self-hosted interface family, with tabular figures. Spectral sets text that belongs to the book: its
+title, subtitle and description, and its title wherever the Library lists it. JetBrains Mono identifies ISBNs,
+identifiers, and format codes. Satoshi remains in the uppercase wordmark. Author remains in generated cover titles, in
+italic at 600 weight. A Library table row carries all three text families: a Spectral title, Mona Sans values and a mono
+ISBN.
+
+Interface text sets no italics. Spectral ships upright at weights 400, 500 and 600, and its small capitals come from the
+`smcp` feature of the 500 weight. JetBrains Mono ships as one variable file covering weights 100 to 800.
+
+Mona Sans and Spectral each fall back first to a local face with `size-adjust` and ascent, descent and line-gap
+overrides, so swapping in the web font keeps line breaks and line boxes. The Mona Sans fallback uses the local fonts
+`Arial`, `Liberation Sans` or `Arimo`; the Spectral fallback uses `Times New Roman`, `Liberation Serif` or `Tinos`. These
+are metric-compatible sets, so one set of overrides fits each. The Spectral 500 fallback matches
+small-capital title widths, and the title turns off small-capital synthesis so the fallback renders in mixed case at
+that width. The Book route starts loading Spectral 500 as navigation begins, before its data arrives.
 
 The Library heading uses the display role. Filter headings use the title role. Table cells and standard buttons use 14px
-text; compact labels and cover metadata use 12px. Cover titles below artwork use 13px Mona Sans at weight 600.
-Generated-cover titles use 14, 17, or 22 SVG units according to line length, within a 240 by 360 viewBox.
+text; compact labels and cover metadata use 12px. Book titles under covers use Spectral at 14px and weight 600; table
+rows and search results use the book-listing role at 15px. Generated-cover titles use 14, 17, or 22 SVG units according
+to line length, within a 240 by 360 viewBox.
 
 Text fields use 16px below the 768px breakpoint and 14px above it. Long table values truncate within their columns.
 
-The Book title uses the display face at `clamp(1.85rem, 1.3rem + 2.2vw, 3.25rem)`, weight 780, 1.06 line height, and
--0.032em tracking, with balanced wrapping and hyphenation. The Metadata tab heading uses the same treatment at
-`clamp(1.35rem, 1.05rem + 1vw, 1.85rem)`. Description prose is 16.5px at 1.7 line height within 65ch; its first
-paragraph is 18.5px in the foreground colour, and later paragraphs are muted. Section headings on the Metadata tab are
-18px at weight 600. The publication imprint, field names, and proposal sources use JetBrains Mono at 11 to 12px.
+The Book title uses the book-title role: Spectral 500 in small capitals, with balanced wrapping and hyphenation. A title
+longer than 50 characters takes the book-title-long size, so a 70-character title holds two lines at 1920px and three at
+390px. The Metadata tab heading uses the same face, tracking and line height at `clamp(1.35rem, 1.05rem + 1vw,
+1.85rem)`. The subtitle is Spectral 400 in the muted colour. Description prose uses the book-text role in the muted
+colour, left-aligned, at about 90 characters a line: a 40em measure at 20px. The measure is counted in characters
+because a `ch` is the width of the zero, and the tabular zero of Mona Sans is about 36% wider than its average letter.
+Section headings on the Metadata tab are 18px at weight 600. The publication imprint, field names, and proposal sources
+use JetBrains Mono at 11 to 12px; field names use weight 500.
 
 **The fluid heading rule.** Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
 
@@ -230,7 +270,7 @@ The desktop shell has a 12px outer inset and a sticky 52px top bar. Its three co
 search in a centre column up to 560px wide, and account controls on the right. The catalogue sheet fills the remaining
 width, without a desktop maximum width.
 
-**The ultrawide measure rule.** Let collection grids and tables use wide displays; cap reading prose at 65 to 75ch and bound study and form layouts to a maximum content width so 3440px viewports stay composed.
+**The ultrawide measure rule.** Let collection grids and tables use wide displays; set reading prose to a measure counted in characters, not `ch`, with Book descriptions at about 90 characters a line; and bound study and form layouts to a maximum content width so 3440px viewports stay composed.
 
 Below 1024px, the top bar keeps the mark, search button, and account control. Primary navigation moves into a floating
 bottom bar. The sheet remains rounded, and shell padding reserves room for the bottom bar. Admin destinations appear in
@@ -407,7 +447,7 @@ cleared field asks for confirmation in the same inline panel as Clear, with a de
 - Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.
 - Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.
 - Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
-- Do cap reading prose at 65 to 75ch and bound study and form views on ultrawide displays while letting collection grids use the width.
+- Do measure reading prose in characters, about 90 a line for Book descriptions, and bound study and form views on ultrawide displays while letting collection grids use the width.
 - Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.
 - Do confirm a field-level destructive action in an inline panel beside the field, not in a modal dialog.
 

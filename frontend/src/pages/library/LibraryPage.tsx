@@ -1318,8 +1318,11 @@ function BookCard({ book: fragment }: Readonly<{ book: BookCard_book$key }>): Re
         />
       </div>
       <div className="flex min-w-0 flex-col gap-1 text-xs">
-        <h3 className="truncate text-[13px] font-semibold text-fg">
-          <Link href={`/b/${book.id}`} className="block truncate text-[13px] font-semibold text-fg">
+        <h3 className="truncate font-book text-sm font-semibold text-fg">
+          <Link
+            href={`/b/${book.id}`}
+            className="block truncate font-book text-sm font-semibold text-fg"
+          >
             {title}
           </Link>
         </h3>
