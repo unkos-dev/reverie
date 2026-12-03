@@ -1031,7 +1031,7 @@ function ReaderOutcome<Retry>({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 transition-opacity duration-200 ease-(--ease-standard) starting:opacity-0 motion-reduce:transition-none",
+        "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 transition-opacity @max-[620px]/book-study:block duration-200 ease-(--ease-standard) starting:opacity-0 motion-reduce:transition-none",
         feedback.state === "saved" && "reader-outcome-leave",
       )}
       style={
@@ -1041,7 +1041,7 @@ function ReaderOutcome<Retry>({
       }
     >
       <p
-        className="flex items-center gap-1.5"
+        className="flex items-center gap-1.5 @max-[620px]/book-study:inline [&>svg]:@max-[620px]/book-study:me-1.5 [&>svg]:@max-[620px]/book-study:inline [&>svg]:@max-[620px]/book-study:align-[-0.15em]"
         role={feedback.state === "error" ? "alert" : "status"}
       >
         {feedback.state === "saving" ? (
@@ -1065,7 +1065,7 @@ function ReaderOutcome<Retry>({
         {feedback.message}
       </p>
       {feedback.state === "error" ? (
-        <div className="flex gap-3">
+        <div className="flex gap-3 @max-[620px]/book-study:ms-2 @max-[620px]/book-study:inline-flex">
           {change !== undefined ? (
             <Button
               variant="link"
