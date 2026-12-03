@@ -3,14 +3,18 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use async_graphql::parser::types::{DocumentOperations, OperationType};
 use async_graphql::{Context, EmptySubscription, ErrorExtensions, Object, Schema};
 use async_graphql_axum::GraphQLResponse;
 use axum::extract::{Extension, State};
+use axum::http::HeaderMap;
+use tower_sessions::Session;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::auth::{middleware::CurrentUser, scope::Scope};
 use crate::error::AppError;
 use crate::extract::ApiJson;
+use crate::security::csrf::verify_session_csrf;
 use crate::state::AppState;
 use id::Kind as _;
 
@@ -596,6 +600,24 @@ struct Service {
     documents: Arc<BTreeMap<String, String>>,
 }
 
+fn is_read_only_query(request: &mut async_graphql::Request) -> bool {
+    let operation_name = request.operation_name.take();
+    // THREAT: Match the executor's operation selection and require CSRF when selection fails.
+    let is_query = request.parsed_query().is_ok_and(|document| {
+        let selected = match (&document.operations, operation_name.as_deref()) {
+            (DocumentOperations::Single(operation), None) => Some(operation),
+            (DocumentOperations::Multiple(operations), Some(name)) => operations.get(name),
+            (DocumentOperations::Multiple(operations), None) if operations.len() == 1 => {
+                operations.values().next()
+            }
+            _ => None,
+        };
+        selected.is_some_and(|operation| operation.node.ty == OperationType::Query)
+    });
+    request.operation_name = operation_name;
+    is_query
+}
+
 #[utoipa::path(
     post, path = "/api/graphql", tag = "graphql",
     request_body = Object,
@@ -609,6 +631,8 @@ async fn execute(
     State(state): State<AppState>,
     Extension(service): Extension<Service>,
     user: CurrentUser,
+    session: Session,
+    headers: HeaderMap,
     ApiJson(envelope): ApiJson<Envelope>,
 ) -> Result<impl axum::response::IntoResponse, AppError> {
     let text = document(&envelope, service.policy, &service.documents)?;
@@ -623,7 +647,10 @@ async fn execute(
     if let Some(name) = envelope.operation_name {
         request = request.operation_name(name);
     }
-    let mut response = service.schema.execute(request).await;
+    if !is_read_only_query(&mut request) {
+        verify_session_csrf(&session, &headers).await?;
+    }
+    let mut response = service.schema.execute(request.data(session)).await;
     for error in &mut response.errors {
         if error.extensions.is_none() {
             let mut extensions = async_graphql::ErrorExtensionValues::default();

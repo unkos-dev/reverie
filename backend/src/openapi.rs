@@ -298,8 +298,8 @@ impl axum::response::IntoResponse for ProblemDetails {
 }
 
 /// The pilot router seeded with [`ApiDoc`] metadata, merging every documented
-/// module that is mounted unconditionally. Built once and consumed in two
-/// ways: [`router()`] takes its runtime [`axum::Router`] half, [`spec_json()`]
+/// HTTP module that is mounted unconditionally. Consumed in two
+/// ways: [`http_router()`] takes its runtime [`axum::Router`] half, [`spec_json()`]
 /// takes its [`OpenApi`] half — so the served routes and the generated spec
 /// are always the same registration.
 ///
@@ -310,9 +310,8 @@ impl axum::response::IntoResponse for ProblemDetails {
 /// splitting. The dual-mounted cover handlers' API half
 /// ([`crate::routes::opds::covers_router`]) is always mounted, so it lives
 /// here with the rest.
-fn pilot_router() -> OpenApiRouter<AppState> {
+fn http_pilot_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .merge(crate::graphql::router())
         .merge(crate::routes::health::router())
         .merge(crate::routes::library::router())
         .merge(crate::routes::suggest::router())
@@ -331,14 +330,13 @@ fn pilot_router() -> OpenApiRouter<AppState> {
         .merge(crate::routes::opds::covers_router())
 }
 
-/// Runtime router for the OpenAPI-documented modules, ready to merge into the
+/// Runtime router for the OpenAPI-documented HTTP modules, ready to merge into the
 /// main router.
 ///
-/// Discards the spec half (see [`spec_json`]). Does NOT include
-/// the OPDS feed routes — `crate::build_router` mounts those separately,
-/// gated on `opds.enabled`.
-pub fn router() -> axum::Router<AppState> {
-    pilot_router().split_for_parts().0
+/// Discards the spec half (see [`spec_json`]). The main router mounts GraphQL
+/// separately and mounts the OPDS feed routes when `opds.enabled` is set.
+pub fn http_router() -> axum::Router<AppState> {
+    http_pilot_router().split_for_parts().0
 }
 
 /// Serialize the OpenAPI document as pretty-printed JSON (trailing newline,
@@ -354,7 +352,8 @@ pub fn router() -> axum::Router<AppState> {
 pub fn spec_json() -> anyhow::Result<String> {
     use anyhow::Context as _;
 
-    let (_, mut api) = pilot_router()
+    let (_, mut api) = http_pilot_router()
+        .merge(crate::graphql::router())
         .merge(crate::routes::opds::openapi_router())
         .split_for_parts();
     ExtractorResponses.modify(&mut api);
