@@ -10,30 +10,19 @@
 //! without failing to build — verified by temporarily removing an annotation
 //! during development.
 
-use std::path::PathBuf;
-
-fn artifact_path() -> PathBuf {
-    // Runtime lookup, not env!(): with a shared cargo target dir a cached
-    // binary can carry a compile-time path from another (possibly deleted)
-    // checkout. Cargo sets the variable for every `cargo test` run.
-    PathBuf::from(
-        std::env::var_os("CARGO_MANIFEST_DIR")
-            .unwrap_or_else(|| panic!("cargo sets CARGO_MANIFEST_DIR")),
-    )
-    .join("openapi.json")
-}
+use std::path::Path;
 
 #[test]
 fn openapi_spec_matches_committed_artifact() {
     let rendered = reverie_api::openapi::spec_json().expect("serialize OpenAPI spec");
-    let path = artifact_path();
+    let path = Path::new("openapi.json");
 
     if std::env::var_os("REGEN").is_some() {
-        std::fs::write(&path, &rendered).expect("write openapi.json");
+        std::fs::write(path, &rendered).expect("write openapi.json");
         return;
     }
 
-    let committed = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    let committed = std::fs::read_to_string(path).unwrap_or_else(|e| {
         panic!(
             "read {} (run `REGEN=1 cargo test --test gen_openapi` to create it): {e}",
             path.display()
@@ -41,8 +30,6 @@ fn openapi_spec_matches_committed_artifact() {
     });
     assert_eq!(
         committed, rendered,
-        "openapi.json is stale — regenerate with `REGEN=1 cargo test --test gen_openapi`; \
-         if regeneration does not converge, the test binary itself is stale (shared target dir): \
-         force a rebuild with `cargo clean -p reverie-api`"
+        "openapi.json is stale — regenerate with `REGEN=1 cargo test --test gen_openapi`"
     );
 }

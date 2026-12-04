@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 #[test]
 fn graphql_schema_matches_committed_artifact() {
@@ -8,9 +8,7 @@ fn graphql_schema_matches_committed_artifact() {
                 .use_space_ident()
                 .include_specified_by(),
         );
-    let path =
-        PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo manifest directory"))
-            .join("schema.graphql");
+    let path = Path::new("schema.graphql");
     if std::env::var_os("REGEN").is_some() {
         std::fs::write(path, rendered).expect("write GraphQL schema");
         return;
