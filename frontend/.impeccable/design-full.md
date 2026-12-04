@@ -350,6 +350,8 @@ fields pair the error boundary with their field message.
 The global focus indicator is a 1.5px accent-text outline with a 5px translucent halo. The table uses a 2px inset cell
 indicator, and links or buttons inside a cell show their own focus indicator.
 
+**The cursor rule.** React Aria action roles use the arrow cursor from one base rule. Links keep the hand cursor, and text inputs keep the I-beam.
+
 ### Navigation and selection
 
 The current page has a raised fill and an identifying outline. Dark bar selections use the translucent bar-raised fill
