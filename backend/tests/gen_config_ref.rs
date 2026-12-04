@@ -6,18 +6,7 @@
 //! `cargo sqlx prepare --check`. `REGEN=1` rewrites the artifact instead of
 //! asserting (`REGEN=1 cargo test --test gen_config_ref`).
 
-use std::path::PathBuf;
-
-fn artifact_path() -> PathBuf {
-    // Runtime lookup, not env!(): with a shared cargo target dir a cached
-    // binary can carry a compile-time path from another (possibly deleted)
-    // checkout. Cargo sets the variable for every `cargo test` run.
-    PathBuf::from(
-        std::env::var_os("CARGO_MANIFEST_DIR")
-            .unwrap_or_else(|| panic!("cargo sets CARGO_MANIFEST_DIR")),
-    )
-    .join("../website/src/content/docs/reference/configuration.mdx")
-}
+use std::path::Path;
 
 fn row<'a>(md: &'a str, var: &str) -> &'a str {
     let prefix = format!("| `{var}` |");
@@ -29,17 +18,17 @@ fn row<'a>(md: &'a str, var: &str) -> &'a str {
 #[test]
 fn config_reference_matches_committed_artifact() {
     let rendered = reverie_api::config::reference_markdown().expect("render config reference");
-    let path = artifact_path();
+    let path = Path::new("../website/src/content/docs/reference/configuration.mdx");
 
     if std::env::var_os("REGEN").is_some() {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).expect("create reference directory");
         }
-        std::fs::write(&path, &rendered).expect("write config reference");
+        std::fs::write(path, &rendered).expect("write config reference");
         return;
     }
 
-    let committed = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+    let committed = std::fs::read_to_string(path).unwrap_or_else(|e| {
         panic!(
             "read {} (run `REGEN=1 cargo test --test gen_config_ref` to create it): {e}",
             path.display()
@@ -47,9 +36,7 @@ fn config_reference_matches_committed_artifact() {
     });
     assert_eq!(
         committed, rendered,
-        "config reference is stale — regenerate with `REGEN=1 cargo test --test gen_config_ref`; \
-         if regeneration does not converge, the test binary itself is stale (shared target dir): \
-         force a rebuild with `cargo clean -p reverie-api`"
+        "config reference is stale — regenerate with `REGEN=1 cargo test --test gen_config_ref`"
     );
 }
 
