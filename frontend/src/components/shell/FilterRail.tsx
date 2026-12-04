@@ -574,7 +574,7 @@ function ShelfSection({
           <ListBoxItem
             id={option.id}
             textValue={option.name}
-            className="text-fg-muted hover:bg-surface hover:text-fg data-selected:bg-surface data-selected:text-fg flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 outline-none transition-colors"
+            className="text-fg-muted hover:bg-surface hover:text-fg data-selected:bg-surface data-selected:text-fg flex w-full items-center gap-2 rounded-md px-2 py-1.5 outline-none transition-colors"
           >
             {({ isSelected }) => (
               <>

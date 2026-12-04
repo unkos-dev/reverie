@@ -666,7 +666,7 @@ function SortMenuSection({
 }
 
 const MENU_ITEM =
-  "text-fg flex cursor-default items-center rounded-md px-2.5 py-1.5 text-sm outline-none data-focused:bg-surface-2";
+  "text-fg flex items-center rounded-md px-2.5 py-1.5 text-sm outline-none data-focused:bg-surface-2";
 
 type Props = {
   scrollRef?: (element: HTMLTableElement | null) => void;
@@ -894,7 +894,7 @@ export function LibraryTable({
                       textValue={book.metadata.title}
                       columns={columns}
                       dependencies={[edits.pendingCells, edits.savedCells]}
-                      className="group/row text-fg data-hovered:bg-surface data-selected:bg-accent-soft [height:inherit] [width:inherit] cursor-default outline-none"
+                      className="group/row text-fg data-hovered:bg-surface data-selected:bg-accent-soft [height:inherit] [width:inherit] outline-none"
                     >
                       {(column) => (
                         <Cell

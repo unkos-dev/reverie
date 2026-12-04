@@ -59,7 +59,7 @@ function SelectItem({
       textValue={textValue ?? (typeof children === "string" ? children : undefined)}
       data-slot="select-item"
       className={cn(
-        "flex cursor-default items-center gap-2 rounded-[9px] px-2 py-1.5 text-sm outline-none data-focused:bg-surface-2 data-hovered:bg-surface-2 data-pressed:bg-surface-3 data-disabled:opacity-50",
+        "flex items-center gap-2 rounded-[9px] px-2 py-1.5 text-sm outline-none data-focused:bg-surface-2 data-hovered:bg-surface-2 data-pressed:bg-surface-3 data-disabled:opacity-50",
         typeof className === "string" ? className : undefined,
       )}
       {...props}

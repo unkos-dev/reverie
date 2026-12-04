@@ -1121,7 +1121,7 @@ export function StatusCell({
               id={option.id}
               textValue={option.label}
               className={cn(
-                "group/option text-fg flex cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-focused:bg-surface-2",
+                "group/option text-fg flex items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-focused:bg-surface-2",
                 option.id === "none" && "border-border mt-1 border-t pt-2.5 text-fg-muted",
               )}
             >
