@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-02T05:14:54+00:00",
+  "generatedAt": "2026-12-03T22:35:04+00:00",
   "title": "Design System: Reverie",
   "extensions": {
     "colorMeta": {
@@ -276,6 +276,22 @@
         "displayName": "Label",
         "purpose": "Compact labels and metadata beside book artwork."
       },
+      "book-title": {
+        "displayName": "Book title",
+        "purpose": "The Book page title in Spectral small capitals; the Metadata heading uses the same face."
+      },
+      "book-title-long": {
+        "displayName": "Long book title",
+        "purpose": "Book page titles over 50 characters, one step smaller."
+      },
+      "book-text": {
+        "displayName": "Book text",
+        "purpose": "Book subtitles and descriptions, muted, about 90 characters a line."
+      },
+      "book-listing": {
+        "displayName": "Listing title",
+        "purpose": "Book titles in Library table rows and search results, and at 14px under covers."
+      },
       "metadata": {
         "displayName": "Technical metadata",
         "purpose": "ISBNs, identifiers, and format codes."
@@ -456,7 +472,7 @@
   ],
   "narrative": {
     "northStar": "The book collection",
-    "overview": "The collection supplies the imagery and colour. A floating translucent navigation bar sits above flat resting views,\nwith compact controls where catalogue density helps and open editorial space where reading and study lead. Covers retain\ntheir own artwork rather than adopting the interface palette.\n\nMona Sans carries the interface. Periwinkle marks primary actions, selection, focus, and reading progress. The dark\npalette places a near-black sheet inside an ink-navy shell; light uses cool pale grounds, and Monochrome uses graphite.\nThe interface has no decorative texture. Existing generated covers retain their cloth textures and metallic detail.",
+    "overview": "The collection supplies the imagery and colour. A floating translucent navigation bar sits above flat resting views,\nwith compact controls where catalogue density helps and open editorial space where reading and study lead. Covers retain\ntheir own artwork rather than adopting the interface palette.\n\nMona Sans carries the interface, and Spectral carries the books' own titles and descriptions. Periwinkle marks primary actions, selection, focus, and reading progress. The dark\npalette places a near-black sheet inside an ink-navy shell; light uses cool pale grounds, and Monochrome uses graphite.\nThe interface has no decorative texture. Existing generated covers retain their cloth textures and metallic detail.",
     "keyCharacteristics": [
       "Flat resting content beneath single-depth translucent floating chrome.",
       "Tonal steps, spacing, and typographic scale rather than nested bordered cards.",
@@ -476,7 +492,7 @@
       },
       {
         "name": "The ultrawide measure rule",
-        "body": "Let collection grids and tables use wide displays; cap reading prose at 65 to 75ch and bound study and form layouts to a maximum content width so 3440px viewports stay composed.",
+        "body": "Let collection grids and tables use wide displays; set reading prose to a measure counted in characters, not `ch`, with Book descriptions at about 90 characters a line; and bound study and form layouts to a maximum content width so 3440px viewports stay composed.",
         "section": "layout"
       },
       {
@@ -501,7 +517,7 @@
       "Do separate resting groups with spacing, tonal steps, and scale; reserve shadows for floating chrome and media.",
       "Do keep translucent chrome single-depth above flat content with AA Regular or heavier text, falling back to an opaque surface token under reduced transparency.",
       "Do scale new display and section headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.",
-      "Do cap reading prose at 65 to 75ch and bound study and form views on ultrawide displays while letting collection grids use the width.",
+      "Do measure reading prose in characters, about 90 a line for Book descriptions, and bound study and form views on ultrawide displays while letting collection grids use the width.",
       "Do animate only for state changes or spatial origin, keeping feedback local and honouring reduced motion.",
       "Do confirm a field-level destructive action in an inline panel beside the field, not in a modal dialog."
     ],

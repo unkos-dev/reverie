@@ -222,7 +222,7 @@ function SearchResult({ hit }: Readonly<{ hit: CommandPalette_hit$key }>): React
       className="cursor-default rounded-md px-2 py-1.5 outline-none data-focused:bg-muted"
     >
       <Text slot="label">
-        <span className="block text-sm font-medium">{work.title}</span>{" "}
+        <span className="block font-book text-[0.9375rem] font-semibold">{work.title}</span>{" "}
         <span className="block text-xs text-fg-muted">
           {work.authors.edges.map(({ node }) => node.name).join(", ")}
         </span>

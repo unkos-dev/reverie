@@ -29,8 +29,10 @@
   --color-fg-on-danger: var(--fg-on-danger);
   --color-hover: var(--surface-2);
   --color-overlay: var(--overlay);
-  --font-display: "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-body: "Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display:
+    "Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-book: "Spectral", "Spectral Fallback", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-xl: 18px;
   --color-shell: var(--shell-ground);

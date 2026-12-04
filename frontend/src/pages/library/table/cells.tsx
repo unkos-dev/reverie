@@ -239,7 +239,7 @@ function EmptyValue({ field }: Readonly<{ field: string }>): ReactElement {
 }
 
 function PendingValue({ text }: Readonly<{ text: string }>): ReactElement {
-  return <span className="text-fg-muted italic">{text === "unset" ? "Clearing…" : text}</span>;
+  return <span className="text-fg-muted">{text === "unset" ? "Clearing…" : text}</span>;
 }
 
 const lockMutation = graphql`
@@ -695,14 +695,17 @@ export function TitleCell({
           <Link
             href={`/b/${book.id}`}
             onKeyDown={marks?.locked === true ? undefined : editKeys(editor.open, true)}
-            className="text-fg decoration-accent-text/60 data-hovered:underline flex min-h-6 w-full min-w-0 items-center justify-start text-left text-sm leading-5 font-medium underline-offset-[3px] outline-none"
+            className="text-fg decoration-accent-text/60 data-hovered:underline flex min-h-6 w-full min-w-0 items-center justify-start text-left font-book text-[0.9375rem] leading-5 font-semibold underline-offset-[3px] outline-none"
           >
             <span className="min-w-0 truncate">{book.title}</span>
           </Link>
         ) : (
           <span
             aria-busy="true"
-            className={cn("flex min-h-6 items-center text-sm leading-5", WRAP)}
+            className={cn(
+              "flex min-h-6 items-center font-book text-[0.9375rem] leading-5 font-semibold",
+              WRAP,
+            )}
           >
             <PendingValue text={state.pending} />
           </span>

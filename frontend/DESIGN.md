@@ -35,30 +35,54 @@ colors:
   danger-monochrome: "#ff8a93"
 typography:
   display:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "2.25rem"
     fontWeight: 800
     lineHeight: 1.111111
     letterSpacing: "-0.025em"
   title:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.5
   body:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.5
   table-cell:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.428571
   label:
-    fontFamily: '"Mona Sans", system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontFamily: '"Mona Sans", "Mona Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: "0.75rem"
     fontWeight: 500
+    lineHeight: 1.333333
+  book-title:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "clamp(1.6rem, 1.15rem + 1.8vw, 2.75rem)"
+    fontWeight: 500
+    lineHeight: 1.12
+    letterSpacing: "0.01em"
+    fontFeature: '"smcp"'
+  book-title-long:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "clamp(1.4rem, 1.05rem + 1.5vw, 2.35rem)"
+    fontWeight: 500
+    lineHeight: 1.12
+    letterSpacing: "0.01em"
+    fontFeature: '"smcp"'
+  book-text:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "1.25rem"
+    fontWeight: 400
+    lineHeight: 1.6
+  book-listing:
+    fontFamily: '"Spectral", "Spectral Fallback", serif'
+    fontSize: "0.9375rem"
+    fontWeight: 600
     lineHeight: 1.333333
   metadata:
     fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -152,14 +176,14 @@ components:
 <!-- impeccable:design-map -->
 Name: Reverie
 Colors: primary: accent var(--accent); neutral: shell var(--shell-ground); error: danger var(--danger); primary: accent-soft var(--accent-soft); primary: accent-strong var(--accent-strong) (+26 more in the sidecar)
-Fonts: Mona Sans (display, title, body, table-cell, label); JetBrains Mono (metadata); Satoshi Variable (wordmark); Author Variable (cover-title)
+Fonts: Mona Sans (display, title, body, table-cell, label); Spectral (book-title, book-title-long, book-text, book-listing); JetBrains Mono (metadata); Satoshi Variable (wordmark); Author Variable (cover-title)
 Spacing: 1 4px, 2 8px, 3 12px, 4 16px, 5 20px, 6 24px
 Radius: sm 9px, md 12px, lg 16px, xl 18px
 North Star: "The book collection".
 Rules:
 - The semantic colour rule. Interface elements use semantic roles; fixed artwork keeps its own palette.
 - The fluid heading rule. Scale new headings with `clamp()` (positive `rem` intercept, max at most 2.5 times min) and verify at 200% zoom.
-- The ultrawide measure rule. Let collection grids and tables use wide displays; cap reading prose at 65 to 75ch and bound study and form layouts to a maximum content width so 3440px viewports stay composed.
+- The ultrawide measure rule. Let collection grids and tables use wide displays; set reading prose to a measure counted in characters, not `ch`, with Book descriptions at about 90 characters a line; and bound study and form layouts to a maximum content width so 3440px viewports stay composed.
 - The floating depth rule. Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
 - The single-depth glass rule. Keep translucent floating chrome single-depth with AA Regular or heavier text, falling back to an opaque surface token under `prefers-reduced-transparency`.
 - The purposeful motion rule. Animate only for state or spatial origin, and honour reduced motion.

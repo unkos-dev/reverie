@@ -184,6 +184,7 @@ build: relay-check
 font-integrity:
     cd fontshare/files && sha256sum -c SHA256SUMS
     cd mona-sans/files && sha256sum -c SHA256SUMS
+    cd spectral/files && sha256sum -c SHA256SUMS
 
 # Locally-runnable verify set: lint + format check (a11y excluded).
 [group('js')]

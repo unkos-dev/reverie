@@ -29,6 +29,7 @@ export async function loader({
 }: LoaderFunctionArgs): Promise<BookRouteData | null> {
   const id = params.id;
   if (id === undefined) throw new Response("Not found", { status: 404 });
+  void document.fonts.load('500 1em "Spectral"');
   const tab = BookTabSchema.parse(new URL(request.url).searchParams.get("tab") ?? undefined);
   await confirmActiveAccount(request.signal);
   const account = currentConfirmedAccount();

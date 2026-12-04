@@ -404,7 +404,7 @@ export function VersionsTab({
             )}
           </div>
           <div className="min-w-0">
-            <h1 className="font-display text-fg text-[clamp(1.35rem,1.05rem+1vw,1.85rem)] leading-[1.06] font-[780] tracking-[-0.032em] text-balance wrap-break-word">
+            <h1 className="font-book text-fg font-medium leading-[1.12] tracking-[0.01em] [font-variant-caps:small-caps] [font-synthesis-small-caps:none] text-balance wrap-break-word text-[clamp(1.35rem,1.05rem+1vw,1.85rem)]">
               {title}
             </h1>
             <p className="text-fg-muted mt-1 text-sm text-balance wrap-break-word">
@@ -827,7 +827,7 @@ function FieldGroup({
         </h3>
         {canonical === undefined ? null : (
           <p className="text-fg col-span-2 row-start-2 text-sm leading-[1.45] wrap-break-word min-[641px]:col-span-1 min-[641px]:row-start-auto">
-            {canonical ?? <em className="text-fg-muted">Unset</em>}
+            {canonical ?? <span className="text-fg-muted">Unset</span>}
           </p>
         )}
         <div className="col-start-2 row-start-1 grid grid-cols-[auto_48px] items-center justify-items-end gap-1 min-[641px]:col-start-3">

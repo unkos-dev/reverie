@@ -1,8 +1,9 @@
 # Reverie · Fontshare fonts (self-hosted)
 
 **Author Variable** supplies generated-cover lettering and **Satoshi Variable** supplies the wordmark. Both are from
-Indian Type Foundry, distributed via [Fontshare](https://www.fontshare.com). **JetBrains Mono** Regular supplies
-metadata such as ISBNs, IDs and format codes. [Mona Sans](../mona-sans/README.md) supplies application text.
+Indian Type Foundry, distributed via [Fontshare](https://www.fontshare.com). **JetBrains Mono** variable (weights 100 to
+800) supplies metadata such as ISBNs, IDs and format codes. [Mona Sans](../mona-sans/README.md) supplies application
+text, and [Spectral](../spectral/README.md) supplies book titles and descriptions.
 
 The variable woff2 files in `files/` are committed into this open-source repository. Integrity is verified by
 `SHA256SUMS` in the same directory: `cd files && sha256sum -c SHA256SUMS`.
@@ -64,9 +65,11 @@ cd frontend/public/fonts/fontshare/files && sha256sum -c SHA256SUMS
 If a font needs refreshing (foundry update, italic axis added, JetBrains Mono version bump):
 
 1. Pull the per-font zip from `https://api.fontshare.com/v2/fonts/download/{author,satoshi}`.
-2. Extract `WEB/fonts/<Family>-Variable.woff2` and `WEB/fonts/<Family>-VariableItalic.woff2` into `files/`.
-3. Pull JetBrains Mono Regular from
-   `https://github.com/JetBrains/JetBrainsMono/raw/master/fonts/webfonts/JetBrainsMono-Regular.woff2`.
+2. Extract `WEB/fonts/<Family>-Variable.woff2` into `files/`, and `WEB/fonts/Author-VariableItalic.woff2` for the italic
+   cover titles.
+3. Pull the JetBrains Mono variable font from
+   `https://github.com/JetBrains/JetBrainsMono/raw/master/fonts/webfonts/JetBrainsMono[wght].woff2` and save it as
+   `files/JetBrainsMono-Variable.woff2`.
 4. Re-derive `SHA256SUMS` (one command above).
 5. Verify `sha256sum -c SHA256SUMS` is OK.
 

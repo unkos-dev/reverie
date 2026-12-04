@@ -442,11 +442,19 @@ function BookInformation({
       <DetailCover book={data} reading={data} title={title} authors={authors} />
       <div className="@container/book-study min-w-0 max-w-[904px]">
         <header>
-          <h1 className="font-display text-fg text-[clamp(1.85rem,1.3rem+2.2vw,3.25rem)] leading-[1.06] font-[780] tracking-[-0.032em] text-balance wrap-break-word hyphens-auto">
+          <h1
+            className={cn(
+              "font-book text-fg font-medium tracking-[0.01em] [font-variant-caps:small-caps] [font-synthesis-small-caps:none] text-balance wrap-break-word hyphens-auto",
+              title.length > 50
+                ? "text-[clamp(1.4rem,1.05rem+1.5vw,2.35rem)]"
+                : "text-[clamp(1.6rem,1.15rem+1.8vw,2.75rem)]",
+              "leading-[1.12]",
+            )}
+          >
             {title}
           </h1>
           {subtitle ? (
-            <p className="text-fg-muted mt-2.5 max-w-[58ch] text-[clamp(1rem,0.92rem+0.35vw,1.1875rem)] leading-[1.42] text-balance wrap-break-word">
+            <p className="font-book text-fg-muted mt-2.5 max-w-[58ch] text-[clamp(1rem,0.92rem+0.35vw,1.1875rem)] leading-[1.42] text-balance wrap-break-word">
               {subtitle}
             </p>
           ) : null}
@@ -1414,7 +1422,7 @@ function OverviewTab({
     <>
       <section aria-label="Description" className="mt-[clamp(28px,3.5vw,44px)]">
         {paragraphs.length > 0 ? (
-          <div className="text-fg-muted max-w-[65ch] space-y-[1.15em] text-[1.03125rem] leading-[1.7]">
+          <div className="font-book text-fg-muted max-w-[40em] space-y-[1.15em] text-[1.25rem] leading-[1.6]">
             {paragraphs.map((paragraph, index) => (
               <p key={`${String(index)}:${paragraph}`} className="text-pretty wrap-break-word">
                 {paragraph}
