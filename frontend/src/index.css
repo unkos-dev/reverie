@@ -2,6 +2,23 @@
 @import "./styles/fonts.css";
 @import "./styles/motion.css";
 
+@layer base {
+  :where(
+    [role="button"],
+    [role="tab"],
+    [role="option"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="row"],
+    [role="gridcell"],
+    [role="columnheader"],
+    [role="rowheader"]
+  ):not(a, button) {
+    cursor: default;
+  }
+}
+
 html:has([data-slot="book-page"]) {
   scroll-padding-top: 84px;
 }

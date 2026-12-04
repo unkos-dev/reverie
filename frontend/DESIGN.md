@@ -187,6 +187,7 @@ Rules:
 - The floating depth rule. Keep resting content flat via spacing and tone; reserve shadows for chrome and media.
 - The single-depth glass rule. Keep translucent floating chrome single-depth with AA Regular or heavier text, falling back to an opaque surface token under `prefers-reduced-transparency`.
 - The purposeful motion rule. Animate only for state or spatial origin, and honour reduced motion.
+- The cursor rule. React Aria action roles use the arrow cursor from one base rule. Links keep the hand cursor, and text inputs keep the I-beam.
 Don't:
 - Don't apply the generated covers' decorative texture or metallic detail to interface controls.
 - Don't use the error hue as a general attention accent.

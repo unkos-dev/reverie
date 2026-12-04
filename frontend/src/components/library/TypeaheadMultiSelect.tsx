@@ -274,7 +274,7 @@ export function TypeaheadMultiSelect({
             <ListBoxItem
               id={keyFor(item)}
               textValue={item.value}
-              className="cursor-default rounded-md px-2 py-1.5 text-sm outline-none data-focused:bg-muted data-selected:font-semibold data-disabled:opacity-50"
+              className="rounded-md px-2 py-1.5 text-sm outline-none data-focused:bg-muted data-selected:font-semibold data-disabled:opacity-50"
             >
               {item.value}
             </ListBoxItem>
