@@ -168,7 +168,7 @@ const LibraryPageQuery = graphql`
   }
 `;
 
-void graphql`
+export const LibraryPageCountsRefreshQuery = graphql`
   query LibraryPageCountsRefreshQuery($shelfIds: [ID!]!, $filter: BooksFilter) @throwOnFieldError {
     librarySummary(shelfIds: $shelfIds) {
       ...ShelfHeader_summary
