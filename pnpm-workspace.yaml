@@ -56,6 +56,3 @@ overrides:
   vitest@*: "catalog:"
   form-data: "4.0.6"
   "minimatch@10": "11.0.10"
-
-patchedDependencies:
-  react-aria@3.53.1: frontend/patches/react-aria@3.53.1.patch
