@@ -1385,6 +1385,80 @@ function ReadingDates({
   );
 }
 
+const DESCRIPTION_LINE_LIMIT = 6;
+
+function descriptionCut(prose: HTMLElement): number | null {
+  const top = prose.getBoundingClientRect().top;
+  const range = document.createRange();
+  const lineBottoms: number[] = [];
+  for (const paragraph of prose.children) {
+    range.selectNodeContents(paragraph);
+    for (const rect of range.getClientRects()) {
+      const bottom = rect.bottom - top;
+      if (lineBottoms.every((seen) => Math.abs(seen - bottom) > 1)) lineBottoms.push(bottom);
+    }
+  }
+  return lineBottoms.length > DESCRIPTION_LINE_LIMIT
+    ? (lineBottoms[DESCRIPTION_LINE_LIMIT - 1] ?? null)
+    : null;
+}
+
+function BookDescription({ paragraphs }: Readonly<{ paragraphs: string[] }>): ReactElement {
+  const proseId = useId();
+  const proseRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [cut, setCut] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    const prose = proseRef.current;
+    if (prose === null) return;
+    const observer = new ResizeObserver(() => {
+      setCut(descriptionCut(prose));
+    });
+    observer.observe(prose);
+    for (const paragraph of prose.children) observer.observe(paragraph);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  const overflows = cut != null;
+  return (
+    <>
+      <div
+        ref={proseRef}
+        id={proseId}
+        style={overflows && !expanded ? { maxHeight: cut } : undefined}
+        className={cn(
+          "font-book text-fg-muted max-w-[40em] space-y-[1.15em] text-[1.25rem] leading-[1.6]",
+          !expanded && "overflow-hidden",
+          cut === undefined && "max-h-[9.6em]",
+          overflows &&
+            !expanded &&
+            "[mask-image:linear-gradient(to_bottom,black_calc(100%-1.6em),transparent)]",
+        )}
+      >
+        {paragraphs.map((paragraph, index) => (
+          <p key={`${String(index)}:${paragraph}`} className="text-pretty wrap-break-word">
+            {paragraph}
+          </p>
+        ))}
+      </div>
+      {overflows ? (
+        <Button
+          variant="link"
+          className="mt-2 h-auto border-0 px-0 underline"
+          aria-controls={proseId}
+          aria-expanded={expanded}
+          onPress={() => {
+            setExpanded((value) => !value);
+          }}
+        >
+          {expanded ? "Show less" : "Show more"}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 function OverviewTab({
   book,
   shelves,
@@ -1422,13 +1496,7 @@ function OverviewTab({
     <>
       <section aria-label="Description" className="mt-[clamp(28px,3.5vw,44px)]">
         {paragraphs.length > 0 ? (
-          <div className="font-book text-fg-muted max-w-[40em] space-y-[1.15em] text-[1.25rem] leading-[1.6]">
-            {paragraphs.map((paragraph, index) => (
-              <p key={`${String(index)}:${paragraph}`} className="text-pretty wrap-break-word">
-                {paragraph}
-              </p>
-            ))}
-          </div>
+          <BookDescription key={paragraphs.join("\n\n")} paragraphs={paragraphs} />
         ) : (
           <div className="text-fg-muted flex flex-wrap items-baseline gap-x-3.5 gap-y-2 py-3 text-[0.95rem]">
             <p>No description recorded for this book.</p>

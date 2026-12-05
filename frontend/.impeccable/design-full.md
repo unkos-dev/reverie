@@ -422,9 +422,15 @@ apart; hover previews change at once. A result takes the place of the explanatio
 the strip keeps its height; its icon scales in, and a success holds for 2.5 seconds before it fades. A changed shelf count slides
 into its badge.
 
-Below the strip, recorded reading dates sit in a muted 12px row. The description follows. Below a hairline rule, the
-publication imprint (publisher, year, pages, language, and format) runs as one muted JetBrains Mono line with faint
-slash separators, then shelf memberships as soft-accent pills with 16px corners, and tags as outline badges.
+Below the strip, recorded reading dates sit in a muted 12px row. The description follows. A description longer than six
+lines shows its first six, the last fading out, with a Show more link button below that reveals the rest and becomes
+Show less. A description of six lines or fewer has no button. The full text stays in the page, and the button reports
+whether it is expanded. Below a hairline rule, the publication imprint (publisher, year, pages, language, and format)
+runs as one muted JetBrains Mono line with faint slash separators, then shelf memberships as soft-accent pills with 16px
+corners, and tags as outline badges.
+
+More by the same author belongs full width below the Overview's cover and study columns, separate from the other
+editions on the Metadata tab. Its detailed design comes with the section itself.
 
 ### Book metadata and edit sheet
 
