@@ -5,7 +5,7 @@
 ## Requirements
 
 - [REV-REQ-0051](requirements/0051-automated-enrichment-fills-only-an-empty-unlocked-auto-fill-field.md): Automated enrichment fills only an empty, unlocked, auto-fill field
-- [REV-REQ-0052](requirements/0052-a-canonical-metadata-change-enqueues-exactly-one-writeback-in-the-same-transaction.md): A canonical metadata change enqueues exactly one writeback in the same transaction
+- [REV-REQ-0052](requirements/0052-metadata-writeback-preserves-committed-changes.md): Metadata writeback preserves committed changes
 - [REV-REQ-0053](requirements/0053-at-most-one-writeback-rewrites-a-manifestation-s-file-at-a-time.md): At most one writeback rewrites a manifestation's file at a time
 - [REV-REQ-0054](requirements/0054-a-writeback-leaves-the-file-rewritten-and-validating-no-worse-or-untouched.md): A writeback leaves the file rewritten and validating no worse, or untouched
 - [REV-REQ-0055](requirements/0055-a-metadata-patch-never-removes-a-work-s-last-author.md): A metadata patch never removes a work's last author
@@ -13,6 +13,7 @@
 - [REV-REQ-0072](requirements/0072-canonical-isbn-values-are-structurally-valid.md): Canonical ISBN values are structurally valid
 - [REV-REQ-0073](requirements/0073-canonical-isbn-formats-remain-independent.md): Canonical ISBN formats remain independent
 - [REV-REQ-0078](requirements/0078-a-timed-out-enrichment-run-releases-its-claim-safely.md): A timed-out enrichment run releases its claim safely
+- [REV-REQ-0102](requirements/0102-canonical-title-and-language-admission-preserves-epub-requirements.md): Canonical title and language admission preserves EPUB requirements
 
 ## Designs
 

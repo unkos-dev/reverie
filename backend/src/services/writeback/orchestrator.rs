@@ -270,16 +270,21 @@ pub(super) async fn blocking_phase<T: Send + 'static>(
 }
 
 fn metadata_target(snap: &JobSnapshot) -> Target<'_> {
+    if snap.reason != JobReason::Metadata {
+        return Target::default();
+    }
+    let selected = |field| snap.field_name.as_deref() == Some(field);
     Target {
-        title: snap.title.as_deref(),
-        subtitle: snap.subtitle.as_deref(),
-        description: snap.description.as_deref(),
-        language: snap.language.as_deref(),
-        publisher: snap.publisher.as_deref(),
-        pub_date: (snap.field_name.as_deref() == Some("pub_date"))
-            .then_some(snap.pub_date.as_deref()),
-        isbn_10: (snap.field_name.as_deref() == Some("isbn_10")).then_some(snap.isbn_10.as_deref()),
-        isbn_13: (snap.field_name.as_deref() == Some("isbn_13")).then_some(snap.isbn_13.as_deref()),
+        title: selected("title").then_some(snap.title.as_deref()).flatten(),
+        subtitle: selected("subtitle").then_some(snap.subtitle.as_deref()),
+        description: selected("description").then_some(snap.description.as_deref()),
+        language: selected("language")
+            .then_some(snap.language.as_deref())
+            .flatten(),
+        publisher: selected("publisher").then_some(snap.publisher.as_deref()),
+        pub_date: selected("pub_date").then_some(snap.pub_date.as_deref()),
+        isbn_10: selected("isbn_10").then_some(snap.isbn_10.as_deref()),
+        isbn_13: selected("isbn_13").then_some(snap.isbn_13.as_deref()),
         series: None,
     }
 }
@@ -828,7 +833,7 @@ fn move_cover_sidecar(files: &LibraryFiles, cover: &PendingCover) -> Result<(), 
     clippy::let_underscore_must_use,
     reason = "test code: discarding fmt::Write result on String in test helper is intentional; fmt::Write on String is infallible"
 )]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -913,7 +918,9 @@ mod tests {
 
     use crate::test_support::db::{ingestion_pool_for, writeback_pool_for};
 
-    fn test_config(library: &Path) -> (Config, crate::services::files::LibraryFiles) {
+    pub(in crate::services::writeback) fn test_config(
+        library: &Path,
+    ) -> (Config, crate::services::files::LibraryFiles) {
         let (storage_config, files) = crate::test_support::test_storage_config(
             Some(library),
             crate::models::storage_library::LibraryId::from_uuid(uuid::Uuid::new_v4()),
@@ -999,7 +1006,7 @@ mod tests {
         make_fixture_epub_with_metadata(title, "")
     }
 
-    fn make_fixture_epub_with_metadata(
+    pub(in crate::services::writeback) fn make_fixture_epub_with_metadata(
         title: &str,
         metadata: &str,
     ) -> (tempfile::TempDir, std::path::PathBuf) {
@@ -1051,7 +1058,7 @@ mod tests {
         (dir, path)
     }
 
-    fn initial_hex_sha256(bytes: &[u8]) -> String {
+    pub(in crate::services::writeback) fn initial_hex_sha256(bytes: &[u8]) -> String {
         let d = Sha256::digest(bytes);
         let mut s = String::with_capacity(64);
         for b in d {
@@ -1061,7 +1068,7 @@ mod tests {
         s
     }
 
-    async fn insert_fixture(
+    pub(in crate::services::writeback) async fn insert_fixture(
         ing_pool: &PgPool,
         marker: &str,
         file_path: &str,
@@ -1181,7 +1188,7 @@ mod tests {
             &config.ingestion_path,
         )
         .unwrap();
-        let job = sqlx::query_scalar!("INSERT INTO writeback_jobs (manifestation_id, reason) VALUES ($1, 'metadata') RETURNING id", id).fetch_one(&pool).await.unwrap();
+        let job = sqlx::query_scalar!("INSERT INTO writeback_jobs (manifestation_id, reason, field_name) VALUES ($1, 'metadata', 'title') RETURNING id", id).fetch_one(&pool).await.unwrap();
         assert_eq!(
             super::super::queue::claim_next(&wb)
                 .await
@@ -1406,7 +1413,7 @@ mod tests {
         .execute(&ing)
         .await
         .unwrap();
-        let job = sqlx::query_scalar!("INSERT INTO writeback_jobs (manifestation_id, reason) VALUES ($1, 'metadata') RETURNING id", id).fetch_one(&ing).await.unwrap();
+        let job = sqlx::query_scalar!("INSERT INTO writeback_jobs (manifestation_id, reason, field_name) VALUES ($1, 'metadata', 'title') RETURNING id", id).fetch_one(&ing).await.unwrap();
         let semaphore = Arc::new(tokio::sync::Semaphore::new(1));
         let outcome = super::run_once(
             &app,
@@ -1579,6 +1586,18 @@ mod tests {
         let (_, basic) = crate::test_support::db::create_admin_and_basic_auth(&app).await;
         let server = crate::test_support::db::server_with_real_pools(&app, &ing);
         let resource = format!("/api/v1/books/{id}/metadata");
+        // REV-REQ-0052 criteria 1, 3 and 5.
+        let current = server
+            .get(&resource)
+            .add_header(AUTHORIZATION, basic.clone())
+            .await;
+        let queued = server
+            .patch(&resource)
+            .add_header(AUTHORIZATION, basic.clone())
+            .add_header(IF_MATCH, current.headers().get("etag").unwrap().clone())
+            .json(&serde_json::json!({"pub_date": "2024"}))
+            .await;
+        assert_eq!(queued.status_code(), StatusCode::OK);
         for (index, (patch, expected, field)) in [
             (
                 serde_json::json!({"pub_date": "2024-06"}),
@@ -1613,8 +1632,11 @@ mod tests {
                 response.text()
             );
             let jobs = sqlx::query!("SELECT id, field_name FROM writeback_jobs WHERE manifestation_id = $1 ORDER BY created_at, id", id).fetch_all(&ing).await.unwrap();
-            assert_eq!(jobs.len(), index + 1);
-            let job = jobs.last().unwrap();
+            let job = if index == 0 {
+                jobs.first().unwrap()
+            } else {
+                jobs.last().unwrap()
+            };
             assert_eq!(job.field_name.as_deref(), Some(field));
             let canonical = sqlx::query!(
                 "SELECT pub_date, pub_date_version_id FROM manifestations WHERE id = $1",
@@ -1695,8 +1717,8 @@ mod tests {
         .unwrap();
 
         let job_id = sqlx::query_scalar!(
-            "INSERT INTO writeback_jobs (manifestation_id, reason) \
-             VALUES ($1, 'metadata') RETURNING id",
+            "INSERT INTO writeback_jobs (manifestation_id, reason, field_name) \
+             VALUES ($1, 'metadata', 'title') RETURNING id",
             m_id,
         )
         .fetch_one(&ing_pool)
@@ -1772,7 +1794,7 @@ mod tests {
         .await
         .unwrap();
         let j1 = sqlx::query_scalar!(
-            "INSERT INTO writeback_jobs (manifestation_id, reason) VALUES ($1, 'metadata') RETURNING id",
+            "INSERT INTO writeback_jobs (manifestation_id, reason, field_name) VALUES ($1, 'metadata', 'title') RETURNING id",
             m_id,
         )
         .fetch_one(&ing_pool)
@@ -1807,7 +1829,7 @@ mod tests {
         .await
         .unwrap();
         let j2 = sqlx::query_scalar!(
-            "INSERT INTO writeback_jobs (manifestation_id, reason) VALUES ($1, 'metadata') RETURNING id",
+            "INSERT INTO writeback_jobs (manifestation_id, reason, field_name) VALUES ($1, 'metadata', 'title') RETURNING id",
             m_id,
         )
         .fetch_one(&ing_pool)
@@ -1894,8 +1916,8 @@ mod tests {
         .unwrap();
 
         let job_id = sqlx::query_scalar!(
-            "INSERT INTO writeback_jobs (manifestation_id, reason) \
-             VALUES ($1, 'metadata') RETURNING id",
+            "INSERT INTO writeback_jobs (manifestation_id, reason, field_name) \
+             VALUES ($1, 'metadata', 'title') RETURNING id",
             m_id,
         )
         .fetch_one(&ing_pool)
@@ -2071,8 +2093,8 @@ mod tests {
         std::fs::write(&pre_existing_path, b"pre-existing-sentinel").unwrap();
 
         let job_id = sqlx::query_scalar!(
-            "INSERT INTO writeback_jobs (manifestation_id, reason) \
-             VALUES ($1, 'metadata') RETURNING id",
+            "INSERT INTO writeback_jobs (manifestation_id, reason, field_name) \
+             VALUES ($1, 'metadata', 'title') RETURNING id",
             m_id,
         )
         .fetch_one(&ing_pool)

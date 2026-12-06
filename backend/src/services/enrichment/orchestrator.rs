@@ -689,9 +689,7 @@ async fn apply_canonical_batch(
                         }
                     }
                     // Enqueue writeback in the same tx so the pointer move
-                    // and file-side reflection either both commit or both
-                    // roll back.  Worker deduplicates if two fields flip on
-                    // the same manifestation in <1s; not the emitter's job.
+                    // and file-side reflection either both commit or both roll back.
                     // External identifiers are never written back to the
                     // source file, so their applies skip the enqueue.
                     if !field.starts_with("identifiers.") {
@@ -1254,6 +1252,11 @@ async fn apply_field(
     )
     .fetch_one(&mut **tx)
     .await?;
+
+    if let Err(message) = crate::services::metadata::validate_required_text(field, &value) {
+        tracing::warn!(%field, message, "canonical admission refused; retaining observation");
+        return Ok(false);
+    }
 
     match field {
         "title" => {
@@ -2260,6 +2263,83 @@ mod tests {
             writeback_rows, 1,
             "exactly one writeback row expected; got {writeback_rows}"
         );
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn apply_canonical_batch_required_text_admission(pool: PgPool) {
+        // REV-REQ-0102 criteria 2 and 4; REV-REQ-0052 criterion 1.
+        let ing = ingestion_pool_for(&pool).await;
+        for (index, (field, raw, admitted)) in [
+            ("title", json!(" \t\n\u{000c}\r"), false),
+            ("language", json!("en_US"), false),
+            ("language", json!(17), false),
+            ("language", json!("English"), true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (work_id, mid) =
+                insert_enrich_fixture(&ing, "9780812550702", &format!("admission-{index}")).await;
+            let mut tx = ing.begin().await.unwrap();
+            let result = SourceResult {
+                field_name: field.into(),
+                raw_value: raw.clone(),
+                match_type: "isbn".into(),
+            };
+            let version = upsert_journal_row(&mut tx, mid, "openlibrary", &result)
+                .await
+                .unwrap();
+            let mut fields = PerFieldRows::new();
+            fields.insert(
+                field.into(),
+                vec![(
+                    "openlibrary".into(),
+                    PolicyInputRow {
+                        id: version,
+                        value_hash: value_hash::value_hash(field, &raw),
+                    },
+                )],
+            );
+            let snapshot = Snapshot {
+                manifestation_id: mid,
+                work_id,
+                lookup_keys: Vec::new(),
+                canonical: CanonicalState::default(),
+            };
+            let outcome = apply_canonical_batch(&mut tx, &snapshot, &fields)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            assert_eq!(outcome.applied, usize::from(admitted));
+            let canonical = sqlx::query!("SELECT title, title_version_id, language, language_version_id FROM works WHERE id = $1", work_id).fetch_one(&ing).await.unwrap();
+            assert_eq!(canonical.title, "");
+            assert!(canonical.title_version_id.is_none());
+            assert_eq!(canonical.language.as_deref(), admitted.then_some("English"));
+            assert_eq!(canonical.language_version_id, admitted.then_some(version));
+            let recorded = sqlx::query_scalar!(
+                "SELECT new_value FROM metadata_versions WHERE id = $1",
+                version
+            )
+            .fetch_one(&ing)
+            .await
+            .unwrap();
+            assert_eq!(recorded, raw);
+            let jobs = sqlx::query!(
+                "SELECT field_name FROM writeback_jobs WHERE manifestation_id = $1",
+                mid
+            )
+            .fetch_all(&ing)
+            .await
+            .unwrap();
+            if admitted {
+                assert!(
+                    jobs.iter()
+                        .any(|job| job.field_name.as_deref() == Some(field))
+                );
+            } else {
+                assert!(jobs.is_empty());
+            }
+        }
     }
 
     #[sqlx::test(migrations = "./migrations")]

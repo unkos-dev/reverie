@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE writeback_jobs SET field_name = 'pub_date' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1952a339da2f83f4584178bcf7dfd2717f80cde5f704fb0ee8e4d25fbcc9cf5a"
+}

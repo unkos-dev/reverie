@@ -904,7 +904,8 @@
       "satisfies": [
         "REV-REQ-0043",
         "REV-REQ-0072",
-        "REV-REQ-0073"
+        "REV-REQ-0073",
+        "REV-REQ-0102"
       ],
       "title": "Ingestion pipeline"
     },
@@ -956,7 +957,8 @@
         "REV-REQ-0052",
         "REV-REQ-0072",
         "REV-REQ-0073",
-        "REV-REQ-0078"
+        "REV-REQ-0078",
+        "REV-REQ-0102"
       ],
       "title": "Enrichment pipeline"
     },
@@ -991,7 +993,8 @@
         "REV-REQ-0055",
         "REV-REQ-0056",
         "REV-REQ-0072",
-        "REV-REQ-0073"
+        "REV-REQ-0073",
+        "REV-REQ-0102"
       ],
       "title": "Metadata review and editing"
     },
@@ -1632,8 +1635,8 @@
       ],
       "id": "REV-REQ-0052",
       "kind": "req",
-      "path": "docs/specs/metadata/requirements/0052-a-canonical-metadata-change-enqueues-exactly-one-writeback-in-the-same-transaction.md",
-      "title": "A canonical metadata change enqueues exactly one writeback in the same transaction"
+      "path": "docs/specs/metadata/requirements/0052-metadata-writeback-preserves-committed-changes.md",
+      "title": "Metadata writeback preserves committed changes"
     },
     {
       "governed-by": [
@@ -1994,6 +1997,12 @@
       "kind": "req",
       "path": "docs/specs/accounts/requirements/0101-a-session-never-authenticates-a-request-30-days-after-its-sign-in.md",
       "title": "A session never authenticates a request 30 days after its sign-in"
+    },
+    {
+      "id": "REV-REQ-0102",
+      "kind": "req",
+      "path": "docs/specs/metadata/requirements/0102-canonical-title-and-language-admission-preserves-epub-requirements.md",
+      "title": "Canonical title and language admission preserves EPUB requirements"
     }
   ]
 }

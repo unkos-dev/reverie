@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO writeback_jobs (manifestation_id, reason) VALUES ($1, 'metadata') RETURNING id",
+  "query": "SELECT field_name FROM writeback_jobs WHERE manifestation_id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Uuid",
+        "name": "field_name",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "writeback_jobs",
-            "name": "id"
+            "name": "field_name"
           }
         }
       }
@@ -21,8 +21,8 @@
       ]
     },
     "nullable": [
-      false
+      true
     ]
   },
-  "hash": "60ff38b41bfb971e949c59cbe2d7ecd05099a9a5170cead323e6ad676ea8f7d2"
+  "hash": "b8331e11973764aa5ebdd553ba7ff1da158aaf21d2876f907ff09849f3df4db5"
 }

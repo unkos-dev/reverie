@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE manifestations SET pub_date = '2026-12', isbn_13 = '9791090636071', publisher = 'Catalogue publisher' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2781b59016f2abc2151b70d28f53b02b4bb091c84a1494979370e508009dc9d0"
+}

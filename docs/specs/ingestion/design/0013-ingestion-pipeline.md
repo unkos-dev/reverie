@@ -7,6 +7,7 @@ satisfies:
   - "REV-REQ-0043"
   - "REV-REQ-0072"
   - "REV-REQ-0073"
+  - "REV-REQ-0102"
 governed-by:
   - "REV-ADR-0020"
   - "REV-ADR-0052"
@@ -155,6 +156,12 @@ retain their ingestion or library stage, library ENOSPC identifies full storage,
 cause. A shared failure that retains only stored text publishes `unspecified` until a typed probe refines it.
 
 ## Runtime behaviour
+
+`work::upgrade_stub` validates title and language before canonical promotion. It refuses ASCII-blank supplied titles;
+the absent-title fallback stores `Unknown` without promoting a blank observation. Language uses the shared metadata
+admission parser, `language-tags` 0.3.2 `LanguageTag::parse`, for RFC 5646 syntax without registry validation. A
+malformed observed language remains in the raw journal while the canonical language and its version pointer remain
+absent. No replacement language is invented, and absent file metadata remains a conformance defect.
 
 Selected non-empty EPUB publication text reaches the existing `opf` journal observation before conversion. In
 `commit_ingest_outcome`, the shared pure publication-date validator runs locally before the initial manifestation
