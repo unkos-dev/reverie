@@ -78,3 +78,11 @@ pub(super) fn shelf_facets(child: usize) -> ServerResult<usize> {
     let size = usize::try_from(reader::PAGE_MAX).map_err(|_| excessive())?;
     weighted(size, child)
 }
+
+pub(super) fn metadata_sources(child: usize) -> ServerResult<usize> {
+    weighted(10, child)
+}
+
+pub(super) fn metadata_fields(child: usize) -> ServerResult<usize> {
+    weighted(32, child)
+}

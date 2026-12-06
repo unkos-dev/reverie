@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT mv.field_name FROM metadata_versions mv JOIN metadata_sources ms ON ms.id = mv.source WHERE mv.manifestation_id = $1 AND ms.enabled = TRUE AND ms.kind = 'api' AND mv.field_name LIKE 'identifiers.%' AND mv.new_value <> 'null'::jsonb",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "field_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "metadata_versions",
+            "name": "field_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ae8ea0397f30166ff166664453c7a916f5af05c96d570c7464874d4a7a79930d"
+}

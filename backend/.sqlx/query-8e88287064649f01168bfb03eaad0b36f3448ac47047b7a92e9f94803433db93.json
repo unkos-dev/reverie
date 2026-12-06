@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE metadata_versions SET status = 'pending'::metadata_review_status, resolved_by = NULL, resolved_at = NULL WHERE manifestation_id = $1 AND id = ANY($2::uuid[]) AND status = 'rejected'::metadata_review_status RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "metadata_versions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8e88287064649f01168bfb03eaad0b36f3448ac47047b7a92e9f94803433db93"
+}

@@ -2726,14 +2726,38 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn required_text_user_operations_preserve_state_on_refusal(pool: sqlx::PgPool) {
-        // REV-REQ-0102 criteria 2, 3 and 4; REV-REQ-0052 criterion 2.
+        // REV-REQ-0102 criteria 2, 3, 4 and 5; REV-REQ-0052 criterion 2.
         let app = test_support::db::app_pool_for(&pool).await;
         let ing = test_support::db::ingestion_pool_for(&pool).await;
         let (_, basic) = test_support::db::create_admin_and_basic_auth(&app).await;
-        let (_, id) = test_support::db::insert_work_and_manifestation(&ing, "required-text").await;
+        let (work_id, id) =
+            test_support::db::insert_work_and_manifestation(&ing, "required-text").await;
         let server = test_support::db::server_with_real_pools(&app, &ing);
         let resource = format!("/api/v1/books/{id}/metadata");
         let review = format!("/api/v1/manifestations/{id}/metadata");
+        let accepted_lang = insert_version(&ing, id, "language", serde_json::json!("en-au")).await;
+        assert_eq!(
+            server
+                .post(&format!("{review}/accept"))
+                .add_header(AUTHORIZATION, basic.clone())
+                .json(&serde_json::json!({"version_id": accepted_lang}))
+                .await
+                .status_code(),
+            StatusCode::OK
+        );
+        let stored_lang = sqlx::query_scalar!("SELECT language FROM works WHERE id = $1", work_id)
+            .fetch_one(&ing)
+            .await
+            .unwrap();
+        assert_eq!(stored_lang.as_deref(), Some("en-AU"));
+        let journal_lang = sqlx::query_scalar!(
+            "SELECT new_value FROM metadata_versions WHERE id = $1",
+            accepted_lang
+        )
+        .fetch_one(&ing)
+        .await
+        .unwrap();
+        assert_eq!(journal_lang, serde_json::json!("en-au"));
         let pending = insert_version(&ing, id, "description", serde_json::json!("Waiting")).await;
         assert_eq!(
             server

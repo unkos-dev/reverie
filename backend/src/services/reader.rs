@@ -3513,34 +3513,46 @@ async fn pending_version_rows(
     Ok(result)
 }
 
+/// Derive `pending_count` and `pending_fields` from the latest API source rows per field,
+/// counting only undecided rows (`status = 'pending'`) whose value does not match canonical.
+#[must_use]
+pub fn version_set_from_sources(groups: &[MetadataSourceGroup]) -> VersionSet {
+    let mut counts: std::collections::BTreeMap<&str, i32> = std::collections::BTreeMap::new();
+    let mut total = 0_i32;
+    for group in groups {
+        for entry in &group.values {
+            if entry.version.status == "pending"
+                && entry.comparison != crate::services::metadata::comparison::Comparison::Same
+            {
+                *counts.entry(entry.version.field_name.as_str()).or_insert(0) += 1;
+                total += 1;
+            }
+        }
+    }
+    let pending_fields = counts
+        .into_iter()
+        .map(|(field_name, count)| PendingFieldCount {
+            field_name: field_name.to_owned(),
+            count,
+        })
+        .collect();
+    VersionSet {
+        pending_count: total,
+        pending_fields,
+        accepted: None,
+    }
+}
+
 pub async fn versions(
     user: &CurrentUser,
     state: &AppState,
     ids: &[Uuid],
 ) -> Result<HashMap<Uuid, VersionSet>, AppError> {
-    let keys: Vec<_> = ids
-        .iter()
-        .map(|id| PendingKey {
-            parent: *id,
-            first: 0,
-            after: None,
-        })
-        .collect();
-    pending_pages(user, state, &keys)
+    Ok(source_values(user, state, ids)
         .await?
         .into_iter()
-        .map(|(key, page)| {
-            let page = page.map_err(|_| AppError::InvalidCursor)?;
-            Ok((
-                key.parent,
-                VersionSet {
-                    pending_count: page.total,
-                    pending_fields: page.fields,
-                    accepted: page.accepted,
-                },
-            ))
-        })
-        .collect()
+        .map(|(id, groups)| (id, version_set_from_sources(&groups)))
+        .collect())
 }
 
 pub async fn canonical_counts(
@@ -3559,6 +3571,571 @@ pub async fn canonical_counts(
         .into_iter()
         .map(|(input, accepted)| (input.parent, accepted))
         .collect())
+}
+
+#[derive(Clone)]
+pub struct MetadataSourceGroup {
+    pub id: String,
+    pub name: String,
+    pub match_type: String,
+    pub confidence_score: f64,
+    pub values: Vec<MetadataSourceValueRow>,
+}
+
+#[derive(Clone)]
+pub struct MetadataSourceValueRow {
+    pub version: MetadataVersionRow,
+    pub comparison: crate::services::metadata::comparison::Comparison,
+}
+
+#[derive(Clone)]
+pub struct CurrentFieldVersion {
+    pub field_name: String,
+    pub version_id: Option<Uuid>,
+}
+
+fn source_sort_rank(id: &str) -> (u8, &str) {
+    match id {
+        "openlibrary" => (0, id),
+        "googlebooks" => (1, id),
+        "hardcover" => (2, id),
+        other => (3, other),
+    }
+}
+
+async fn canonical_values_by_manifestation(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    detail_rows: &[DetailRow],
+) -> Result<HashMap<Uuid, HashMap<String, serde_json::Value>>, AppError> {
+    use serde_json::Value;
+
+    let vis_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.id).collect();
+    let mut work_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.work_id).collect();
+    work_ids.sort_unstable();
+    work_ids.dedup();
+
+    let authors_by_work = load_authors_for_works(tx, &work_ids).await?;
+    let contributors_by_work = load_contributors_for_works(tx, &work_ids).await?;
+    let tags_by_m = load_tags_for_manifestations(tx, &vis_ids).await?;
+    let genres_by_m = load_genres_for_manifestations(tx, &vis_ids).await?;
+    let moods_by_m = load_moods_for_manifestations(tx, &vis_ids).await?;
+    let (ext_by_m, ext_by_work) =
+        load_external_ids(tx, &vis_ids, &work_ids, &HashSet::new()).await?;
+
+    let mut out = HashMap::with_capacity(detail_rows.len());
+    for row in detail_rows {
+        let mut map = HashMap::new();
+        map.insert("title".into(), Value::String(row.title.clone()));
+        for (field, value) in [
+            ("subtitle", row.subtitle.as_ref()),
+            ("description", row.description.as_ref()),
+            ("language", row.language.as_ref()),
+            ("publisher", row.publisher.as_ref()),
+            ("pub_date", row.pub_date.as_ref()),
+            ("isbn_13", row.isbn_13.as_ref()),
+            ("isbn_10", row.isbn_10.as_ref()),
+        ] {
+            if let Some(text) = value {
+                map.insert(field.into(), Value::String(text.clone()));
+            }
+        }
+        if let Some(pages) = row.pages {
+            map.insert("pages".into(), Value::Number(pages.into()));
+        }
+        if let Some(rating) = row.content_rating {
+            map.insert(
+                "content_rating".into(),
+                serde_json::to_value(rating).map_err(|e| AppError::Internal(e.into()))?,
+            );
+        }
+        if let Some(series_name) = &row.series_name {
+            map.insert(
+                "series".into(),
+                serde_json::json!({ "name": series_name, "position": row.series_position }),
+            );
+        }
+        if let Some(authors) = authors_by_work.get(&row.work_id)
+            && !authors.is_empty()
+        {
+            map.insert(
+                "contributors.author".into(),
+                Value::Array(authors.iter().cloned().map(Value::String).collect()),
+            );
+        }
+        if let Some(contributors) = contributors_by_work.get(&row.work_id) {
+            let mut by_role: HashMap<&'static str, Vec<Value>> = HashMap::new();
+            for entry in contributors {
+                let role_key = match entry.role {
+                    ContributorRole::Author => "contributors.author",
+                    ContributorRole::Editor => "contributors.editor",
+                    ContributorRole::Translator => "contributors.translator",
+                    ContributorRole::Narrator => "contributors.narrator",
+                };
+                by_role
+                    .entry(role_key)
+                    .or_default()
+                    .push(Value::String(entry.name.clone()));
+            }
+            for (role_key, values) in by_role {
+                map.insert(role_key.into(), Value::Array(values));
+            }
+        }
+        for (field, items) in [
+            ("tags", tags_by_m.get(&row.id)),
+            ("genres", genres_by_m.get(&row.id)),
+            ("moods", moods_by_m.get(&row.id)),
+        ] {
+            if let Some(items) = items
+                && !items.is_empty()
+            {
+                map.insert(
+                    field.into(),
+                    Value::Array(items.iter().cloned().map(Value::String).collect()),
+                );
+            }
+        }
+        for ext in merge_external_ids(&ext_by_work, &ext_by_m, row.work_id, row.id) {
+            map.insert(
+                ext.level.canonical_field(&ext.scheme),
+                Value::String(ext.external_id),
+            );
+        }
+        out.insert(row.id, map);
+    }
+    Ok(out)
+}
+
+struct SourceAccumulator {
+    id: String,
+    name: String,
+    latest_key: (Timestamp, Timestamp, Uuid),
+    match_type: String,
+    confidence_score: f64,
+    values: Vec<MetadataSourceValueRow>,
+}
+
+fn build_source_groups(
+    detail_rows: &[DetailRow],
+    canonical_by_m: &HashMap<Uuid, HashMap<String, serde_json::Value>>,
+    rows: Vec<(Uuid, MetadataVersionRow, String, Timestamp, Timestamp)>,
+) -> HashMap<Uuid, Vec<MetadataSourceGroup>> {
+    let mut grouped: HashMap<Uuid, HashMap<String, SourceAccumulator>> =
+        HashMap::with_capacity(detail_rows.len());
+    for row in detail_rows {
+        grouped.insert(row.id, HashMap::new());
+    }
+    for (manifestation_id, version, source_display_name, last_seen_at, created_at) in rows {
+        let lookup_field = crate::services::metadata::editing::canonical_field(&version.field_name);
+        let current = canonical_by_m
+            .get(&manifestation_id)
+            .and_then(|map| map.get(lookup_field));
+        let comparison = crate::services::metadata::comparison::compare(
+            &version.field_name,
+            current,
+            &version.new_value,
+        );
+        let row_key = (last_seen_at, created_at, version.id);
+        let by_source = grouped.entry(manifestation_id).or_default();
+        let entry = by_source
+            .entry(version.source.clone())
+            .or_insert_with(|| SourceAccumulator {
+                id: version.source.clone(),
+                name: source_display_name,
+                latest_key: row_key,
+                match_type: version.match_type.clone(),
+                confidence_score: f64::from(version.confidence_score),
+                values: Vec::new(),
+            });
+        if row_key > entry.latest_key {
+            entry.latest_key = row_key;
+            entry.match_type.clone_from(&version.match_type);
+            entry.confidence_score = f64::from(version.confidence_score);
+        }
+        entry.values.push(MetadataSourceValueRow {
+            version,
+            comparison,
+        });
+    }
+
+    let mut out = HashMap::with_capacity(grouped.len());
+    for (manifestation_id, sources) in grouped {
+        let mut list: Vec<MetadataSourceGroup> = sources
+            .into_values()
+            .map(|mut acc| {
+                acc.values
+                    .sort_by(|a, b| a.version.field_name.cmp(&b.version.field_name));
+                MetadataSourceGroup {
+                    id: acc.id,
+                    name: acc.name,
+                    match_type: acc.match_type,
+                    confidence_score: acc.confidence_score,
+                    values: acc.values,
+                }
+            })
+            .collect();
+        list.sort_by(|a, b| source_sort_rank(&a.id).cmp(&source_sort_rank(&b.id)));
+        out.insert(manifestation_id, list);
+    }
+    out
+}
+
+/// Latest API source proposals per field for each requested manifestation, paired with
+/// server-computed comparisons against the canonical edition values.
+pub async fn source_values(
+    user: &CurrentUser,
+    state: &AppState,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<MetadataSourceGroup>>, AppError> {
+    // THREAT: children return before any proposal count or value query.
+    if user.is_child() {
+        return Ok(ids.iter().map(|id| (*id, Vec::new())).collect());
+    }
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut tx = db::acquire_with_rls_snapshot(&state.pool, user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    let detail_rows = fetch_detail_rows(&mut tx, ids).await?;
+    if detail_rows.is_empty() {
+        tx.commit()
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+        return Ok(HashMap::new());
+    }
+    let canonical_by_m = canonical_values_by_manifestation(&mut tx, &detail_rows).await?;
+    let vis_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.id).collect();
+    let rows = sqlx::query!(
+        r#"
+        SELECT DISTINCT ON (mv.manifestation_id, mv.source, mv.field_name)
+               mv.manifestation_id AS "manifestation_id!",
+               mv.id AS "id!",
+               mv.field_name AS "field_name!",
+               mv.source AS "source!",
+               ms.display_name AS "source_display_name!",
+               mv.new_value AS "new_value!",
+               mv.status::text AS "status!",
+               mv.confidence_score AS "confidence_score!",
+               mv.match_type AS "match_type!",
+               mv.observation_count AS "observation_count!",
+               mv.last_seen_at AS "last_seen_at!",
+               mv.created_at AS "created_at!"
+        FROM metadata_versions mv
+        JOIN manifestations visible ON visible.id = mv.manifestation_id
+        JOIN metadata_sources ms ON ms.id = mv.source
+        WHERE mv.manifestation_id = ANY($1::uuid[])
+          AND ms.enabled = TRUE
+          AND ms.kind = 'api'
+          AND mv.field_name <> 'cover_url'
+          AND mv.new_value <> 'null'::jsonb
+        ORDER BY mv.manifestation_id, mv.source, mv.field_name, mv.last_seen_at DESC, mv.created_at DESC, mv.id DESC
+        "#,
+        &vis_ids,
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            let last_seen_at = row.last_seen_at.to_jiff();
+            let created_at = row.created_at.to_jiff();
+            (
+                row.manifestation_id,
+                MetadataVersionRow {
+                    id: row.id,
+                    field_name: row.field_name,
+                    source: row.source,
+                    new_value: row.new_value,
+                    status: row.status,
+                    confidence_score: row.confidence_score,
+                    match_type: row.match_type,
+                    observation_count: row.observation_count,
+                },
+                row.source_display_name,
+                last_seen_at,
+                created_at,
+            )
+        })
+        .collect();
+
+    Ok(build_source_groups(&detail_rows, &canonical_by_m, rows))
+}
+
+struct JunctionVersionPointers {
+    role_pointers: HashMap<(Uuid, String), Uuid>,
+    tag_pointers: HashMap<Uuid, Uuid>,
+    genre_pointers: HashMap<Uuid, Uuid>,
+    mood_pointers: HashMap<Uuid, Uuid>,
+    work_ext: HashMap<Uuid, Vec<(String, Option<Uuid>)>>,
+    m_ext: HashMap<Uuid, Vec<(String, Option<Uuid>)>>,
+}
+
+struct ExternalIdPointers {
+    work_ext: HashMap<Uuid, Vec<(String, Option<Uuid>)>>,
+    m_ext: HashMap<Uuid, Vec<(String, Option<Uuid>)>>,
+}
+
+async fn load_external_id_version_pointers(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    work_ids: &[Uuid],
+    vis_ids: &[Uuid],
+) -> Result<ExternalIdPointers, AppError> {
+    let work_ext_rows = sqlx::query!(
+        r#"
+        SELECT work_id AS "work_id!", scheme AS "scheme!", source_version_id AS "version_id?"
+        FROM work_external_identifiers
+        WHERE work_id = ANY($1::uuid[])
+        ORDER BY scheme ASC
+        "#,
+        work_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    let m_ext_rows = sqlx::query!(
+        r#"
+        SELECT manifestation_id AS "manifestation_id!", scheme AS "scheme!", source_version_id AS "version_id?"
+        FROM manifestation_external_identifiers
+        WHERE manifestation_id = ANY($1::uuid[])
+        ORDER BY scheme ASC
+        "#,
+        vis_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+
+    let mut work_ext: HashMap<Uuid, Vec<(String, Option<Uuid>)>> = HashMap::new();
+    for r in work_ext_rows {
+        work_ext
+            .entry(r.work_id)
+            .or_default()
+            .push((r.scheme, r.version_id));
+    }
+    let mut m_ext: HashMap<Uuid, Vec<(String, Option<Uuid>)>> = HashMap::new();
+    for r in m_ext_rows {
+        m_ext
+            .entry(r.manifestation_id)
+            .or_default()
+            .push((r.scheme, r.version_id));
+    }
+    Ok(ExternalIdPointers { work_ext, m_ext })
+}
+
+async fn load_junction_version_pointers(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    work_ids: &[Uuid],
+    vis_ids: &[Uuid],
+) -> Result<JunctionVersionPointers, AppError> {
+    let role_rows = sqlx::query!(
+        r#"
+        SELECT work_id AS "work_id!",
+               role::text AS "role!",
+               CASE
+                   WHEN COUNT(*) = COUNT(source_version_id)
+                    AND COUNT(DISTINCT source_version_id) = 1
+                   THEN (ARRAY_AGG(source_version_id))[1]
+                   ELSE NULL
+               END AS "version_id?"
+        FROM work_authors
+        WHERE work_id = ANY($1::uuid[])
+          AND role IN ('author', 'editor', 'translator')
+        GROUP BY work_id, role
+        "#,
+        work_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    let tag_rows = sqlx::query!(
+        r#"
+        SELECT manifestation_id AS "manifestation_id!",
+               CASE
+                   WHEN COUNT(*) = COUNT(source_version_id)
+                    AND COUNT(DISTINCT source_version_id) = 1
+                   THEN (ARRAY_AGG(source_version_id))[1]
+                   ELSE NULL
+               END AS "version_id?"
+        FROM manifestation_tags
+        WHERE manifestation_id = ANY($1::uuid[])
+        GROUP BY manifestation_id
+        "#,
+        vis_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    let genre_rows = sqlx::query!(
+        r#"
+        SELECT manifestation_id AS "manifestation_id!",
+               CASE
+                   WHEN COUNT(*) = COUNT(source_version_id)
+                    AND COUNT(DISTINCT source_version_id) = 1
+                   THEN (ARRAY_AGG(source_version_id))[1]
+                   ELSE NULL
+               END AS "version_id?"
+        FROM manifestation_genres
+        WHERE manifestation_id = ANY($1::uuid[])
+        GROUP BY manifestation_id
+        "#,
+        vis_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+    let mood_rows = sqlx::query!(
+        r#"
+        SELECT manifestation_id AS "manifestation_id!",
+               CASE
+                   WHEN COUNT(*) = COUNT(source_version_id)
+                    AND COUNT(DISTINCT source_version_id) = 1
+                   THEN (ARRAY_AGG(source_version_id))[1]
+                   ELSE NULL
+               END AS "version_id?"
+        FROM manifestation_moods
+        WHERE manifestation_id = ANY($1::uuid[])
+        GROUP BY manifestation_id
+        "#,
+        vis_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+
+    let mut role_pointers = HashMap::new();
+    for r in role_rows {
+        if let Some(vid) = r.version_id {
+            role_pointers.insert((r.work_id, r.role), vid);
+        }
+    }
+    let ext = load_external_id_version_pointers(tx, work_ids, vis_ids).await?;
+    Ok(JunctionVersionPointers {
+        role_pointers,
+        tag_pointers: tag_rows
+            .into_iter()
+            .filter_map(|r| r.version_id.map(|vid| (r.manifestation_id, vid)))
+            .collect(),
+        genre_pointers: genre_rows
+            .into_iter()
+            .filter_map(|r| r.version_id.map(|vid| (r.manifestation_id, vid)))
+            .collect(),
+        mood_pointers: mood_rows
+            .into_iter()
+            .filter_map(|r| r.version_id.map(|vid| (r.manifestation_id, vid)))
+            .collect(),
+        work_ext: ext.work_ext,
+        m_ext: ext.m_ext,
+    })
+}
+
+fn build_current_field_versions(
+    row: &DetailRow,
+    pointers: &JunctionVersionPointers,
+) -> Vec<CurrentFieldVersion> {
+    let mut fields = Vec::with_capacity(18);
+    for (name, version_id) in [
+        ("title", row.w_title_v),
+        ("subtitle", row.w_subtitle_v),
+        ("description", row.w_desc_v),
+        ("language", row.w_lang_v),
+        ("publisher", row.m_publisher_v),
+        ("pub_date", row.m_pubdate_v),
+        ("pages", row.m_pages_v),
+        ("isbn_13", row.m_isbn13_v),
+        ("isbn_10", row.m_isbn10_v),
+        ("cover", row.m_cover_v),
+        ("content_rating", row.m_content_rating_v),
+        (
+            "contributors.author",
+            pointers
+                .role_pointers
+                .get(&(row.work_id, "author".into()))
+                .copied(),
+        ),
+        ("tags", pointers.tag_pointers.get(&row.id).copied()),
+        ("genres", pointers.genre_pointers.get(&row.id).copied()),
+        ("moods", pointers.mood_pointers.get(&row.id).copied()),
+    ] {
+        fields.push(CurrentFieldVersion {
+            field_name: name.into(),
+            version_id,
+        });
+    }
+    for role in ["editor", "translator"] {
+        if let Some(vid) = pointers
+            .role_pointers
+            .get(&(row.work_id, role.into()))
+            .copied()
+        {
+            fields.push(CurrentFieldVersion {
+                field_name: format!("contributors.{role}"),
+                version_id: Some(vid),
+            });
+        }
+    }
+    if let Some(entries) = pointers.work_ext.get(&row.work_id) {
+        for (scheme, version_id) in entries {
+            fields.push(CurrentFieldVersion {
+                field_name: IdentifierLevel::Work.canonical_field(scheme),
+                version_id: *version_id,
+            });
+        }
+    }
+    if let Some(entries) = pointers.m_ext.get(&row.id) {
+        for (scheme, version_id) in entries {
+            fields.push(CurrentFieldVersion {
+                field_name: IdentifierLevel::Manifestation.canonical_field(scheme),
+                version_id: *version_id,
+            });
+        }
+    }
+    fields
+}
+
+/// Current canonical `metadata_versions` pointer for each metadata field on the requested editions.
+pub async fn current_version_ids(
+    user: &CurrentUser,
+    state: &AppState,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<CurrentFieldVersion>>, AppError> {
+    // THREAT: children return before any version pointer query.
+    if user.is_child() {
+        return Ok(ids.iter().map(|id| (*id, Vec::new())).collect());
+    }
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut tx = db::acquire_with_rls_snapshot(&state.pool, user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    let detail_rows = fetch_detail_rows(&mut tx, ids).await?;
+    if detail_rows.is_empty() {
+        tx.commit()
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+        return Ok(HashMap::new());
+    }
+    let vis_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.id).collect();
+    let mut work_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.work_id).collect();
+    work_ids.sort_unstable();
+    work_ids.dedup();
+
+    let pointers = load_junction_version_pointers(&mut tx, &work_ids, &vis_ids).await?;
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    let mut out = HashMap::with_capacity(detail_rows.len());
+    for row in detail_rows {
+        let fields = build_current_field_versions(&row, &pointers);
+        out.insert(row.id, fields);
+    }
+    Ok(out)
 }
 
 /// The enforced field locks of each visible manifestation, by field name.
@@ -3611,9 +4188,6 @@ pub struct PendingKey {
 #[derive(Clone)]
 pub struct PendingPage {
     pub edges: Vec<(String, MetadataVersionRow)>,
-    pub total: i32,
-    pub fields: Vec<PendingFieldCount>,
-    pub accepted: Option<i32>,
     pub has_previous: bool,
     pub has_next: bool,
 }
@@ -3621,9 +4195,6 @@ impl PendingPage {
     const fn empty() -> Self {
         Self {
             edges: Vec::new(),
-            total: 0,
-            fields: Vec::new(),
-            accepted: None,
             has_previous: false,
             has_next: false,
         }
@@ -3715,10 +4286,6 @@ pub async fn pending_pages(
         .map_err(|e| AppError::Internal(e.into()))?;
     let ids: Vec<_> = valid_keys.iter().map(|key| key.parent).collect();
     let canonical = version_inputs(&mut tx, &ids).await?;
-    let accepted: HashMap<_, _> = canonical
-        .iter()
-        .map(|(input, count)| (input.parent, *count))
-        .collect();
     let canonical: HashMap<_, _> = canonical
         .into_iter()
         .map(|(input, _)| (input.parent, input.canonical))
@@ -3735,13 +4302,10 @@ pub async fn pending_pages(
         JOIN metadata_versions v ON v.manifestation_id=q.parent
         WHERE v.status='pending'::metadata_review_status AND v.new_value != 'null'::jsonb AND NOT(v.id=ANY(q.canonical))
       )
-      SELECT q.request AS "request!", totals.total AS "total!", fields.value AS "fields!", previous.value AS "previous!",
+      SELECT q.request AS "request!", previous.value AS "previous!",
         item.id AS "id?", item.last_seen_at AS "seen?", item.field_name AS "field_name?", item.source AS "source?", item.new_value AS "new_value?",
         item.status::text AS "status?",item.confidence_score AS "confidence_score?",item.match_type AS "match_type?",item.observation_count AS "observation_count?"
       FROM inputs q
-      CROSS JOIN LATERAL (SELECT count(*) AS total FROM eligible e WHERE e.request=q.request) totals
-      CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('field_name',f.field_name,'count',f.count) ORDER BY f.field_name),'[]'::jsonb) AS value
-        FROM (SELECT e.field_name,count(*) AS count FROM eligible e WHERE e.request=q.request GROUP BY e.field_name) f) fields
       CROSS JOIN LATERAL (SELECT (q.seen IS NOT NULL AND EXISTS(SELECT 1 FROM eligible e WHERE e.request=q.request AND (e.last_seen_at,e.id)>=(q.seen,q.id) LIMIT 1)) AS value) previous
       LEFT JOIN LATERAL (SELECT e.* FROM eligible e WHERE e.request=q.request AND (q.seen IS NULL OR (e.last_seen_at,e.id)<(q.seen,q.id))
         ORDER BY e.last_seen_at DESC,e.id DESC LIMIT (q.first+1)) item ON TRUE
@@ -3754,9 +4318,6 @@ pub async fn pending_pages(
             .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Unknown pending batch index")))?;
         let page = valid_pages.entry((*key).clone()).or_insert(PendingPage {
             edges: Vec::new(),
-            total: i32::try_from(row.total).map_err(|e| AppError::Internal(e.into()))?,
-            fields: serde_json::from_value(row.fields).map_err(|e| AppError::Internal(e.into()))?,
-            accepted: accepted.get(&key.parent).copied(),
             has_previous: row.previous,
             has_next: false,
         });

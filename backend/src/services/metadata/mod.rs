@@ -19,6 +19,7 @@ pub mod sanitiser;
 /// Precision-preserving validation of bibliographic publication dates.
 pub mod publication_date;
 
+pub(crate) mod comparison;
 pub(crate) mod editing;
 
 pub(crate) fn is_ascii_blank(value: &str) -> bool {
@@ -29,6 +30,12 @@ pub(crate) fn is_ascii_blank(value: &str) -> bool {
 
 pub(crate) fn is_well_formed_language(value: &str) -> bool {
     oxilangtag::LanguageTag::parse(value).is_ok()
+}
+
+pub(crate) fn normalise_language(value: &str) -> Option<String> {
+    oxilangtag::LanguageTag::parse_and_normalize(value)
+        .ok()
+        .map(oxilangtag::LanguageTag::into_inner)
 }
 
 pub(crate) fn validate_required_text(

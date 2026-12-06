@@ -241,3 +241,70 @@ pub async fn update_preferences(
 
     Ok(PreferencesResponse::new(updated))
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MetadataReviewPreferences {
+    pub highlight_changes: bool,
+}
+
+pub async fn get_metadata_review_preferences(
+    pool: &PgPool,
+    current_user: &CurrentUser,
+) -> Result<MetadataReviewPreferences, AppError> {
+    current_user.require_scope(Scope::Read)?;
+
+    let mut tx = db::acquire_with_rls(pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    let highlight_changes = sqlx::query_scalar!(
+        "SELECT highlight_metadata_changes FROM user_preferences WHERE user_id = $1",
+        current_user.user_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?
+    .flatten()
+    .unwrap_or(false);
+
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    Ok(MetadataReviewPreferences { highlight_changes })
+}
+
+pub async fn update_metadata_review_preferences(
+    pool: &PgPool,
+    current_user: &CurrentUser,
+    highlight_changes: bool,
+) -> Result<MetadataReviewPreferences, AppError> {
+    current_user.require_scope(Scope::Write)?;
+
+    let mut tx = db::acquire_with_rls(pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    let saved = sqlx::query_scalar!(
+        "INSERT INTO user_preferences (user_id, highlight_metadata_changes) \
+         VALUES ($1, $2) \
+         ON CONFLICT (user_id) DO UPDATE SET \
+             highlight_metadata_changes = EXCLUDED.highlight_metadata_changes, \
+             updated_at = now() \
+         RETURNING highlight_metadata_changes",
+        current_user.user_id,
+        highlight_changes,
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?
+    .unwrap_or(highlight_changes);
+
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    Ok(MetadataReviewPreferences {
+        highlight_changes: saved,
+    })
+}

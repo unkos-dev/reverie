@@ -158,6 +158,475 @@ pub async fn accept_manifestation(
     Ok(snapshot)
 }
 
+const MAX_BATCH_METADATA_ITEMS: usize = 100;
+
+fn map_field_validation(field: &str, error: AppError) -> AppError {
+    match error {
+        AppError::Validation(message) => AppError::FieldValidation {
+            detail: message.clone(),
+            errors: BTreeMap::from([(field.to_owned(), message)]),
+        },
+        other => other,
+    }
+}
+
+pub fn validate_unique_version_ids(version_ids: &[Uuid]) -> Result<(), AppError> {
+    if version_ids.is_empty() || version_ids.len() > MAX_BATCH_METADATA_ITEMS {
+        return Err(AppError::Validation(format!(
+            "versionIds must contain between 1 and {MAX_BATCH_METADATA_ITEMS} entries"
+        )));
+    }
+    let unique: std::collections::HashSet<Uuid> = version_ids.iter().copied().collect();
+    if unique.len() != version_ids.len() {
+        return Err(AppError::Validation(
+            "versionIds must not contain duplicate IDs".into(),
+        ));
+    }
+    Ok(())
+}
+
+async fn lock_sorted_version_reviews(
+    tx: &mut Transaction<'_, Postgres>,
+    ids: &[Uuid],
+) -> Result<(), AppError> {
+    let mut sorted = ids.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    for id in sorted {
+        lock_version_review(tx, id).await?;
+    }
+    Ok(())
+}
+
+/// Promote 1 to 100 pending metadata versions to canonical in a single atomic transaction.
+pub async fn accept_versions(
+    current_user: &CurrentUser,
+    state: &AppState,
+    manifestation_id: Uuid,
+    version_ids: &[Uuid],
+    selection: Option<&SnapshotSelection>,
+) -> Result<Option<MetadataSnapshot>, AppError> {
+    current_user.require_scope(Scope::Write)?;
+    current_user.require_not_child()?;
+    validate_unique_version_ids(version_ids)?;
+
+    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    lock_sorted_version_reviews(&mut tx, version_ids).await?;
+    let work_id = lock_parents(&mut tx, manifestation_id).await?;
+
+    let rows = sqlx::query!(
+        "SELECT id, field_name, new_value AS \"new_value!\" \
+         FROM metadata_versions \
+         WHERE manifestation_id = $1 \
+           AND id = ANY($2::uuid[]) \
+           AND status = 'pending'::metadata_review_status",
+        manifestation_id,
+        version_ids,
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+
+    let mut by_id: HashMap<Uuid, (String, Value)> = rows
+        .into_iter()
+        .map(|row| (row.id, (row.field_name, row.new_value)))
+        .collect();
+    if by_id.len() != version_ids.len() {
+        return Err(AppError::NotFound);
+    }
+
+    let mut ordered = Vec::with_capacity(version_ids.len());
+    let mut seen_fields = std::collections::HashSet::with_capacity(version_ids.len());
+    let mut lock_check_fields = Vec::with_capacity(version_ids.len());
+    for vid in version_ids {
+        let (field_name, new_value) = by_id.remove(vid).ok_or(AppError::NotFound)?;
+        let canon = canonical_field(&field_name).to_owned();
+        if !seen_fields.insert(canon) {
+            return Err(AppError::Validation(format!(
+                "duplicate field '{field_name}' in batch accept"
+            )));
+        }
+        lock_check_fields.push(field_name.clone());
+        ordered.push((*vid, field_name, new_value));
+    }
+
+    require_unlocked_fields(
+        &mut tx,
+        manifestation_id,
+        current_user.user_id,
+        &lock_check_fields,
+    )
+    .await?;
+
+    let mut isbn_changed = false;
+    for (version_id, field_name, new_value) in ordered {
+        apply_version(
+            &mut tx,
+            &field_name,
+            &new_value,
+            version_id,
+            manifestation_id,
+            work_id,
+        )
+        .await
+        .map_err(|err| map_field_validation(&field_name, err))?;
+        if matches!(canonical_field(&field_name), "isbn_10" | "isbn_13") {
+            isbn_changed = true;
+        }
+    }
+
+    if isbn_changed {
+        work::rematch_on_isbn_change(&mut tx, manifestation_id)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+    }
+
+    let snapshot = match selection {
+        Some(selection) => {
+            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
+        }
+        None => None,
+    };
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    Ok(snapshot)
+}
+
+/// Reject 1 to 100 pending metadata versions in one atomic transaction.
+pub async fn reject_versions(
+    current_user: &CurrentUser,
+    state: &AppState,
+    manifestation_id: Uuid,
+    version_ids: &[Uuid],
+    selection: Option<&SnapshotSelection>,
+) -> Result<Option<MetadataSnapshot>, AppError> {
+    current_user.require_scope(Scope::Write)?;
+    current_user.require_not_child()?;
+    validate_unique_version_ids(version_ids)?;
+
+    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    lock_sorted_version_reviews(&mut tx, version_ids).await?;
+    lock_parents(&mut tx, manifestation_id).await?;
+
+    let updated = sqlx::query_scalar!(
+        "UPDATE metadata_versions \
+         SET status = 'rejected'::metadata_review_status, resolved_by = $1, resolved_at = now() \
+         WHERE manifestation_id = $2 \
+           AND id = ANY($3::uuid[]) \
+           AND status = 'pending'::metadata_review_status \
+         RETURNING id",
+        current_user.user_id,
+        manifestation_id,
+        version_ids,
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+
+    if updated.len() != version_ids.len() {
+        return Err(AppError::NotFound);
+    }
+
+    let snapshot = match selection {
+        Some(selection) => {
+            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
+        }
+        None => None,
+    };
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    Ok(snapshot)
+}
+
+/// Return 1 to 100 rejected metadata versions back to `pending` and clear their resolution metadata.
+pub async fn reopen_versions(
+    current_user: &CurrentUser,
+    state: &AppState,
+    manifestation_id: Uuid,
+    version_ids: &[Uuid],
+    selection: Option<&SnapshotSelection>,
+) -> Result<Option<MetadataSnapshot>, AppError> {
+    current_user.require_scope(Scope::Write)?;
+    current_user.require_not_child()?;
+    validate_unique_version_ids(version_ids)?;
+
+    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    lock_sorted_version_reviews(&mut tx, version_ids).await?;
+    lock_parents(&mut tx, manifestation_id).await?;
+
+    let updated = sqlx::query_scalar!(
+        "UPDATE metadata_versions \
+         SET status = 'pending'::metadata_review_status, resolved_by = NULL, resolved_at = NULL \
+         WHERE manifestation_id = $1 \
+           AND id = ANY($2::uuid[]) \
+           AND status = 'rejected'::metadata_review_status \
+         RETURNING id",
+        manifestation_id,
+        version_ids,
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.into()))?;
+
+    if updated.len() != version_ids.len() {
+        return Err(AppError::NotFound);
+    }
+
+    let snapshot = match selection {
+        Some(selection) => {
+            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
+        }
+        None => None,
+    };
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    Ok(snapshot)
+}
+
+async fn apply_revert_target(
+    tx: &mut Transaction<'_, Postgres>,
+    target: &RevertPayload,
+    manifestation_id: Uuid,
+    work_id: Uuid,
+) -> Result<(), AppError> {
+    let canon = canonical_field(&target.field_name);
+    match target.version_id {
+        Some(vid) => {
+            let is_work_scoped = EntityType::of_field(canon) == EntityType::Work;
+            let row = sqlx::query!(
+                "SELECT mv.field_name, mv.new_value AS \"new_value!\" \
+                 FROM metadata_versions mv \
+                 JOIN manifestations vm ON vm.id = mv.manifestation_id \
+                 WHERE mv.id = $1 \
+                   AND (vm.id = $2 OR ($3::bool AND vm.work_id = $4))",
+                vid,
+                manifestation_id,
+                is_work_scoped,
+                work_id,
+            )
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?
+            .ok_or(AppError::NotFound)?;
+            if canonical_field(&row.field_name) != canon {
+                return Err(AppError::FieldValidation {
+                    detail: format!("version does not match field '{}'", target.field_name),
+                    errors: BTreeMap::from([(
+                        target.field_name.clone(),
+                        format!("version does not match field '{}'", target.field_name),
+                    )]),
+                });
+            }
+            apply_version(
+                tx,
+                &target.field_name,
+                &row.new_value,
+                vid,
+                manifestation_id,
+                work_id,
+            )
+            .await
+            .map_err(|err| map_field_validation(&target.field_name, err))
+        }
+        None => clear_field(tx, &target.field_name, manifestation_id, work_id)
+            .await
+            .map_err(|err| map_field_validation(&target.field_name, err)),
+    }
+}
+
+/// Restore or clear 1 to 100 metadata fields in one atomic transaction.
+pub async fn revert_fields(
+    current_user: &CurrentUser,
+    state: &AppState,
+    manifestation_id: Uuid,
+    targets: &[RevertPayload],
+    selection: Option<&SnapshotSelection>,
+) -> Result<Option<MetadataSnapshot>, AppError> {
+    current_user.require_scope(Scope::Write)?;
+    current_user.require_not_child()?;
+    if targets.is_empty() || targets.len() > MAX_BATCH_METADATA_ITEMS {
+        return Err(AppError::Validation(format!(
+            "fields must contain between 1 and {MAX_BATCH_METADATA_ITEMS} entries"
+        )));
+    }
+    let mut seen_fields = std::collections::HashSet::with_capacity(targets.len());
+    let mut field_names = Vec::with_capacity(targets.len());
+    let mut review_ids = Vec::new();
+    for target in targets {
+        let canon = canonical_field(&target.field_name).to_owned();
+        if !seen_fields.insert(canon) {
+            return Err(AppError::Validation(format!(
+                "duplicate field '{}' in batch revert",
+                target.field_name
+            )));
+        }
+        field_names.push(target.field_name.clone());
+        if let Some(vid) = target.version_id {
+            review_ids.push(vid);
+        }
+    }
+
+    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    lock_sorted_version_reviews(&mut tx, &review_ids).await?;
+    let work_id = lock_parents(&mut tx, manifestation_id).await?;
+
+    require_unlocked_fields(
+        &mut tx,
+        manifestation_id,
+        current_user.user_id,
+        &field_names,
+    )
+    .await?;
+
+    let mut isbn_changed = false;
+    for target in targets {
+        apply_revert_target(&mut tx, target, manifestation_id, work_id).await?;
+        if matches!(canonical_field(&target.field_name), "isbn_10" | "isbn_13") {
+            isbn_changed = true;
+        }
+    }
+
+    if isbn_changed {
+        work::rematch_on_isbn_change(&mut tx, manifestation_id)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
+    }
+
+    let snapshot = match selection {
+        Some(selection) => {
+            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
+        }
+        None => None,
+    };
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    Ok(snapshot)
+}
+
+const FIXED_LOCKABLE_MATRIX_FIELDS: &[&str] = &[
+    "title",
+    "subtitle",
+    "contributors.author",
+    "description",
+    "publisher",
+    "pub_date",
+    "pages",
+    "language",
+    "tags",
+    "isbn_13",
+    "isbn_10",
+];
+
+/// Lock all lockable matrix fields shown for an edition or remove every lock on that edition.
+pub async fn set_field_locks(
+    current_user: &CurrentUser,
+    state: &AppState,
+    manifestation_id: Uuid,
+    locked: bool,
+    selection: Option<&SnapshotSelection>,
+) -> Result<Option<MetadataSnapshot>, AppError> {
+    current_user.require_scope(Scope::Write)?;
+    current_user.require_not_child()?;
+
+    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+
+    let work_id = lock_parents(&mut tx, manifestation_id).await?;
+
+    if locked {
+        let mut fields: std::collections::BTreeSet<String> = FIXED_LOCKABLE_MATRIX_FIELDS
+            .iter()
+            .map(|field| (*field).to_owned())
+            .collect();
+        let work_schemes = sqlx::query_scalar!(
+            "SELECT scheme FROM work_external_identifiers WHERE work_id = $1",
+            work_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+        for scheme in work_schemes {
+            fields.insert(IdentifierLevel::Work.canonical_field(&scheme));
+        }
+        let m_schemes = sqlx::query_scalar!(
+            "SELECT scheme FROM manifestation_external_identifiers WHERE manifestation_id = $1",
+            manifestation_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+        for scheme in m_schemes {
+            fields.insert(IdentifierLevel::Manifestation.canonical_field(&scheme));
+        }
+        let source_id_fields = sqlx::query_scalar!(
+            "SELECT DISTINCT mv.field_name \
+             FROM metadata_versions mv \
+             JOIN metadata_sources ms ON ms.id = mv.source \
+             WHERE mv.manifestation_id = $1 \
+               AND ms.enabled = TRUE \
+               AND ms.kind = 'api' \
+               AND mv.field_name LIKE 'identifiers.%' \
+               AND mv.new_value <> 'null'::jsonb",
+            manifestation_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+        for field in source_id_fields {
+            fields.insert(field);
+        }
+        for field in fields {
+            if let Ok(scope) = lockable_field_scope(&field) {
+                field_lock::lock_tx(
+                    &mut tx,
+                    manifestation_id,
+                    scope,
+                    &field,
+                    current_user.user_id,
+                )
+                .await
+                .map_err(|e| AppError::Internal(e.into()))?;
+            }
+        }
+    } else {
+        sqlx::query!(
+            "DELETE FROM field_locks WHERE manifestation_id = $1",
+            manifestation_id,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    }
+
+    let snapshot = match selection {
+        Some(selection) => {
+            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
+        }
+        None => None,
+    };
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    Ok(snapshot)
+}
+
 const VERSION_REVIEW_LOCK_NAMESPACE: i32 = 0x4d45_5441;
 
 async fn lock_version_review(
@@ -289,7 +758,8 @@ pub async fn revert_manifestation(
         Some(vid) => {
             // Sibling manifestations of the same work may legitimately own
             // the version being restored for work-scoped fields.
-            let is_work_scoped = EntityType::of_field(&payload.field_name) == EntityType::Work;
+            let is_work_scoped =
+                EntityType::of_field(canonical_field(&payload.field_name)) == EntityType::Work;
             let new_value: Option<Value> = sqlx::query_scalar!(
                 "SELECT mv.new_value AS \"new_value!\" \
                  FROM metadata_versions mv \
@@ -322,7 +792,7 @@ pub async fn revert_manifestation(
         }
     }
 
-    if matches!(payload.field_name.as_str(), "isbn_10" | "isbn_13") {
+    if matches!(canonical_field(&payload.field_name), "isbn_10" | "isbn_13") {
         work::rematch_on_isbn_change(&mut tx, manifestation_id)
             .await
             .map_err(|error| AppError::Internal(error.into()))?;
@@ -360,6 +830,7 @@ pub async fn lock_field(
 ) -> Result<Option<MetadataSnapshot>, AppError> {
     current_user.require_scope(Scope::Write)?;
     current_user.require_not_child()?;
+    let field_name = canonical_field(field_name);
     let entity = lock_scope(field_name, requested_scope)?;
     let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
         .await
@@ -406,6 +877,7 @@ pub async fn unlock_field(
 ) -> Result<Option<MetadataSnapshot>, AppError> {
     current_user.require_scope(Scope::Write)?;
     current_user.require_not_child()?;
+    let field_name = canonical_field(field_name);
     let entity = lock_scope(field_name, requested_scope)?;
     let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
         .await
@@ -445,6 +917,14 @@ pub async fn lock_visible_manifestation(
     visible.ok_or(AppError::NotFound).map(|_| ())
 }
 
+#[must_use]
+pub fn canonical_field(field: &str) -> &str {
+    match field {
+        "subjects" => "tags",
+        other => other,
+    }
+}
+
 async fn require_unlocked_fields(
     tx: &mut Transaction<'_, Postgres>,
     manifestation_id: Uuid,
@@ -454,7 +934,7 @@ async fn require_unlocked_fields(
     // THREAT: The caller holds the edition row lock so lock changes cannot race this decision.
     let (work_fields, manifestation_fields): (Vec<_>, Vec<_>) = fields
         .iter()
-        .cloned()
+        .map(|field| canonical_field(field).to_owned())
         .partition(|field| EntityType::of_field(field) == EntityType::Work);
     let locked =
         field_lock::locked_fields_tx(tx, manifestation_id, &work_fields, &manifestation_fields)
@@ -593,16 +1073,24 @@ pub async fn apply_version(
             "cannot accept a null-value audit row; use revert/clear instead".into(),
         ));
     }
-    super::validate_required_text(field, value)
+    let target = canonical_field(field);
+    super::validate_required_text(target, value)
         .map_err(|message| AppError::Validation(message.into()))?;
-    let str_val = if matches!(field, "isbn_10" | "isbn_13") {
-        normalise_isbn_field(field, value)?
+    let str_val = if matches!(target, "isbn_10" | "isbn_13") {
+        normalise_isbn_field(target, value)?
+    } else if target == "language" {
+        value
+            .as_str()
+            .and_then(super::normalise_language)
+            .ok_or_else(|| {
+                AppError::Validation("language must be a well-formed BCP 47 tag".into())
+            })?
     } else {
         value
             .as_str()
             .map_or_else(|| value.to_string(), str::to_owned)
     };
-    let update = match field {
+    let update = match target {
         "title" => Some(sqlx::query!(
             "UPDATE works \
              SET title = $1, sort_title = lower($1), title_version_id = $2 \
@@ -705,19 +1193,30 @@ pub async fn apply_version(
             ))
         }
         "genres" | "moods" | "tags" => {
-            let vocab = VocabularyField::from_field_name(field).ok_or_else(|| {
+            let vocab = VocabularyField::from_field_name(target).ok_or_else(|| {
                 AppError::Validation(format!("unsupported vocabulary field '{field}'"))
             })?;
             let names: Vec<String> = serde_json::from_value(value.clone()).map_err(|_| {
-                AppError::Validation(format!("{field} must be an array of strings"))
+                let message = format!("{field} must be an array of strings");
+                AppError::FieldValidation {
+                    detail: message.clone(),
+                    errors: BTreeMap::from([(field.to_owned(), message)]),
+                }
             })?;
-            let trimmed = validated_vocabulary_terms(field, &names)?;
+            let trimmed =
+                validated_vocabulary_terms(field, &names).map_err(|error| match error {
+                    AppError::Validation(message) => AppError::FieldValidation {
+                        detail: message.clone(),
+                        errors: BTreeMap::from([(field.to_owned(), message)]),
+                    },
+                    other => other,
+                })?;
             delete_vocabulary_rows(tx, manifestation_id, vocab).await?;
             insert_vocabulary_rows(tx, manifestation_id, vocab, &trimmed, version_id).await?;
             None
         }
-        _ if field.starts_with("contributors.") => {
-            let role = &field["contributors.".len()..];
+        _ if target.starts_with("contributors.") => {
+            let role = &target["contributors.".len()..];
             if !matches!(role, "author" | "editor" | "translator") {
                 return Err(AppError::Validation(format!(
                     "unsupported contributor role '{role}'"
@@ -749,8 +1248,8 @@ pub async fn apply_version(
             }
             None
         }
-        _ if field.starts_with("identifiers.") => {
-            let (level, scheme) = parse_identifier_field(field)?;
+        _ if target.starts_with("identifiers.") => {
+            let (level, scheme) = parse_identifier_field(target)?;
             let raw = value
                 .as_str()
                 .ok_or_else(|| AppError::Validation(format!("{field} must be a string")))?;
@@ -800,8 +1299,8 @@ pub async fn apply_version(
     // External identifiers are never written back to the source file, so an
     // identifier apply (manual set, accept, or revert) must not enqueue an
     // OPF writeback job.
-    if !field.starts_with("identifiers.") {
-        enqueue_writeback(tx, manifestation_id, field).await?;
+    if !target.starts_with("identifiers.") {
+        enqueue_writeback(tx, manifestation_id, target).await?;
     }
     Ok(())
 }
@@ -847,7 +1346,8 @@ pub async fn clear_field(
     manifestation_id: Uuid,
     work_id: Uuid,
 ) -> Result<(), AppError> {
-    let update = match field {
+    let target = canonical_field(field);
+    let update = match target {
         "title" | "language" => {
             return Err(AppError::Validation(format!(
                 "cannot clear {field}; revert to a specific version instead"
@@ -899,14 +1399,14 @@ pub async fn clear_field(
             manifestation_id,
         )),
         "genres" | "moods" | "tags" => {
-            let vocab = VocabularyField::from_field_name(field).ok_or_else(|| {
+            let vocab = VocabularyField::from_field_name(target).ok_or_else(|| {
                 AppError::Validation(format!("unsupported vocabulary field '{field}'"))
             })?;
             delete_vocabulary_rows(tx, manifestation_id, vocab).await?;
             None
         }
-        _ if field.starts_with("contributors.") => {
-            let role = &field["contributors.".len()..];
+        _ if target.starts_with("contributors.") => {
+            let role = &target["contributors.".len()..];
             match role {
                 // Mirrors the title arm above: clearing the sole author role
                 // would leave the work with zero authors, which the schema's
@@ -928,8 +1428,8 @@ pub async fn clear_field(
             }
             None
         }
-        _ if field.starts_with("identifiers.") => {
-            let (level, scheme) = parse_identifier_field(field)?;
+        _ if target.starts_with("identifiers.") => {
+            let (level, scheme) = parse_identifier_field(target)?;
             match level {
                 IdentifierLevel::Work => {
                     delete_work_identifier(&mut **tx, work_id, scheme)
@@ -955,8 +1455,8 @@ pub async fn clear_field(
             .map_err(|e| AppError::Internal(e.into()))?;
     }
     // Identifier clears mirror identifier applies: no OPF writeback.
-    if !field.starts_with("identifiers.") {
-        enqueue_writeback(tx, manifestation_id, field).await?;
+    if !target.starts_with("identifiers.") {
+        enqueue_writeback(tx, manifestation_id, target).await?;
     }
     Ok(())
 }

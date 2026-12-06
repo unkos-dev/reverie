@@ -124,7 +124,7 @@ pub async fn upgrade_stub(
     let language = metadata
         .language
         .as_deref()
-        .filter(|value| crate::services::metadata::is_well_formed_language(value));
+        .and_then(crate::services::metadata::normalise_language);
     let work_title = title.unwrap_or("Unknown");
     let work_sort_title = title
         .and(metadata.sort_title.as_deref())
@@ -146,11 +146,13 @@ pub async fn upgrade_stub(
         work_sort_title,
         metadata.subtitle.as_deref(),
         metadata.description.as_deref(),
-        language,
+        language.as_deref(),
         title.and_then(|_| draft_ids.get("title").copied()),
         draft_ids.get("subtitle").copied(),
         draft_ids.get("description").copied(),
-        language.and_then(|_| draft_ids.get("language").copied()),
+        language
+            .as_ref()
+            .and_then(|_| draft_ids.get("language").copied()),
         work_id,
     )
     .execute(&mut *conn)
@@ -524,7 +526,14 @@ mod tests {
     async fn upgrade_stub_required_text_admission(pool: PgPool) {
         // REV-REQ-0102 criterion 4.
         let ing = ingestion_pool_for(&pool).await;
-        for (index, language) in ["en_US", "en-AU"].into_iter().enumerate() {
+        for (index, (language, expected)) in [
+            ("en_US", None),
+            ("en-AU", Some("en-AU")),
+            ("en-au", Some("en-AU")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let (work_id, manifestation_id) =
                 crate::test_support::db::insert_work_and_manifestation(
                     &ing,
@@ -547,13 +556,11 @@ mod tests {
             let row = sqlx::query!("SELECT title, title_version_id, language, language_version_id FROM works WHERE id = $1", work_id).fetch_one(&mut *conn).await.unwrap();
             assert_eq!(row.title, "Unknown");
             assert!(row.title_version_id.is_none());
-            if index == 0 {
-                assert!(row.language.is_none());
-                assert!(row.language_version_id.is_none());
-            } else {
-                assert_eq!(row.language.as_deref(), Some(language));
-                assert_eq!(row.language_version_id, drafts.get("language").copied());
-            }
+            assert_eq!(row.language.as_deref(), expected);
+            assert_eq!(
+                row.language_version_id,
+                expected.and_then(|_| drafts.get("language").copied())
+            );
             let raw = sqlx::query_scalar!(
                 "SELECT new_value FROM metadata_versions WHERE id = $1",
                 drafts["language"]

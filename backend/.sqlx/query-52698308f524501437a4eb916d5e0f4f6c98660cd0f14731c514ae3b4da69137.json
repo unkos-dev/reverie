@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_preferences (user_id, highlight_metadata_changes) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET highlight_metadata_changes = EXCLUDED.highlight_metadata_changes, updated_at = now() RETURNING highlight_metadata_changes",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "highlight_metadata_changes",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "highlight_metadata_changes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "52698308f524501437a4eb916d5e0f4f6c98660cd0f14731c514ae3b4da69137"
+}

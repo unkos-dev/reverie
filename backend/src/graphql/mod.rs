@@ -222,6 +222,8 @@ pub struct Viewer {
     preferences: Option<crate::services::preferences::PreferencesResponse>,
     #[graphql(skip)]
     saved_theme: Option<ThemePreference>,
+    #[graphql(skip)]
+    saved_metadata_review: Option<crate::services::preferences::MetadataReviewPreferences>,
 }
 
 impl Viewer {
@@ -234,6 +236,7 @@ impl Viewer {
             is_child: user.is_child(),
             preferences,
             saved_theme: None,
+            saved_metadata_review: None,
         }
     }
 }
@@ -311,6 +314,21 @@ impl Viewer {
             .await
             .map_err(safe_error)?;
         mutations::LibraryPreferences::new(&preferences)
+    }
+
+    #[graphql(guard = "ReadScope")]
+    async fn metadata_review_preferences(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<mutations::MetadataReviewPreferences> {
+        if let Some(preferences) = self.saved_metadata_review {
+            return Ok(preferences.into());
+        }
+        let preferences =
+            crate::services::preferences::get_metadata_review_preferences(ctx.data()?, ctx.data()?)
+                .await
+                .map_err(safe_error)?;
+        Ok(preferences.into())
     }
 }
 
@@ -1144,10 +1162,15 @@ mod tests {
                     | "renameShelf"
                     | "deleteShelf"
                     | "acceptMetadataVersion"
+                    | "acceptMetadataVersions"
                     | "rejectMetadataVersion"
+                    | "rejectMetadataVersions"
+                    | "reopenMetadataVersions"
                     | "revertMetadataField"
+                    | "revertMetadataFields"
                     | "lockMetadataField"
                     | "unlockMetadataField"
+                    | "setMetadataFieldLocks"
             ) {
                 assert_graph_code(
                     &reader_query(
@@ -1284,6 +1307,71 @@ mod tests {
         );
     }
 
+    fn metadata_mutation_shapes(id: &str, pending: &str) -> Vec<(&'static str, String)> {
+        vec![
+            (
+                "acceptMetadataVersions",
+                format!(
+                    "acceptMetadataVersions(input:{{id:\"{id}\",versionIds:[\"{pending}\"]}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "acceptMetadataVersion",
+                format!(
+                    "acceptMetadataVersion(input:{{id:\"{id}\",versionId:\"{pending}\"}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "rejectMetadataVersions",
+                format!(
+                    "rejectMetadataVersions(input:{{id:\"{id}\",versionIds:[\"{pending}\"]}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "reopenMetadataVersions",
+                format!(
+                    "reopenMetadataVersions(input:{{id:\"{id}\",versionIds:[\"{pending}\"]}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "rejectMetadataVersion",
+                format!(
+                    "rejectMetadataVersion(input:{{id:\"{id}\",versionId:\"{pending}\"}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "revertMetadataField",
+                format!(
+                    "revertMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "revertMetadataFields",
+                format!(
+                    "revertMetadataFields(input:{{id:\"{id}\",fields:[{{fieldName:\"subtitle\"}}]}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "lockMetadataField",
+                format!(
+                    "lockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "unlockMetadataField",
+                format!(
+                    "unlockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
+                ),
+            ),
+            (
+                "setMetadataFieldLocks",
+                format!(
+                    "setMetadataFieldLocks(input:{{id:\"{id}\",locked:false}}) {{ __typename }}"
+                ),
+            ),
+        ]
+    }
+
     fn mutation_shapes(
         fixture: &ReaderFixture,
         pending: &str,
@@ -1295,10 +1383,15 @@ mod tests {
         let shelf = id::Shelf::encode(fixture.shelf_a).as_str().to_owned();
         let delete_shelf = id::Shelf::encode(fixture.shelf_b).as_str().to_owned();
         let tag = serde_json::to_string(&baseline).unwrap();
-        vec![
+        let mut shapes = vec![
             (
                 "updateThemePreference",
                 "updateThemePreference(input: { themePreference: DARK }) { __typename }".to_owned(),
+            ),
+            (
+                "updateMetadataReviewPreferences",
+                "updateMetadataReviewPreferences(input: { highlightChanges: true }) { __typename }"
+                    .to_owned(),
             ),
             (
                 "requestEmailVerification",
@@ -1350,37 +1443,9 @@ mod tests {
                     "removeShelfItem(input:{{shelfId:\"{shelf}\",manifestationId:\"{id}\"}}) {{ __typename }}"
                 ),
             ),
-            (
-                "acceptMetadataVersion",
-                format!(
-                    "acceptMetadataVersion(input:{{id:\"{id}\",versionId:\"{pending}\"}}) {{ __typename }}"
-                ),
-            ),
-            (
-                "rejectMetadataVersion",
-                format!(
-                    "rejectMetadataVersion(input:{{id:\"{id}\",versionId:\"{pending}\"}}) {{ __typename }}"
-                ),
-            ),
-            (
-                "revertMetadataField",
-                format!(
-                    "revertMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
-                ),
-            ),
-            (
-                "lockMetadataField",
-                format!(
-                    "lockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
-                ),
-            ),
-            (
-                "unlockMetadataField",
-                format!(
-                    "unlockMetadataField(input:{{id:\"{id}\",fieldName:\"subtitle\"}}) {{ __typename }}"
-                ),
-            ),
-        ]
+        ];
+        shapes.extend(metadata_mutation_shapes(&id, pending));
+        shapes
     }
     async fn mutation_session_controls(pool: &PgPool, id: &str) {
         for (name, admin) in [
@@ -1823,6 +1888,62 @@ mod tests {
             .unwrap();
     }
 
+    async fn trusted_editing_input(
+        text: &str,
+        app: &PgPool,
+        shelf: uuid::Uuid,
+        edition: uuid::Uuid,
+        version: uuid::Uuid,
+        baseline: &serde_json::Value,
+        patch: &serde_json::Value,
+    ) -> serde_json::Value {
+        let id = id::Manifestation::encode(edition);
+        let shelf_id = id::Shelf::encode(shelf);
+        let version_id = id::MetadataVersion::encode(version);
+        if text.contains("updateMetadata(") || text.contains("updateReadingState(") {
+            json!({"id":id,"baseline":baseline,"patch":patch})
+        } else if text.contains("refreshMetadata(") {
+            json!({"id":id})
+        } else if text.contains("acceptMetadataVersion(") || text.contains("rejectMetadataVersion(")
+        {
+            json!({"id":id,"versionId":version_id})
+        } else if text.contains("acceptMetadataVersions(")
+            || text.contains("rejectMetadataVersions(")
+            || text.contains("reopenMetadataVersions(")
+        {
+            json!({"id":id,"versionIds":[version_id]})
+        } else if text.contains("revertMetadataFields(") {
+            json!({"id":id,"fields":[{"fieldName":"description","versionId":version_id}]})
+        } else if text.contains("setMetadataFieldLocks(") {
+            json!({"id":id,"locked":true})
+        } else if text.contains("revertMetadataField(") {
+            json!({"id":id,"fieldName":"description","versionId":version_id})
+        } else if text.contains("lockMetadataField(") {
+            json!({"id":id,"fieldName":"description"})
+        } else if text.contains("createShelf(") {
+            json!({"name":"Trusted shelf change"})
+        } else if text.contains("renameShelf(") {
+            json!({"id":shelf_id,"name":"Trusted shelf change"})
+        } else if text.contains("deleteShelf(") {
+            json!({"id":shelf_id})
+        } else if text.contains("removeShelfItem(") {
+            db::add_to_shelf(app, shelf, edition).await;
+            json!({"shelfId":shelf_id,"manifestationId":id})
+        } else if text.contains("addShelfItem(") {
+            json!({"shelfId":shelf_id,"manifestationId":id})
+        } else if text.contains("updateLibraryPreferences(") {
+            json!({"density":"COMPACT","columns":[{"column":"SUBTITLE","hidden":false}]})
+        } else if text.contains("updateThemePreference(") {
+            json!({"themePreference":"DARK"})
+        } else if text.contains("updateMetadataReviewPreferences(") {
+            json!({"highlightChanges":true})
+        } else if text.contains("changeOwnPassword(") {
+            json!({"currentPassword":test_support::mail::PASSWORD,"newPassword":format!("{} cedar", test_support::mail::PASSWORD)})
+        } else {
+            serde_json::Value::Null
+        }
+    }
+
     async fn trusted_editing_document(pool: &PgPool, document_id: &str, text: &str) {
         let fixture_name = format!("trusted-{}", uuid::Uuid::new_v4());
         let (user, server, csrf) = editing_browser(pool, &fixture_name).await;
@@ -1835,7 +1956,15 @@ mod tests {
             let locked = browser_graph(&server, &csrf, "mutation($id:ID!) { lockMetadataField(input:{id:$id,fieldName:\"description\"}) { __typename } }", json!({"id":id})).await;
             assert_graph_result(&locked, "lockMetadataField", "MetadataFieldLockAdded");
         }
-        let version = sqlx::query_scalar!("INSERT INTO metadata_versions (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) VALUES ($1, 'opf', 'description', to_jsonb('Trusted proposal'::text), decode('00000001', 'hex'), 'title', 'pending'::metadata_review_status, 0.5) RETURNING id", edition).fetch_one(&ing).await.unwrap();
+        let version = sqlx::query_scalar!("INSERT INTO metadata_versions (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) VALUES ($1, 'openlibrary', 'description', to_jsonb('Trusted proposal'::text), decode('00000001', 'hex'), 'title', 'pending'::metadata_review_status, 0.5) RETURNING id", edition).fetch_one(&ing).await.unwrap();
+        if text.contains("reopenMetadataVersions(") {
+            let rejected = browser_graph(&server, &csrf, "mutation($id:ID!,$versionId:ID!) { rejectMetadataVersion(input:{id:$id,versionId:$versionId}) { __typename } }", json!({"id":id,"versionId":id::MetadataVersion::encode(version)})).await;
+            assert_graph_result(
+                &rejected,
+                "rejectMetadataVersion",
+                "MetadataVersionRejected",
+            );
+        }
         if text.contains("pending(") {
             seed_structured_proposals(&ing, edition).await;
         }
@@ -1851,37 +1980,8 @@ mod tests {
         }
         let shelf_id = id::Shelf::encode(shelf);
         let version_id = id::MetadataVersion::encode(version);
-        let input = if text.contains("updateMetadata(") || text.contains("updateReadingState(") {
-            json!({"id":id,"baseline":baseline,"patch":patch})
-        } else if text.contains("refreshMetadata(") {
-            json!({"id":id})
-        } else if text.contains("acceptMetadataVersion(") || text.contains("rejectMetadataVersion(")
-        {
-            json!({"id":id,"versionId":version_id})
-        } else if text.contains("revertMetadataField(") {
-            json!({"id":id,"fieldName":"description","versionId":version_id})
-        } else if text.contains("lockMetadataField(") {
-            json!({"id":id,"fieldName":"description"})
-        } else if text.contains("createShelf(") {
-            json!({"name":"Trusted shelf change"})
-        } else if text.contains("renameShelf(") {
-            json!({"id":shelf_id,"name":"Trusted shelf change"})
-        } else if text.contains("deleteShelf(") {
-            json!({"id":shelf_id})
-        } else if text.contains("removeShelfItem(") {
-            db::add_to_shelf(&app, shelf, edition).await;
-            json!({"shelfId":shelf_id,"manifestationId":id})
-        } else if text.contains("addShelfItem(") {
-            json!({"shelfId":shelf_id,"manifestationId":id})
-        } else if text.contains("updateLibraryPreferences(") {
-            json!({"density":"COMPACT","columns":[{"column":"SUBTITLE","hidden":false}]})
-        } else if text.contains("updateThemePreference(") {
-            json!({"themePreference":"DARK"})
-        } else if text.contains("changeOwnPassword(") {
-            json!({"currentPassword":test_support::mail::PASSWORD,"newPassword":format!("{} cedar", test_support::mail::PASSWORD)})
-        } else {
-            serde_json::Value::Null
-        };
+        let input =
+            trusted_editing_input(text, &app, shelf, edition, version, &baseline, &patch).await;
         let response=server.post("/api/graphql").add_header("x-csrf-token",csrf).json(&json!({"id":document_id,"variables":{
             "id":id,"shelfId":shelf_id,"name":"Trusted shelf change","input":input,"connections":[],
             "baseline":baseline,"patch":patch,
@@ -2123,7 +2223,7 @@ mod tests {
             .await
             .unwrap();
         }
-        sqlx::query!("INSERT INTO metadata_versions (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) VALUES ($1, 'opf', 'description', to_jsonb('Unreviewed graph proposal'::text), decode('00000001', 'hex'), 'title', 'pending'::metadata_review_status, 0.5)", visible).execute(ingestion).await.unwrap();
+        sqlx::query!("INSERT INTO metadata_versions (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) VALUES ($1, 'openlibrary', 'description', to_jsonb('Unreviewed graph proposal'::text), decode('00000001', 'hex'), 'title', 'pending'::metadata_review_status, 0.5)", visible).execute(ingestion).await.unwrap();
     }
 
     async fn reader_fixture(pool: &PgPool) -> ReaderFixture {
@@ -3233,5 +3333,307 @@ mod tests {
         let decoded = String::from_utf8(Base64UrlUnpadded::decode_vec(cursor).unwrap()).unwrap();
         let body = decoded.strip_prefix(from).unwrap();
         Base64UrlUnpadded::encode_string(format!("{to}{body}").as_bytes())
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn graphql_metadata_batch_refusal_writes_nothing(pool: PgPool) {
+        let (_, server, csrf) = editing_browser(&pool, "batch-refusal").await;
+        let ing = db::ingestion_pool_for(&pool).await;
+        let (_, edition) = db::insert_work_and_manifestation(&ing, "batch-refusal").await;
+        let edition_id = id::Manifestation::encode(edition);
+
+        let subjects_v = sqlx::query_scalar!(
+            "INSERT INTO metadata_versions \
+             (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) \
+             VALUES ($1, 'openlibrary', 'subjects', $2, decode('00000001', 'hex'), 'isbn', 'pending'::metadata_review_status, 0.9) \
+             RETURNING id",
+            edition,
+            json!(["Speculative", "Desert"]),
+        )
+        .fetch_one(&ing)
+        .await
+        .unwrap();
+        let pages_v = sqlx::query_scalar!(
+            "INSERT INTO metadata_versions \
+             (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) \
+             VALUES ($1, 'openlibrary', 'pages', $2, decode('00000002', 'hex'), 'isbn', 'pending'::metadata_review_status, 0.9) \
+             RETURNING id",
+            edition,
+            json!(412),
+        )
+        .fetch_one(&ing)
+        .await
+        .unwrap();
+
+        let lock_res = browser_graph(
+            &server,
+            &csrf,
+            "mutation($id:ID!) { lockMetadataField(input:{id:$id,fieldName:\"tags\"}) { __typename } }",
+            json!({"id": edition_id}),
+        )
+        .await;
+        assert_graph_result(&lock_res, "lockMetadataField", "MetadataFieldLockAdded");
+
+        let writeback_before = sqlx::query_scalar!(
+            "SELECT count(*) AS \"count!\" FROM writeback_jobs WHERE manifestation_id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        let accept_mutation = "mutation($id:ID!,$versionIds:[ID!]!) { \
+            acceptMetadataVersions(input:{id:$id,versionIds:$versionIds}) { \
+                __typename \
+                ... on FieldsLocked { message fields } \
+                ... on MetadataInvalid { message fieldErrors { field message } } \
+            } \
+        }";
+
+        let locked_res = browser_graph(
+            &server,
+            &csrf,
+            accept_mutation,
+            json!({
+                "id": edition_id,
+                "versionIds": [
+                    id::MetadataVersion::encode(subjects_v),
+                    id::MetadataVersion::encode(pages_v),
+                ]
+            }),
+        )
+        .await;
+        assert_graph_result(&locked_res, "acceptMetadataVersions", "FieldsLocked");
+        assert_eq!(
+            locked_res["data"]["acceptMetadataVersions"]["fields"],
+            json!(["tags"])
+        );
+
+        let tag_count = sqlx::query_scalar!(
+            "SELECT count(*) AS \"count!\" FROM manifestation_tags WHERE manifestation_id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(tag_count, 0);
+        let edition_pages = sqlx::query!(
+            "SELECT pages, pages_version_id FROM manifestations WHERE id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(edition_pages.pages, None);
+        assert_eq!(edition_pages.pages_version_id, None);
+        let statuses: Vec<String> = sqlx::query_scalar!(
+            "SELECT status::text AS \"status!\" FROM metadata_versions WHERE id = ANY($1) ORDER BY id",
+            &[subjects_v, pages_v],
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(statuses, vec!["pending", "pending"]);
+        let writeback_after_lock = sqlx::query_scalar!(
+            "SELECT count(*) AS \"count!\" FROM writeback_jobs WHERE manifestation_id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(writeback_after_lock, writeback_before);
+
+        let unlock_res = browser_graph(
+            &server,
+            &csrf,
+            "mutation($id:ID!) { unlockMetadataField(input:{id:$id,fieldName:\"tags\"}) { __typename } }",
+            json!({"id": edition_id}),
+        )
+        .await;
+        assert_graph_result(
+            &unlock_res,
+            "unlockMetadataField",
+            "MetadataFieldLockRemoved",
+        );
+
+        let too_many_terms: Vec<String> = (0..51).map(|i| format!("term-{i:02}")).collect();
+        let subjects_51_v = sqlx::query_scalar!(
+            "INSERT INTO metadata_versions \
+             (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) \
+             VALUES ($1, 'googlebooks', 'subjects', $2, decode('00000003', 'hex'), 'isbn', 'pending'::metadata_review_status, 0.9) \
+             RETURNING id",
+            edition,
+            serde_json::to_value(too_many_terms).unwrap(),
+        )
+        .fetch_one(&ing)
+        .await
+        .unwrap();
+
+        let invalid_res = browser_graph(
+            &server,
+            &csrf,
+            accept_mutation,
+            json!({
+                "id": edition_id,
+                "versionIds": [
+                    id::MetadataVersion::encode(pages_v),
+                    id::MetadataVersion::encode(subjects_51_v),
+                ]
+            }),
+        )
+        .await;
+        assert_graph_result(&invalid_res, "acceptMetadataVersions", "MetadataInvalid");
+        let field_errors = invalid_res["data"]["acceptMetadataVersions"]["fieldErrors"]
+            .as_array()
+            .unwrap();
+        assert!(
+            field_errors.iter().any(|err| err["field"] == "subjects"),
+            "{invalid_res}"
+        );
+
+        let tag_count_after = sqlx::query_scalar!(
+            "SELECT count(*) AS \"count!\" FROM manifestation_tags WHERE manifestation_id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(tag_count_after, 0);
+        let pages_after = sqlx::query!(
+            "SELECT pages, pages_version_id FROM manifestations WHERE id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(pages_after.pages, None);
+        assert_eq!(pages_after.pages_version_id, None);
+        let statuses_after: Vec<String> = sqlx::query_scalar!(
+            "SELECT status::text AS \"status!\" FROM metadata_versions WHERE id = ANY($1) ORDER BY id",
+            &[pages_v, subjects_51_v],
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(statuses_after, vec!["pending", "pending"]);
+        let writeback_after_invalid = sqlx::query_scalar!(
+            "SELECT count(*) AS \"count!\" FROM writeback_jobs WHERE manifestation_id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(writeback_after_invalid, writeback_before);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn graphql_metadata_batch_undo_restores_previous_values(pool: PgPool) {
+        let (_, server, csrf) = editing_browser(&pool, "batch-undo").await;
+        let ing = db::ingestion_pool_for(&pool).await;
+        let (work, edition) = db::insert_work_and_manifestation(&ing, "batch-undo").await;
+        let edition_id = id::Manifestation::encode(edition);
+
+        let prev_pub_v = sqlx::query_scalar!(
+            "INSERT INTO metadata_versions \
+             (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) \
+             VALUES ($1, 'openlibrary', 'publisher', to_jsonb('Original Press'::text), decode('00000010', 'hex'), 'isbn', 'pending'::metadata_review_status, 0.9) \
+             RETURNING id",
+            edition,
+        )
+        .fetch_one(&ing)
+        .await
+        .unwrap();
+
+        let seed_accept = browser_graph(
+            &server,
+            &csrf,
+            "mutation($id:ID!,$versionId:ID!) { acceptMetadataVersion(input:{id:$id,versionId:$versionId}) { __typename } }",
+            json!({"id": edition_id, "versionId": id::MetadataVersion::encode(prev_pub_v)}),
+        )
+        .await;
+        assert_graph_result(
+            &seed_accept,
+            "acceptMetadataVersion",
+            "MetadataVersionAccepted",
+        );
+
+        let new_pub_v = sqlx::query_scalar!(
+            "INSERT INTO metadata_versions \
+             (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) \
+             VALUES ($1, 'googlebooks', 'publisher', to_jsonb('Updated Press'::text), decode('00000011', 'hex'), 'isbn', 'pending'::metadata_review_status, 0.9) \
+             RETURNING id",
+            edition,
+        )
+        .fetch_one(&ing)
+        .await
+        .unwrap();
+        let new_sub_v = sqlx::query_scalar!(
+            "INSERT INTO metadata_versions \
+             (manifestation_id, source, field_name, new_value, value_hash, match_type, status, confidence_score) \
+             VALUES ($1, 'googlebooks', 'subtitle', to_jsonb('New Subtitle'::text), decode('00000012', 'hex'), 'isbn', 'pending'::metadata_review_status, 0.9) \
+             RETURNING id",
+            edition,
+        )
+        .fetch_one(&ing)
+        .await
+        .unwrap();
+
+        let batch_accept = browser_graph(
+            &server,
+            &csrf,
+            "mutation($id:ID!,$versionIds:[ID!]!) { acceptMetadataVersions(input:{id:$id,versionIds:$versionIds}) { __typename } }",
+            json!({
+                "id": edition_id,
+                "versionIds": [
+                    id::MetadataVersion::encode(new_pub_v),
+                    id::MetadataVersion::encode(new_sub_v),
+                ]
+            }),
+        )
+        .await;
+        assert_graph_result(
+            &batch_accept,
+            "acceptMetadataVersions",
+            "MetadataVersionsAccepted",
+        );
+
+        let batch_revert = browser_graph(
+            &server,
+            &csrf,
+            "mutation($id:ID!,$fields:[RevertMetadataFieldTargetInput!]!) { revertMetadataFields(input:{id:$id,fields:$fields}) { __typename } }",
+            json!({
+                "id": edition_id,
+                "fields": [
+                    {"fieldName": "publisher", "versionId": id::MetadataVersion::encode(prev_pub_v)},
+                    {"fieldName": "subtitle", "versionId": null}
+                ]
+            }),
+        )
+        .await;
+        assert_graph_result(
+            &batch_revert,
+            "revertMetadataFields",
+            "MetadataFieldsReverted",
+        );
+
+        let restored_m = sqlx::query!(
+            "SELECT publisher, publisher_version_id FROM manifestations WHERE id = $1",
+            edition,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(restored_m.publisher.as_deref(), Some("Original Press"));
+        assert_eq!(restored_m.publisher_version_id, Some(prev_pub_v));
+
+        let restored_w = sqlx::query!(
+            "SELECT subtitle, subtitle_version_id FROM works WHERE id = $1",
+            work,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(restored_w.subtitle, None);
+        assert_eq!(restored_w.subtitle_version_id, None);
     }
 }

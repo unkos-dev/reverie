@@ -12,8 +12,9 @@ title: "Canonical title and language admission preserves EPUB requirements"
 When populating or changing canonical title or language metadata, Reverie MUST refuse explicit clears of either field
 and MUST treat a supplied title as an explicit clear if it is empty after stripping leading and trailing ASCII
 whitespace. Reverie MUST admit a supplied language value on syntax grounds if and only if it is a well-formed BCP 47
-language tag under RFC 5646. A malformed language value MUST NOT become canonical metadata. A refused manual edit,
-acceptance or reversion MUST leave canonical metadata and journal entries unchanged.
+language tag under RFC 5646, and MUST store each admitted language tag in RFC 5646 conventional case while keeping the
+raw observation unchanged in the metadata journal. A malformed language value MUST NOT become canonical metadata. A
+refused manual edit, acceptance or reversion MUST leave canonical metadata and journal entries unchanged.
 
 ## Rationale
 
@@ -55,3 +56,6 @@ scheduled writeback work is governed by
 4. Title clear refusal and language syntax validation apply before canonical promotion during initial ingestion,
    automated enrichment, manual editing, acceptance and reversion. A refused provider or file value may remain recorded
    as evidence but cannot become canonical metadata.
+5. Admitted language tags are stored in canonical `works.language` in RFC 5646 conventional case (for example `en-au`
+   stored as `en-AU`) while `metadata_versions.new_value` retains the raw value across initial ingestion, automated
+   enrichment, manual editing, acceptance and reversion.
