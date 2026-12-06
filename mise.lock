@@ -177,15 +177,15 @@ url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellche
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/825569156"
 
 [[tools.snyk]]
-version = "v1.1309.0"
+version = "v1.1309.1"
 backend = "aqua:snyk/cli"
-specifiers = ["v1.1309.0"]
+specifiers = ["v1.1309.1"]
 
 [tools.snyk."platforms.linux-x64"]
-checksum = "sha256:4802579c2818938a2f4849d270df1139f310104286a8a5c6305328a3c2eb9e1c"
+checksum = "sha256:728976a87371c5c631bd51a2d6f7d8dfcdcb59033cb020894c2ea85acb498d15"
 checksum_source = "mise-versions"
-url = "https://github.com/snyk/cli/releases/download/v1.1309.0/snyk-linux"
-url_api = "https://api.github.com/repos/snyk/cli/releases/assets/768069502"
+url = "https://github.com/snyk/cli/releases/download/v1.1309.1/snyk-linux"
+url_api = "https://api.github.com/repos/snyk/cli/releases/assets/831885465"
 
 [[tools.trivy]]
 version = "0.77.0"
