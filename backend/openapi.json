@@ -7011,7 +7011,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 22
+              "maxLength": 43
             }
           },
           {
@@ -7030,6 +7030,16 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "description": "Issuer identifier, checked when the provider advertises RFC 9207 support.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
             }
           }
         ],

@@ -5,6 +5,7 @@
 //! THREAT: atomic consumption prevents callback replay across replicas.
 //! THREAT: only a cohort winner may replace an anonymous session with an identity.
 
+use huskarl::grant::authorization_code::PendingState;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
@@ -15,14 +16,6 @@ pub enum CohortState {
     Pending,
     /// A sign-in has acquired the cohort.
     Won,
-}
-
-/// Provider exchange material consumed by one callback; never logged or serialised.
-pub struct ClaimedAttempt {
-    /// Secret proving possession of the authorization request.
-    pub pkce_verifier: String,
-    /// Nonce binding the ID token to this attempt.
-    pub nonce: String,
 }
 
 /// Join the session's cohort without reopening a winner.
@@ -56,9 +49,7 @@ pub async fn join_pending(pool: &PgPool, session_id: &str) -> Result<CohortState
 pub async fn start_oidc_attempt(
     pool: &PgPool,
     session_id: &str,
-    state: &str,
-    pkce_verifier: &str,
-    nonce: &str,
+    pending: &PendingState,
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query!(
@@ -67,8 +58,8 @@ pub async fn start_oidc_attempt(
     )
     .execute(&mut *tx)
     .await?;
-    let digest = Sha256::digest(state.as_bytes());
-    sqlx::query!("INSERT INTO oidc_sign_in_attempts (session_id, state_digest, pkce_verifier, nonce, expires_at) VALUES ($1, $2, $3, $4, now() + interval '15 minutes') ON CONFLICT (session_id) DO UPDATE SET state_digest = EXCLUDED.state_digest, pkce_verifier = EXCLUDED.pkce_verifier, nonce = EXCLUDED.nonce, expires_at = EXCLUDED.expires_at", session_id, digest.as_slice(), pkce_verifier, nonce)
+    let digest = Sha256::digest(pending.state.as_bytes());
+    sqlx::query!("INSERT INTO oidc_sign_in_attempts (session_id, state_digest, pending_state, expires_at) VALUES ($1, $2, $3, now() + interval '15 minutes') ON CONFLICT (session_id) DO UPDATE SET state_digest = EXCLUDED.state_digest, pending_state = EXCLUDED.pending_state, expires_at = EXCLUDED.expires_at", session_id, digest.as_slice(), sqlx::types::Json(pending) as _)
         .execute(&mut *tx).await?;
     tx.commit().await
 }
@@ -81,14 +72,11 @@ pub async fn claim_oidc_attempt(
     pool: &PgPool,
     session_id: &str,
     state: &str,
-) -> Result<Option<ClaimedAttempt>, sqlx::Error> {
+) -> Result<Option<PendingState>, sqlx::Error> {
     let digest = Sha256::digest(state.as_bytes());
-    let row = sqlx::query!("DELETE FROM oidc_sign_in_attempts WHERE session_id = $1 AND state_digest = $2 AND expires_at > now() RETURNING pkce_verifier, nonce", session_id, digest.as_slice())
+    let row = sqlx::query!(r#"DELETE FROM oidc_sign_in_attempts WHERE session_id = $1 AND state_digest = $2 AND expires_at > now() RETURNING pending_state AS "pending_state: sqlx::types::Json<PendingState>""#, session_id, digest.as_slice())
         .fetch_optional(pool).await?;
-    Ok(row.map(|row| ClaimedAttempt {
-        pkce_verifier: row.pkce_verifier,
-        nonce: row.nonce,
-    }))
+    Ok(row.map(|row| row.pending_state.0))
 }
 
 /// Acquire the sole authority to establish an authenticated session.
@@ -122,23 +110,38 @@ pub async fn delete_expired_attempts(pool: &PgPool, batch: i64) -> Result<u64, s
 mod tests {
     use super::*;
 
-    async fn start(pool: &PgPool, id: &str, state: &str) {
+    fn pending(state: &str, verifier: &str, nonce: &str) -> PendingState {
+        serde_json::from_value(serde_json::json!({
+            "redirect_uri": "http://localhost/auth/callback",
+            "pkce_verifier": verifier,
+            "state": state,
+            "nonce": nonce,
+            "dpop_jkt": null,
+            "openid_requested": true,
+            "response_mode": null,
+        }))
+        .unwrap()
+    }
+
+    async fn start(pool: &PgPool, id: &str, state: &str) -> PendingState {
         sqlx::query!("INSERT INTO tower_sessions.session (id, data, expiry_date) VALUES ($1, $2, now() + interval '1 hour') ON CONFLICT (id) DO NOTHING", id, &b"payload"[..])
             .execute(pool).await.unwrap();
-        start_oidc_attempt(pool, id, state, "verifier", "nonce")
-            .await
-            .unwrap();
+        let pending = pending(state, "verifier", "nonce");
+        start_oidc_attempt(pool, id, &pending).await.unwrap();
+        pending
     }
 
     #[sqlx::test(migrations = "./migrations")]
     async fn sign_in_attempt_claim_is_one_shot(pool: PgPool) {
-        start(&pool, "one", "state").await;
+        let pending = start(&pool, "one", "state").await;
         let claimed = claim_oidc_attempt(&pool, "one", "state")
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(claimed.pkce_verifier, "verifier");
-        assert_eq!(claimed.nonce, "nonce");
+        assert_eq!(
+            serde_json::to_value(claimed).unwrap(),
+            serde_json::to_value(pending).unwrap()
+        );
         assert!(
             claim_oidc_attempt(&pool, "one", "state")
                 .await
@@ -200,9 +203,8 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn sign_in_attempt_start_replaces_previous(pool: PgPool) {
         start(&pool, "one", "first").await;
-        start_oidc_attempt(&pool, "one", "second", "replacement", "new-nonce")
-            .await
-            .unwrap();
+        let pending = pending("second", "replacement", "new-nonce");
+        start_oidc_attempt(&pool, "one", &pending).await.unwrap();
         assert!(
             claim_oidc_attempt(&pool, "one", "first")
                 .await
@@ -213,7 +215,9 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(attempt.pkce_verifier, "replacement");
-        assert_eq!(attempt.nonce, "new-nonce");
+        assert_eq!(
+            serde_json::to_value(attempt).unwrap(),
+            serde_json::to_value(pending).unwrap()
+        );
     }
 }

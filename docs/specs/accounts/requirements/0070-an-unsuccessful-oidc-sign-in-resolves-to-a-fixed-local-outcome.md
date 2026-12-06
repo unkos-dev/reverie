@@ -20,6 +20,10 @@ response may also return 500.
 A browser needs a local recovery page when an external sign-in cannot finish. Stable outcome names let that page explain
 the next action without exposing provider text or distinguishing an email collision from a disabled account.
 
+[RFC 9207 section 2.4](https://www.rfc-editor.org/rfc/rfc9207.html#section-2.4) requires clients to reject an advertised
+authorization-response issuer that is absent or differs from the provider's metadata issuer. This applies to code and
+error responses. The fixed local redirect outcomes are Reverie policy.
+
 ## Acceptance criteria
 
 | Condition | Outcome |
@@ -28,8 +32,8 @@ the next action without exposing provider text or distinguishing an email collis
 | Other provider error with valid state | `unavailable` |
 | Missing, mismatched, expired or used state; malformed or incomplete callback; provider error without valid state | `expired` |
 | Token endpoint `invalid_grant`; valid attempt that loses arbitration | `expired` |
-| Other token endpoint error; transport, server or parse failure; missing ID token; invalid claims or signature | `unavailable` |
-| No matching key after the permitted refresh; ambiguous key; failed key fetch | `keys` |
+| Other token endpoint error; transport, server or parse failure; missing ID token; invalid claims or signature; callback issuer absent or different when the provider advertises issuer identification (RFC 9207), for a code or an error response | `unavailable` |
+| No matching key after the permitted refresh, including when that refresh fails; a token without a key ID that matches several keys | `keys` |
 | Discovery pending, runtime unavailable, or callback storage/provisioning/session-completion failure | `unavailable` |
 | Email held by another account; disabled account | `account` |
 | OIDC start over the per-source limit | `throttled` |

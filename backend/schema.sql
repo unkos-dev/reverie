@@ -1403,10 +1403,9 @@ ALTER TABLE public.moods OWNER TO reverie_migrator;
 CREATE TABLE public.oidc_sign_in_attempts (
     session_id text NOT NULL,
     state_digest bytea NOT NULL,
-    pkce_verifier text NOT NULL,
-    nonce text NOT NULL,
     expires_at timestamp with time zone NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    pending_state jsonb NOT NULL,
     CONSTRAINT oidc_sign_in_attempts_created_at_ts_decode_range CHECK (((created_at >= '0001-01-01 00:00:00+00'::timestamp with time zone) AND (created_at < '10000-01-01 00:00:00+00'::timestamp with time zone))),
     CONSTRAINT oidc_sign_in_attempts_expires_at_ts_decode_range CHECK (((expires_at >= '0001-01-01 00:00:00+00'::timestamp with time zone) AND (expires_at < '10000-01-01 00:00:00+00'::timestamp with time zone))),
     CONSTRAINT oidc_sign_in_attempts_state_digest_length CHECK ((octet_length(state_digest) = 32))

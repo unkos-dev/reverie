@@ -157,37 +157,13 @@ pub fn test_config() -> Config {
 }
 
 pub fn test_oidc_runtime() -> crate::auth::oidc::OidcRuntime {
-    use openidconnect::core::{CoreProviderMetadata, CoreResponseType, CoreSubjectIdentifierType};
-    use openidconnect::{
-        AuthUrl, EmptyAdditionalProviderMetadata, IssuerUrl, JsonWebKeySetUrl, ResponseTypes,
-        TokenUrl,
-    };
-
-    let issuer = IssuerUrl::new("https://fake-issuer.example.com".into()).unwrap();
-    let provider = CoreProviderMetadata::new(
-        issuer,
-        AuthUrl::new("https://fake-issuer.example.com/auth".into()).unwrap(),
-        JsonWebKeySetUrl::new("https://fake-issuer.example.com/jwks".into()).unwrap(),
-        vec![ResponseTypes::new(vec![CoreResponseType::Code])],
-        vec![CoreSubjectIdentifierType::Public],
-        vec![],
-        EmptyAdditionalProviderMetadata {},
-    )
-    .set_token_endpoint(Some(
-        TokenUrl::new("https://fake-issuer.example.com/token".into()).unwrap(),
-    ));
-
     let mut config = test_config();
     config.oidc_issuer_url = "https://fake-issuer.example.com".into();
     config.oidc_client_id = "test-client".into();
     config.oidc_client_secret = "test-secret".into();
     config.oidc_redirect_uri = "http://localhost:3000/auth/callback".into();
     let transport = crate::auth::oidc::OidcTransport::for_tests();
-    crate::auth::oidc::OidcRuntime::new(
-        crate::auth::oidc::OidcConfiguration::parse(&config, &transport).unwrap(),
-        provider,
-        transport,
-    )
+    crate::auth::oidc::OidcRuntime::configured(&config, transport).unwrap()
 }
 
 pub fn test_login_limiter() -> std::sync::Arc<crate::auth::rate_limit::LoginLimiter> {
@@ -1093,100 +1069,81 @@ pub mod db {
     }
 }
 
-/// Mock OIDC provider scaffolding for end-to-end auth-flow tests.
-///
-/// Spins up a `wiremock::MockServer` with `/jwks` and `/token` endpoints,
-/// generates a real RSA keypair per test, and exposes an `OidcClient`
-/// configured to point at the mock. Lets tests drive the full callback
-/// flow (PKCE/CSRF/nonce validation → token exchange → ID token signature
-/// verification → user upsert → session login) without going through a
-/// real `IdP`.
+/// Mock discovery, signing keys and token exchange for browser OIDC sign-in tests.
 pub mod oidc_mock {
-    use openidconnect::core::{
-        CoreIdToken, CoreIdTokenClaims, CoreJsonWebKey, CoreJsonWebKeySet, CoreJwsSigningAlgorithm,
-        CoreProviderMetadata, CoreResponseType, CoreRsaPrivateSigningKey,
-        CoreSubjectIdentifierType,
-    };
-    use openidconnect::{
-        AccessToken, Audience, AuthUrl, EmptyAdditionalClaims, EmptyAdditionalProviderMetadata,
-        EndUserEmail, EndUserName, IssuerUrl, JsonWebKeyId, JsonWebKeySetUrl, LocalizedClaim,
-        Nonce as OidcNonce, ResponseTypes, StandardClaims, SubjectIdentifier, TokenUrl,
-    };
-    use rsa::PrivateKey;
-    use rsa::pkcs1::EncodeRsaPrivateKey;
-    use rsa::pkcs1::LineEnding;
-    use rsa::traits::PublicKeyParts;
+    use huskarl::core::crypto::signer::JwsSignerSelector;
+    use huskarl::core::jwt::Jwt;
+    use huskarl::core::time::{Clock, ManualTime, PlatformClock};
+    use huskarl_crypto_native::asymmetric::signer::{GenerateAlgorithm, PrivateKey};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    use crate::auth::oidc::{OidcClient, OidcConfiguration, OidcRuntime, OidcTransport};
+    use crate::auth::oidc::{OidcRuntime, OidcTransport};
 
-    /// One-shot mock OIDC provider. Construct with [`Self::start`], wire an
-    /// `OidcClient` into your `AppState` via [`Self::client`], then call
-    /// [`Self::mount_token_endpoint`] before driving `/auth/callback`.
+    /// Mock OIDC discovery, signing keys and token exchange.
     pub struct MockOidcProvider {
         server: MockServer,
-        signing_key_pem: String,
+        pub(crate) signing_key: PrivateKey,
         kid: String,
         issuer: String,
         client_id: String,
-        jwks: CoreJsonWebKeySet,
+        jwks: serde_json::Value,
         jwks_guard: Option<wiremock::MockGuard>,
+        discovery_guard: tokio::sync::Mutex<Option<wiremock::MockGuard>>,
         token_guard: tokio::sync::Mutex<Option<wiremock::MockGuard>>,
+        pub time: ManualTime,
+        baseline: AtomicUsize,
     }
 
     impl MockOidcProvider {
-        /// Boot a `MockServer` and serve a freshly-generated JWKS at `/jwks`.
-        /// `client_id` is the OIDC `aud` claim — must match `OIDC_CLIENT_ID`
-        /// in the `AppState`'s config (`test_config()` uses an empty string;
-        /// pass `""` here to match).
         pub async fn start(client_id: &str) -> Self {
             let kid = "test-kid".to_owned();
-            let (signing_key_pem, jwks) = Self::signing_material(&kid);
-            let jwks_body = serde_json::to_value(&jwks).unwrap();
-
+            let (signing_key, jwks) = Self::signing_material(&kid);
             let server = MockServer::start().await;
             let jwks_guard = Mock::given(method("GET"))
                 .and(path("/jwks"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(jwks_body))
+                .respond_with(ResponseTemplate::new(200).set_body_json(&jwks))
                 .mount_as_scoped(&server)
                 .await;
-
             let issuer = server.uri();
-            Self {
+            let provider = Self {
                 server,
-                signing_key_pem,
+                signing_key,
                 kid,
                 issuer,
-                client_id: client_id.to_string(),
+                client_id: client_id.to_owned(),
                 jwks,
                 jwks_guard: Some(jwks_guard),
+                discovery_guard: tokio::sync::Mutex::new(None),
                 token_guard: tokio::sync::Mutex::new(None),
-            }
+                time: ManualTime::new(PlatformClock.now()),
+                baseline: AtomicUsize::new(0),
+            };
+            provider.mount_discovery(provider.metadata()).await;
+            provider
         }
 
-        fn signing_material(kid: &str) -> (String, CoreJsonWebKeySet) {
-            let private_key = PrivateKey::new(&mut rand::rngs::SysRng, 2048).unwrap();
-            let pem = private_key
-                .to_pkcs1_pem(LineEnding::LF)
-                .unwrap()
-                .to_string();
-            let key = CoreJsonWebKey::new_rsa(
-                private_key.n_bytes().into_vec(),
-                private_key.e_bytes().into_vec(),
-                Some(JsonWebKeyId::new(kid.to_owned())),
-            );
-            (pem, CoreJsonWebKeySet::new(vec![key]))
+        fn signing_material(kid: &str) -> (PrivateKey, serde_json::Value) {
+            let key = PrivateKey::generate(
+                GenerateAlgorithm::Rs256 {
+                    modulus_length: 2048,
+                },
+                Some(kid.to_owned()),
+            )
+            .unwrap();
+            let jwks = serde_json::json!({"keys": [key.as_private_jwk().public_jwk()]});
+            (key, jwks)
         }
 
         pub async fn rotate(&mut self) {
             self.kid.push('b');
-            (self.signing_key_pem, self.jwks) = Self::signing_material(&self.kid);
+            (self.signing_key, self.jwks) = Self::signing_material(&self.kid);
             self.set_jwks_response(ResponseTemplate::new(200).set_body_json(&self.jwks), 0)
                 .await;
         }
 
-        pub fn jwks(&self) -> CoreJsonWebKeySet {
+        pub fn jwks(&self) -> serde_json::Value {
             self.jwks.clone()
         }
 
@@ -1208,45 +1165,44 @@ pub mod oidc_mock {
                 .await
                 .unwrap()
                 .iter()
+                .skip(self.baseline.load(Ordering::SeqCst))
                 .filter(|request| request.url.path() == endpoint)
                 .count()
         }
 
-        /// The issuer (`iss`) this mock signs into its ID tokens, which the
-        /// callback persists to `user_identities.issuer`. Dynamic (the mock
-        /// server's URI), so tests must read it here rather than hard-code it.
         pub fn issuer(&self) -> &str {
             &self.issuer
         }
 
         pub async fn assert_no_requests(&self) {
-            assert!(
-                self.server
-                    .received_requests()
-                    .await
-                    .expect("request recording enabled")
-                    .is_empty()
+            assert_eq!(
+                self.server.received_requests().await.unwrap().len(),
+                self.baseline.load(Ordering::SeqCst)
             );
         }
 
-        pub(crate) fn metadata(&self) -> CoreProviderMetadata {
-            let issuer_url = IssuerUrl::new(self.issuer.clone()).expect("valid issuer url");
-            let auth_url = AuthUrl::new(format!("{}/auth", self.issuer)).expect("auth url");
-            let jwks_url =
-                JsonWebKeySetUrl::new(format!("{}/jwks", self.issuer)).expect("jwks url");
-            let token_url = TokenUrl::new(format!("{}/token", self.issuer)).expect("token url");
+        fn metadata(&self) -> serde_json::Value {
+            serde_json::json!({
+                "issuer": self.issuer,
+                "authorization_endpoint": format!("{}/auth", self.issuer),
+                "token_endpoint": format!("{}/token", self.issuer),
+                "jwks_uri": format!("{}/jwks", self.issuer),
+                "response_types_supported": ["code"],
+                "subject_types_supported": ["public"],
+                "id_token_signing_alg_values_supported": ["RS256"],
+            })
+        }
 
-            CoreProviderMetadata::new(
-                issuer_url,
-                auth_url,
-                jwks_url,
-                vec![ResponseTypes::new(vec![CoreResponseType::Code])],
-                vec![CoreSubjectIdentifierType::Public],
-                vec![CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256],
-                EmptyAdditionalProviderMetadata {},
-            )
-            .set_token_endpoint(Some(token_url))
-            .set_jwks(self.jwks.clone())
+        async fn mount_discovery(&self, document: serde_json::Value) {
+            let mut guard = self.discovery_guard.lock().await;
+            drop(guard.take());
+            *guard = Some(
+                Mock::given(method("GET"))
+                    .and(path("/.well-known/openid-configuration"))
+                    .respond_with(ResponseTemplate::new(200).set_body_json(document))
+                    .mount_as_scoped(&self.server)
+                    .await,
+            );
         }
 
         pub fn config(&self, redirect_uri: &str) -> crate::config::Config {
@@ -1258,71 +1214,43 @@ pub mod oidc_mock {
             config
         }
 
-        pub fn configuration(&self, redirect_uri: &str) -> OidcConfiguration {
-            OidcConfiguration::parse(&self.config(redirect_uri), &OidcTransport::for_tests())
-                .unwrap()
-        }
-
-        pub fn client(&self, redirect_uri: &str) -> OidcClient {
-            self.configuration(redirect_uri).client(self.metadata())
-        }
-
-        /// Install a `/token` responder that returns a signed ID token whose
-        /// claims include the given `nonce`. Call after reading the
-        /// server-stored nonce out of the shared session store but before
-        /// driving `/auth/callback`.
-        pub fn token(
+        pub async fn token(
             &self,
             subject: &str,
             email: Option<&str>,
             name: Option<&str>,
             nonce: &str,
-        ) -> CoreIdToken {
-            use std::time::{Duration, SystemTime};
-            let issuer_url = IssuerUrl::new(self.issuer.clone()).expect("valid issuer url");
-
-            let mut standard_claims =
-                StandardClaims::new(SubjectIdentifier::new(subject.to_string()));
-            if let Some(e) = email {
-                standard_claims = standard_claims
-                    .set_email(Some(EndUserEmail::new(e.to_string())))
-                    .set_email_verified(Some(true));
+        ) -> String {
+            let now = self.time.now().as_second();
+            let mut claims = serde_json::json!({
+                "iss": self.issuer,
+                "sub": subject,
+                "aud": [self.client_id],
+                "iat": now,
+                "exp": now + 300,
+                "nonce": nonce,
+            });
+            if let Some(email) = email {
+                claims["email"] = email.into();
+                claims["email_verified"] = true.into();
             }
-            if let Some(n) = name {
-                let mut localized: LocalizedClaim<EndUserName> = LocalizedClaim::new();
-                localized.insert(None, EndUserName::new(n.to_string()));
-                standard_claims = standard_claims.set_name(Some(localized));
+            if let Some(name) = name {
+                claims["name"] = name.into();
             }
-
-            let claims = CoreIdTokenClaims::new(
-                issuer_url,
-                vec![Audience::new(self.client_id.clone())],
-                (SystemTime::now() + Duration::from_secs(300)).into(),
-                SystemTime::now().into(),
-                standard_claims,
-                EmptyAdditionalClaims {},
-            )
-            .set_nonce(Some(OidcNonce::new(nonce.to_string())));
-
-            self.token_with_claims(claims)
+            self.token_with_claims(claims).await
         }
 
-        pub fn token_with_claims(&self, claims: CoreIdTokenClaims) -> CoreIdToken {
-            let access_token = AccessToken::new("test-access-token".to_owned());
-            let signing_key = CoreRsaPrivateSigningKey::from_pem(
-                &self.signing_key_pem,
-                Some(JsonWebKeyId::new(self.kid.clone())),
-            )
-            .expect("parse signing key");
-
-            CoreIdToken::new(
-                claims,
-                &signing_key,
-                CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256,
-                Some(&access_token),
-                None,
-            )
-            .expect("sign id token")
+        pub async fn token_with_claims(&self, claims: serde_json::Value) -> String {
+            let signer = self.signing_key.select_signer().await;
+            Jwt::builder()
+                .jti(None)
+                .claims(claims)
+                .build()
+                .to_jws_compact(signer.as_ref())
+                .await
+                .unwrap()
+                .expose_secret()
+                .to_owned()
         }
 
         pub async fn mount_token_endpoint(
@@ -1332,19 +1260,17 @@ pub mod oidc_mock {
             name: Option<&str>,
             nonce: &str,
         ) {
-            let id_token = self.token(subject, email, name, nonce);
-            self.mount_id_token(id_token).await;
+            let token = self.token(subject, email, name, nonce).await;
+            self.mount_id_token(token).await;
         }
 
-        pub async fn mount_id_token(&self, id_token: CoreIdToken) {
-            let access_token = AccessToken::new("test-access-token".to_owned());
+        pub async fn mount_id_token(&self, id_token: String) {
             let token_response = serde_json::json!({
-                "access_token": access_token.secret(),
+                "access_token": "test-access-token",
                 "token_type": "Bearer",
                 "expires_in": 300,
-                "id_token": id_token.to_string(),
+                "id_token": id_token,
             });
-
             let mut guard = self.token_guard.lock().await;
             drop(guard.take());
             *guard = Some(
@@ -1356,37 +1282,43 @@ pub mod oidc_mock {
             );
         }
 
-        /// Pair the mock client with a loopback test transport.
-        pub fn runtime(&self, redirect_uri: &str) -> crate::auth::oidc::OidcRuntime {
-            OidcRuntime::new(
-                self.configuration(redirect_uri),
-                self.metadata(),
+        pub async fn runtime(&self, redirect_uri: &str) -> OidcRuntime {
+            let runtime = OidcRuntime::for_tests(
+                &self.config(redirect_uri),
                 OidcTransport::for_tests(),
+                self.time.clone(),
             )
+            .await
+            .unwrap();
+            self.baseline.store(
+                self.server.received_requests().await.unwrap().len(),
+                Ordering::SeqCst,
+            );
+            runtime
         }
 
-        /// Serve discovery metadata with a chosen token endpoint.
         pub async fn mount_discovery_with_token_endpoint(&self, token_endpoint: &str) {
             self.mount_discovery_with_jwks_uri(token_endpoint, &format!("{}/jwks", self.issuer))
                 .await;
         }
 
-        /// Serve discovery with a chosen token endpoint and signing-key URL.
         pub async fn mount_discovery_with_jwks_uri(&self, token_endpoint: &str, jwks_uri: &str) {
-            let document = serde_json::json!({
-                "issuer": self.issuer,
-                "authorization_endpoint": format!("{}/auth", self.issuer),
-                "token_endpoint": token_endpoint,
-                "jwks_uri": jwks_uri,
-                "response_types_supported": ["code"],
-                "subject_types_supported": ["public"],
-                "id_token_signing_alg_values_supported": ["RS256"],
-            });
-            Mock::given(method("GET"))
-                .and(path("/.well-known/openid-configuration"))
-                .respond_with(ResponseTemplate::new(200).set_body_json(document))
-                .mount(&self.server)
-                .await;
+            let mut document = self.metadata();
+            document["token_endpoint"] = token_endpoint.into();
+            document["jwks_uri"] = jwks_uri.into();
+            self.mount_discovery(document).await;
+        }
+
+        pub async fn mount_discovery_with_issuer_identification(&self) {
+            let mut document = self.metadata();
+            document["authorization_response_iss_parameter_supported"] = true.into();
+            self.mount_discovery(document).await;
+        }
+
+        pub async fn mount_discovery_with_pkce_methods(&self, methods: &[&str]) {
+            let mut document = self.metadata();
+            document["code_challenge_methods_supported"] = serde_json::json!(methods);
+            self.mount_discovery(document).await;
         }
     }
 }
