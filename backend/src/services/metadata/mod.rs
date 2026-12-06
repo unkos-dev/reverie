@@ -28,7 +28,7 @@ pub(crate) fn is_ascii_blank(value: &str) -> bool {
 }
 
 pub(crate) fn is_well_formed_language(value: &str) -> bool {
-    language_tags::LanguageTag::parse(value).is_ok()
+    oxilangtag::LanguageTag::parse(value).is_ok()
 }
 
 pub(crate) fn validate_required_text(
@@ -73,6 +73,9 @@ mod tests {
             json!("en US"),
             json!(" en"),
             json!("en "),
+            json!("x--"),
+            json!("x-a-"),
+            json!("x-123456789"),
             json!(false),
             json!(123),
             json!(null),

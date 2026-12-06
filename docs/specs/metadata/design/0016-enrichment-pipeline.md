@@ -295,7 +295,7 @@ sidecar within the same library. Neither has a live production input. Staging do
 ## Runtime behaviour
 
 Before canonical promotion, `apply_field` uses the shared metadata admission functions to refuse ASCII-blank titles and
-non-string or malformed language values. Language parsing uses `language-tags` 0.3.2 `LanguageTag::parse` for RFC 5646
+non-string or malformed language values. Language parsing uses `oxilangtag` 0.1.6 `LanguageTag::parse` for RFC 5646
 syntax without registry validation. Refused observations remain in the journal, without a canonical value, version
 pointer or scheduled writeback. Field-lock and auto-fill policies still decide whether an admissible value applies.
 

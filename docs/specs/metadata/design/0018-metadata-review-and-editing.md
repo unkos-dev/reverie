@@ -256,8 +256,8 @@ clear the submission reference without recomputing the insertion key.
 
 Manual edits, acceptance and reversion validate title and language before canonical promotion through the shared
 metadata admission functions. A supplied title empty after stripping ASCII whitespace is refused. Explicit title and
-language clears are refused. Language must be a string accepted by `language-tags` 0.3.2 `LanguageTag::parse`, which
-checks RFC 5646 syntax without registry validation. A refusal rolls back canonical values, journal entries and scheduled
+language clears are refused. Language must be a string accepted by `oxilangtag` 0.1.6 `LanguageTag::parse`, which checks
+RFC 5646 syntax without registry validation. A refusal rolls back canonical values, journal entries and scheduled
 writeback work. Raw file and provider observations can remain in the journal without promotion.
 
 `pub_date` is nullable bibliographic text. PATCH, accept and revert validate through the shared publication-date
