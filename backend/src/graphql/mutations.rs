@@ -903,6 +903,63 @@ fn adult(ctx: &Context<'_>) -> async_graphql::Result<()> {
         .map_err(safe_error)
 }
 
+fn decode_version_batch(id: &ID, version_ids: &[ID]) -> Option<(uuid::Uuid, Vec<uuid::Uuid>)> {
+    let edition = id::Manifestation::decode(id)?;
+    let decoded = version_ids
+        .iter()
+        .map(id::MetadataVersion::decode)
+        .collect::<Option<Vec<_>>>()?;
+    Some((edition, decoded))
+}
+
+#[derive(Clone, Copy)]
+enum VersionStatusMutation {
+    Reject,
+    Reopen,
+}
+
+async fn apply_version_status_batch(
+    ctx: &Context<'_>,
+    id: &ID,
+    version_ids: &[ID],
+    op: VersionStatusMutation,
+) -> async_graphql::Result<Result<library::Manifestation, Refusal>> {
+    adult(ctx)?;
+    let Some((edition, decoded_ids)) = decode_version_batch(id, version_ids) else {
+        return Ok(Err(Refusal::not_found()));
+    };
+    editing::validate_unique_version_ids(&decoded_ids).map_err(safe_error)?;
+    let selection = acknowledgement_selection(ctx)?;
+    let result = match op {
+        VersionStatusMutation::Reject => {
+            editing::reject_versions(
+                ctx.data()?,
+                ctx.data()?,
+                edition,
+                &decoded_ids,
+                selection.as_ref(),
+            )
+            .await
+        }
+        VersionStatusMutation::Reopen => {
+            editing::reopen_versions(
+                ctx.data()?,
+                ctx.data()?,
+                edition,
+                &decoded_ids,
+                selection.as_ref(),
+            )
+            .await
+        }
+    };
+    let snapshot = match result {
+        Ok(snapshot) => snapshot,
+        Err(error) => return Ok(Err(Refusal::classify(error)?)),
+    };
+    let manifestation = acknowledged(ctx, id, snapshot.as_ref()).await?;
+    Ok(Ok(manifestation))
+}
+
 #[Object]
 impl Mutation {
     #[graphql(guard = "WriteScope")]
@@ -1437,14 +1494,7 @@ impl Mutation {
         input: AcceptMetadataVersionsInput,
     ) -> async_graphql::Result<AcceptMetadataVersionsResult> {
         adult(ctx)?;
-        let Some(edition) = id::Manifestation::decode(&input.id) else {
-            return Refusal::not_found().into();
-        };
-        let Some(version_ids) = input
-            .version_ids
-            .iter()
-            .map(id::MetadataVersion::decode)
-            .collect::<Option<Vec<_>>>()
+        let Some((edition, version_ids)) = decode_version_batch(&input.id, &input.version_ids)
         else {
             return Refusal::not_found().into();
         };
@@ -1472,36 +1522,19 @@ impl Mutation {
         ctx: &Context<'_>,
         input: RejectMetadataVersionsInput,
     ) -> async_graphql::Result<RejectMetadataVersionsResult> {
-        adult(ctx)?;
-        let Some(edition) = id::Manifestation::decode(&input.id) else {
-            return Refusal::not_found().into();
-        };
-        let Some(version_ids) = input
-            .version_ids
-            .iter()
-            .map(id::MetadataVersion::decode)
-            .collect::<Option<Vec<_>>>()
-        else {
-            return Refusal::not_found().into();
-        };
-        editing::validate_unique_version_ids(&version_ids).map_err(safe_error)?;
-        let selection = acknowledgement_selection(ctx)?;
-        let snapshot = match editing::reject_versions(
-            ctx.data()?,
-            ctx.data()?,
-            edition,
-            &version_ids,
-            selection.as_ref(),
+        match apply_version_status_batch(
+            ctx,
+            &input.id,
+            &input.version_ids,
+            VersionStatusMutation::Reject,
         )
-        .await
+        .await?
         {
-            Ok(snapshot) => snapshot,
-            Err(error) => return refused(error),
-        };
-        let manifestation = acknowledged(ctx, &input.id, snapshot.as_ref()).await?;
-        Ok(RejectMetadataVersionsResult::MetadataVersionsRejected(
-            MetadataVersionsRejected { manifestation },
-        ))
+            Ok(manifestation) => Ok(RejectMetadataVersionsResult::MetadataVersionsRejected(
+                MetadataVersionsRejected { manifestation },
+            )),
+            Err(refusal) => refusal.into(),
+        }
     }
     #[graphql(guard = "WriteScope")]
     async fn reopen_metadata_versions(
@@ -1509,36 +1542,19 @@ impl Mutation {
         ctx: &Context<'_>,
         input: ReopenMetadataVersionsInput,
     ) -> async_graphql::Result<ReopenMetadataVersionsResult> {
-        adult(ctx)?;
-        let Some(edition) = id::Manifestation::decode(&input.id) else {
-            return Refusal::not_found().into();
-        };
-        let Some(version_ids) = input
-            .version_ids
-            .iter()
-            .map(id::MetadataVersion::decode)
-            .collect::<Option<Vec<_>>>()
-        else {
-            return Refusal::not_found().into();
-        };
-        editing::validate_unique_version_ids(&version_ids).map_err(safe_error)?;
-        let selection = acknowledgement_selection(ctx)?;
-        let snapshot = match editing::reopen_versions(
-            ctx.data()?,
-            ctx.data()?,
-            edition,
-            &version_ids,
-            selection.as_ref(),
+        match apply_version_status_batch(
+            ctx,
+            &input.id,
+            &input.version_ids,
+            VersionStatusMutation::Reopen,
         )
-        .await
+        .await?
         {
-            Ok(snapshot) => snapshot,
-            Err(error) => return refused(error),
-        };
-        let manifestation = acknowledged(ctx, &input.id, snapshot.as_ref()).await?;
-        Ok(ReopenMetadataVersionsResult::MetadataVersionsReopened(
-            MetadataVersionsReopened { manifestation },
-        ))
+            Ok(manifestation) => Ok(ReopenMetadataVersionsResult::MetadataVersionsReopened(
+                MetadataVersionsReopened { manifestation },
+            )),
+            Err(refusal) => refusal.into(),
+        }
     }
     #[graphql(guard = "WriteScope")]
     async fn revert_metadata_fields(
