@@ -2,20 +2,19 @@
 version: 1
 slug: "src-pages-book-bookpage-tsx"
 primary_target: "src/pages/book/BookPage.tsx"
-related_targets: ["src/pages/book/VersionsTab.tsx","src/pages/book/EditMetadataDialog.tsx"]
+related_targets: ["src/pages/book/VersionsTab.tsx","src/pages/book/MetadataMatrix.tsx","src/pages/book/CurrentValueEditor.tsx"]
 ---
 
 # Book page
 
-Scope: the Book route inside the app shell, with its Overview and Metadata tabs and the Edit metadata sheet. Mode: Read
+Scope: the Book route inside the app shell, with its Overview and Metadata comparison matrix tabs. Mode: Read
 on Overview, Operate on Metadata.
 
 Audience and job: a household member opens a book to read about it and record their own reading; the curator turns to
 Metadata to lock fields, review proposed values and correct the record. Members often browse on a phone; curation is
 desktop-first.
 
-Constraints: personal reading changes apply in one gesture with feedback in place; catalogue editing stays on Metadata or
-in the sheet, and the sheet keeps typed input across closes, tab changes and refused saves. A child account sees only
+Constraints: personal reading changes apply in one gesture with feedback in place; catalogue curation and inline cell editing live in the Metadata comparison matrix, where an open cell editor holds other metadata-revision-raising writes until saved or cancelled, keeps typed input across stale refusals, and confirms clears beside the cell. A child account sees only
 Overview with status and rating: no tabs, Shelves control or metadata editing. Covers are never cropped or enlarged past
 their natural width. WCAG 2.2 AA in Dark, Light and Monochrome.
 
@@ -29,7 +28,7 @@ material holding a recessed status track with a raised selection. Metadata is a 
 JetBrains Mono.
 
 STORY: A reader sees the book, reads its description and sets status, rating or shelves without leaving it. A curator
-switches to Metadata, or arrives from a Library draft link, to lock, clear or accept values.
+switches to Metadata, or arrives from a Library draft link, to compare sources, lock fields, edit values inline, apply proposals, or undo changes.
 
 FIRST VIEWPORT: At 1920 by 1080: the Library link with Overview and Metadata tabs above a bounded study; the cover beside
 a fluid display title, subtitle, authors and series link; the reader strip with status, rating, Shelves, Read and

@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<09fc8961f4e25bca6756d6f4ab7138c0>>
+ * @generated SignedSource<<e51c69a7c80e55dea88ebc837ed63f7b>>
  * @lightSyntaxTransform
  */
 
@@ -83,7 +83,7 @@ const node: ReaderFragment = (function () {
           backward: null,
           path: v0 /*:: as any*/,
         },
-        fragmentPathInResult: ["fetch__Work"],
+        fragmentPathInResult: ["node"],
         operation: VersionsTabEditionsPaginationQuery_graphql,
         identifierInfo: {
           identifierField: "id",
@@ -94,6 +94,7 @@ const node: ReaderFragment = (function () {
     },
     name: "VersionsTab_editions",
     selections: [
+      v1 /*:: as any*/,
       {
         alias: "manifestations",
         args: null,
@@ -129,26 +130,8 @@ const node: ReaderFragment = (function () {
                   {
                     alias: null,
                     args: null,
-                    concreteType: "ManifestationFileRecord",
-                    kind: "LinkedField",
-                    name: "fileRecord",
-                    plural: false,
-                    selections: [
-                      {
-                        alias: null,
-                        args: null,
-                        kind: "ScalarField",
-                        name: "sizeBytes",
-                        storageKey: null,
-                      },
-                    ],
-                    storageKey: null,
-                  },
-                  {
-                    alias: null,
-                    args: null,
                     kind: "ScalarField",
-                    name: "isbn13",
+                    name: "publisher",
                     storageKey: null,
                   },
                   {
@@ -162,7 +145,25 @@ const node: ReaderFragment = (function () {
                     alias: null,
                     args: null,
                     kind: "ScalarField",
-                    name: "publisher",
+                    name: "isbn13",
+                    storageKey: null,
+                  },
+                  {
+                    alias: null,
+                    args: null,
+                    concreteType: "ManifestationFileRecord",
+                    kind: "LinkedField",
+                    name: "fileRecord",
+                    plural: false,
+                    selections: [
+                      {
+                        alias: null,
+                        args: null,
+                        kind: "ScalarField",
+                        name: "sizeBytes",
+                        storageKey: null,
+                      },
+                    ],
                     storageKey: null,
                   },
                   {
@@ -213,13 +214,12 @@ const node: ReaderFragment = (function () {
         ],
         storageKey: null,
       },
-      v1 /*:: as any*/,
     ],
     type: "Work",
     abstractKey: null,
   };
 })();
 
-(node as any).hash = "ba3ddf73998889a81cf7ce421908144c";
+(node as any).hash = "9b0e0b3605b2fb65319e3d460182950c";
 
 export default node;

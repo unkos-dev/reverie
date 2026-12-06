@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<f8fc20be16b4115692aef891762eee8d>>
- * @relayHash fb62fd0b1a5c0f9dda4cde282dfbfdab
+ * @generated SignedSource<<4fccdde68da1dea3c941e86fbc50f04d>>
+ * @relayHash ceb0e44c544c777830263118378ad14b
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 8072e27d63535fd4a1ccb47bbb86e40d6b506ab4ea6f28941417449dc75eab7b
+// @relayRequestID a9c2cf07c381c27a37d656f68aea00f043f7fb53818f13c7fd6db7d98842aa36
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -405,13 +405,6 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "isbnMismatch",
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
               name: "lockedFields",
               storageKey: null,
             },
@@ -426,13 +419,6 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "enrichmentStatus",
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
               name: "validationStatus",
               storageKey: null,
             },
@@ -440,14 +426,7 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "isbn10",
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
-              name: "isbn13",
+              name: "enrichmentStatus",
               storageKey: null,
             },
             {
@@ -486,7 +465,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "8072e27d63535fd4a1ccb47bbb86e40d6b506ab4ea6f28941417449dc75eab7b",
+      id: "a9c2cf07c381c27a37d656f68aea00f043f7fb53818f13c7fd6db7d98842aa36",
       metadata: {},
       name: "BookPageQuery",
       operationKind: "query",

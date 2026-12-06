@@ -211,11 +211,10 @@ pub struct BookDetail {
     /// `manifestations.pages`, when known.
     pub pages: Option<i32>,
     /// `manifestations.publisher` — canonical publisher string. Surfaced
-    /// on `BookDetail` so the manual-edit dialog can confirm clears
-    /// (`EditMetadataDialog.canonicalEditableFields`).
+    /// on `BookDetail` for metadata inspection and clear confirmation.
     pub publisher: Option<String>,
     /// Publication text at its supplied bibliographic precision.
-    /// Surfaced for the manual-edit dialog's clear-confirmation flow.
+    /// Surfaced on `BookDetail` for metadata inspection and clear confirmation.
     pub pub_date: Option<String>,
     /// Cover thumbnail URL — relative path under
     /// `/api/v1/books/{id}/cover/thumb`, session-cookie gated. See

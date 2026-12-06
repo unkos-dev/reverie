@@ -49,7 +49,7 @@ import {
   Ellipsis,
   Star,
 } from "lucide-react";
-import { Link, useLoaderData, useSearchParams } from "react-router";
+import { Link, useLoaderData, useNavigate, useSearchParams } from "react-router";
 
 import { CoverArtwork } from "@/components/CoverArtwork";
 import { NotFound } from "@/components/RootErrorBoundary";
@@ -93,10 +93,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabPanel, TabList, Tab } from "@/components/ui/tabs";
 
 import { VersionsTab } from "./VersionsTab";
-import { EditMetadataDialog, type EditableField } from "./EditMetadataDialog";
-import editMetadataDialogQuery, {
-  type EditMetadataDialogQuery,
-} from "@/lib/relay/__generated__/EditMetadataDialogQuery.graphql";
 import { BookTabSchema, type BookRouteData, type loader } from "@/routes/book";
 
 const bookPageQuery = graphql`
@@ -136,7 +132,6 @@ const bookFragment = graphql`
     ...BookPage_cover
     ...BookPage_reading
     ...VersionsTab_book
-    lockedFields
     versions {
       __id
       pendingCount
@@ -304,7 +299,7 @@ const bookTags = graphql`
 `;
 
 const PAGE_FRAME =
-  "mx-auto max-w-[1248px] px-[clamp(16px,2.4vw,32px)] pt-[clamp(16px,2.4vw,32px)] pb-[clamp(56px,7vw,96px)]";
+  "mx-auto px-[clamp(16px,2.4vw,32px)] pt-[clamp(16px,2.4vw,32px)] pb-[clamp(56px,7vw,96px)]";
 const TOP_ROW = "mb-[clamp(20px,3vw,38px)]";
 const STUDY_GRID =
   "grid min-w-0 items-start gap-[clamp(22px,3.2vw,44px)] min-[560px]:grid-cols-[minmax(140px,184px)_minmax(0,1fr)] min-[560px]:gap-6 min-[860px]:grid-cols-[minmax(212px,244px)_minmax(0,1fr)] min-[860px]:gap-[clamp(26px,2.8vw,38px)]";
@@ -312,17 +307,6 @@ const COVER_COLUMN =
   "flex flex-col items-center gap-3 min-[560px]:items-start min-[860px]:sticky min-[860px]:top-[84px]";
 const COVER_BOX =
   "relative flex aspect-[2/3] w-full max-w-[172px] items-center justify-center overflow-hidden rounded-[10px] min-[560px]:max-w-[184px] min-[860px]:max-w-[244px]";
-
-const EDITABLE_FIELDS = [
-  { name: "title", label: "Title" },
-  { name: "subtitle", label: "Subtitle" },
-  { name: "description", label: "Description" },
-  { name: "publisher", label: "Publisher" },
-  { name: "language", label: "Language" },
-  { name: "pub_date", label: "Publication date" },
-  { name: "isbn_13", label: "ISBN-13" },
-  { name: "isbn_10", label: "ISBN-10" },
-] satisfies readonly EditableField[];
 
 export function BookPage(): ReactElement | null {
   const prepared = useLoaderData<typeof loader>();
@@ -383,6 +367,7 @@ function BookInformation({
   );
   const [pageError, setPageError] = useState<Error | null>(null);
   const [, startTransition] = useTransition();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = BookTabSchema.parse(searchParams.get("tab") ?? undefined);
   const [versions, loadVersions] = useQueryLoader<VersionsTabQuery>(
@@ -396,18 +381,14 @@ function BookInformation({
   const reloadShelves = (): void => {
     loadShelves({ id: data.id }, { fetchPolicy: "network-only" });
   };
-  const [editOpen, setEditOpen] = useState(false);
-  const [draftRetained, setDraftRetained] = useState(false);
-  const [form, loadForm, disposeForm] =
-    useQueryLoader<EditMetadataDialogQuery>(editMetadataDialogQuery);
-  function openEdit(): void {
-    if (form == null) loadForm({ id: data.id }, { fetchPolicy: "network-only" });
-    setEditOpen(true);
-  }
-  function discardEdit(): void {
-    setEditOpen(false);
-    setDraftRetained(false);
-    disposeForm();
+  function openDescriptionEditor(): void {
+    if (versions == null) loadVersions({ id: data.id });
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", "versions");
+    void navigate(
+      { search: `?${params.toString()}`, hash: "#field-description" },
+      { replace: true },
+    );
   }
   useSubscribeToInvalidationState(
     [data.id, data.work?.id, data.versions.__id].filter((id) => id !== undefined),
@@ -477,13 +458,20 @@ function BookInformation({
           shelves={isChild ? undefined : shelves}
           onReloadShelves={reloadShelves}
         />
-        <OverviewTab book={data} shelves={shelves} onEdit={isChild ? undefined : openEdit} />
+        <OverviewTab
+          book={data}
+          shelves={shelves}
+          onAddDescription={isChild ? undefined : openDescriptionEditor}
+        />
       </div>
     </article>
   );
 
   return (
-    <div data-slot="book-page" className={PAGE_FRAME}>
+    <div
+      data-slot="book-page"
+      className={cn(PAGE_FRAME, isChild || tab !== "versions" ? "max-w-[1248px]" : null)}
+    >
       {isChild ? (
         <>
           <div className={TOP_ROW}>{libraryLink}</div>
@@ -524,34 +512,10 @@ function BookInformation({
           </div>
           <TabPanel id="overview">{overview}</TabPanel>
           <TabPanel id="versions">
-            <VersionsTab
-              book={data}
-              authors={authors}
-              reference={versions ?? null}
-              onEdit={openEdit}
-              draftRetained={draftRetained}
-            />
+            <VersionsTab book={data} reference={versions ?? null} />
           </TabPanel>
         </Tabs>
       )}
-      {!isChild && form != null ? (
-        <EditMetadataDialog
-          queryRef={form}
-          load={(fetchPolicy) => {
-            loadForm({ id: data.id }, { fetchPolicy });
-          }}
-          open={editOpen}
-          onOpenChange={(open) => {
-            setEditOpen(open);
-            if (!open && !draftRetained) disposeForm();
-          }}
-          onDiscard={discardEdit}
-          onDraftChange={setDraftRetained}
-          lockedFields={data.lockedFields}
-          title={title}
-          fields={EDITABLE_FIELDS}
-        />
-      ) : null}
     </div>
   );
 }
@@ -1462,11 +1426,11 @@ function BookDescription({ paragraphs }: Readonly<{ paragraphs: string[] }>): Re
 function OverviewTab({
   book,
   shelves,
-  onEdit,
+  onAddDescription,
 }: Readonly<{
   book: BookPage_overview$key;
   shelves?: PreloadedQuery<BookPageShelvesQuery> | null;
-  onEdit?: () => void;
+  onAddDescription?: () => void;
 }>): ReactElement {
   const data = useFragment(overviewFragment, book);
   const {
@@ -1500,8 +1464,12 @@ function OverviewTab({
         ) : (
           <div className="text-fg-muted flex flex-wrap items-baseline gap-x-3.5 gap-y-2 py-3 text-[0.95rem]">
             <p>No description recorded for this book.</p>
-            {onEdit !== undefined ? (
-              <Button variant="link" className="h-auto border-0 px-0 underline" onPress={onEdit}>
+            {onAddDescription !== undefined ? (
+              <Button
+                variant="link"
+                className="h-auto border-0 px-0 underline"
+                onPress={onAddDescription}
+              >
                 Add description
               </Button>
             ) : null}

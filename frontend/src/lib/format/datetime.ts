@@ -23,6 +23,34 @@ export function formatTimeWithAge(value: Instant, now: Date): string {
   return `${formatTime(then)} (${ageText(minutes)})`;
 }
 
+/** Partial or full ISO publication date formatted at its supplied precision. */
+export function formatPublicationDate(value: string): string {
+  const full = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (full !== null) {
+    const parsed = new Date(Date.UTC(Number(full[1]), Number(full[2]) - 1, Number(full[3])));
+    if (!Number.isNaN(parsed.getTime())) {
+      return new Intl.DateTimeFormat("en-AU", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(parsed);
+    }
+  }
+  const month = /^(\d{4})-(\d{2})$/.exec(value);
+  if (month !== null) {
+    const parsed = new Date(Date.UTC(Number(month[1]), Number(month[2]) - 1, 1));
+    if (!Number.isNaN(parsed.getTime())) {
+      return new Intl.DateTimeFormat("en-AU", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(parsed);
+    }
+  }
+  return value;
+}
+
 function ageText(minutes: number): string {
   const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "always" });
   if (minutes < 1) return "just now";

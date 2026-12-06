@@ -20,15 +20,15 @@ import { AuthorsCell } from "@/pages/library/table/cells";
 import { forgetActiveUser, rememberActiveUser } from "@/lib/active-user";
 import { relayEnvironment } from "@/lib/relay/environment";
 import OpeningDocument, {
-  type EditMetadataDialogQuery as OpeningQuery,
-} from "@/lib/relay/__generated__/EditMetadataDialogQuery.graphql";
-import OpeningFragment from "@/lib/relay/__generated__/EditMetadataDialog_opening.graphql";
+  type CurrentValueEditorQuery as OpeningQuery,
+} from "@/lib/relay/__generated__/CurrentValueEditorQuery.graphql";
+import OpeningFragment from "@/lib/relay/__generated__/CurrentValueEditor_opening.graphql";
 import AuthorsDocument, {
   type cellsAuthorsQuery as AuthorsQuery,
 } from "@/lib/relay/__generated__/cellsAuthorsQuery.graphql";
 import SaveDocument, {
-  type EditMetadataDialogSaveMutation as SaveMutation,
-} from "@/lib/relay/__generated__/EditMetadataDialogSaveMutation.graphql";
+  type CurrentValueEditorSaveMutation as SaveMutation,
+} from "@/lib/relay/__generated__/CurrentValueEditorSaveMutation.graphql";
 import ReadingDocument, {
   type useCellEditReadingMutation as ReadingMutation,
 } from "@/lib/relay/__generated__/useCellEditReadingMutation.graphql";
@@ -400,6 +400,7 @@ test("metadata and reading edits keep their baseline", async () => {
   ]);
   const revision = (etag: string) => revisions.get(etag) ?? "";
   const snapshot = { id: revision(tag), etag: tag, title: "Original" };
+  const emptyEdges = { edges: [] };
   const formValues = {
     subtitle: null,
     description: null,
@@ -408,13 +409,18 @@ test("metadata and reading edits keep their baseline", async () => {
     publicationDate: null,
     isbn10: null,
     isbn13: null,
-    isbnMismatch: false,
     pages: null,
+    contributors: emptyEdges,
+    tags: emptyEdges,
+    workIdentifiers: emptyEdges,
+    manifestationIdentifiers: emptyEdges,
   };
   const fetch = vi.spyOn(globalThis, "fetch");
   fetch.mockClear();
   const titleResponse = (metadata: unknown) =>
-    jsonResponse({ data: { manifestation: { id, work: null, metadata } } });
+    jsonResponse({
+      data: { manifestation: { id, lockedFields: [], work: null, metadata } },
+    });
   const initialQuery = () =>
     fetchQuery<OpeningQuery>(environment, OpeningDocument, { id }).toPromise();
   const readOpening = (key: unknown) =>
@@ -476,10 +482,17 @@ test("metadata and reading edits keep their baseline", async () => {
             isbn10: null,
             isbn13: null,
             isbnMismatch: false,
+            pages: null,
+            lockedFields: [],
+            fileFormat: "EPUB",
             ingestionStatus: "COMPLETE",
             validationStatus: "CLEAN",
             enrichmentStatus: "COMPLETE",
             tags: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } },
+            matrixTags: emptyEdges,
+            matrixIdentifiers: emptyEdges,
+            currentMetadataVersions: [],
+            metadataSources: [],
             publisher: null,
             publicationDate: null,
             versions: {

@@ -370,15 +370,14 @@ The Book loader also starts the adult account's active tab query. Metadata uses 
 `?tab=versions` parameter. Overview uses `BookPageShelvesQuery` for shelf membership and the shared shelf list. The tab
 selection handler starts the other query with `useQueryLoader` on first selection. The command palette uses the same
 hook from its input handler. A new search or a closed palette releases the preceding reference, so an obsolete search
-contributes no result. The Book edit action starts a network-only `EditMetadataDialogQuery` unless a dirty draft is
-retained. An untouched close releases its reference and opening snapshot. The edit sheet reads it under Suspense and a
-local error boundary. Explicit Reload uses a `network-only` `fetchQuery` to keep the form mounted until the refreshed
-revision arrives. The Design "Conditional requests and optimistic concurrency" describes how the dialog captures its
-baseline.
+contributes no result. Opening an in-place editor on the Metadata tab starts a `network-only` `CurrentValueEditorQuery`,
+while `editingField` holds other metadata-revision-raising writes on the tab until it closes. Cancelling or saving
+releases its reference and opening snapshot. The inline form reads the query under Suspense and a local error boundary.
+Explicit `Reload` uses a `network-only` `fetchQuery` to keep the editor mounted until the refreshed revision arrives.
+The Design "Conditional requests and optimistic concurrency" describes how `OpeningReader` captures its baseline.
 
-Book form and review operations live beside their components. Success payloads spread the live Book and Versions
-fragments. Saves, Accept and Clear also publish the selected opening revision for the next edit. Library writes keep
-their existing table-editing owner.
+Book editor and matrix operations live beside their components. Success payloads spread the live Book, matrix,
+`VersionsTab_counts`, and opening-revision fragments. Library writes keep their existing table-editing owner.
 
 `Viewer.metadataReviewPreferences` reads and `updateMetadataReviewPreferences` updates the caller's own
 `user_preferences.highlight_metadata_changes` flag through `services::preferences`, returning `false` when stored as
