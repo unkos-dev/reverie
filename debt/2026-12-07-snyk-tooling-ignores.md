@@ -9,9 +9,9 @@ lift-when: compatible parent updates resolve fixed packages or remove the affect
 
 # Snyk exceptions for development and documentation tooling
 
-`.snyk` records eight advisory decisions covering eleven finding groups across the root, frontend and website projects.
-Each rule names a parent path and the reviewed package versions. A different parent or version remains visible in scan
-results. The vulnerable packages remain installed.
+Snyk project decisions cover eight advisories and eleven finding groups across the root, frontend and website projects.
+Each decision names a parent path and the reviewed package versions. A different parent or version remains visible in
+scan results. The vulnerable packages remain installed.
 
 Every exception was accepted for 30 days and expires at `2027-01-05T16:24:40.342Z`. Reassess the decisions at expiry,
 when a compatible fix becomes available, or when dependency paths, callers or input trust change. The
@@ -45,23 +45,25 @@ patterns can fail to match names containing newlines. The reviewed callers selec
 security-sensitive exclusion relies on them, and neither resolved copy belongs to the frontend production dependency
 closure.
 
-The `temporary-ignore` rules name the current parent packages and versions. The fixed implementation is merged upstream
-but has no published release. Reassess if these calls enforce a security exclusion or accept external pattern input.
+The `temporary-ignore` decisions name the current parent packages and versions. The fixed implementation is merged
+upstream but has no published release. Reassess if these calls enforce a security exclusion or accept external pattern
+input.
 
 ## Snyk project decisions
 
-The GitHub and CLI projects for the root, frontend and website carry corresponding path-specific decisions. The GitHub
-projects are `unkos-dev/reverie:package.json`, `unkos-dev/reverie:frontend/package.json` and
+Under [REV-ADR-0055](../docs/adr/0055-production-analysis-and-credential-test-boundaries.md), Snyk owns decision scope,
+expiry and restoration when a fix becomes available. This entry records the review evidence and removal conditions.
+
+The GitHub and CLI projects for the root, frontend and website carry path-specific decisions. The GitHub projects are
+`unkos-dev/reverie:package.json`, `unkos-dev/reverie:frontend/package.json` and
 `unkos-dev/reverie:website/package.json`. The CLI projects are `reverie-dev`, `frontend` and `website`, each on `main`.
-These decisions share the repository rules' reasons and expiry. Other advisories and projects retain their decisions.
+CI uses the monitored `main` projects' decisions. Raw SARIF retains the accepted external decisions, and the ingestion
+filter withholds those findings from the GitHub dashboard. Expiry restores the findings to the dashboard; the advisory
+Snyk job does not fail CI on vulnerability findings.
 
-The CLI discovers the root `.snyk` file for the root project. The nested projects receive their corresponding Snyk
-project decisions. To verify the repository rules across every project, pass `--policy-path="$PWD/.snyk"` to the scan
-command.
-
-Remove each rule and its corresponding project decisions when a compatible fix ships or the affected dependency
-disappears. Verify with `snyk test --org=reverie --all-projects --dev` after removing both sets of ignores. Delete this
-entry and its README link when all eight advisory decisions are removed.
+Remove each project decision when a compatible fix ships or the affected dependency disappears. Verify with
+`snyk test --org=reverie --all-projects --dev --target-reference=main --remote-repo-url=https://github.com/unkos-dev/reverie`
+after removing the decisions. Delete this entry and its README link when all eight advisory decisions are removed.
 
 ## Evidence
 
