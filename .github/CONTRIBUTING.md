@@ -126,7 +126,12 @@ Install the repository-pinned development and verification tools with [mise](htt
 mise install
 ```
 
-SQL lint runs through `just infra::sqlfluff`, using a pinned `sqlfluff` release in an isolated `uv` tool environment.
+SQL lint runs through `just infra::sqlfluff`, using a pinned `sqlfluff` release in an isolated `uv` tool environment. It
+checks whole added or modified SQL files. Local runs include modified and new files before a commit, and
+`just infra::sqlfluff path/to/file.sql` checks explicit paths. The
+[migration file convention](../docs/specs/operations/design/0023-database-migration-model.md#migration-files-and-sql-lint)
+keeps existing migration files unchanged during normal development.
+
 The CLI shares `.sqlfluff` with `Codacy` and excludes client-side `psql` scripts and the generated schema dump through
 `.sqlfluffignore`. PostgreSQL-valid identifier names are allowed; unnecessary identifier quotes are rejected. The tool’s
 transitive dependencies are not locked in the repository.
