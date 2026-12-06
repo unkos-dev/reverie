@@ -45,9 +45,10 @@ modes intact.
 Chosen option: **PostgreSQL attempts with a single-winner cohort**, because conditional database mutations give every
 replica the same consumption and arbitration authority.
 
-Persist one cohort per anonymous session and at most one OIDC attempt under it. Both cascade from the session row. Store
-state as a SHA-256 digest with a fixed 15-minute attempt expiry. A new start replaces the pending attempt. Claim
-matching live state in one atomic delete before exchanging the code; a failed exchange requires a new start.
+Persist one cohort per anonymous session and at most one OIDC attempt under it. Both cascade from the session row. Find
+the attempt by a SHA-256 digest of its state and retain the library's pending-state record with a fixed 15-minute
+expiry. A new start replaces the pending attempt. Claim matching live state in one atomic delete before exchanging the
+code; a failed exchange requires a new start.
 
 A conditional transition from pending to won is the sole authority to provision or link identity and establish an
 authenticated session. Rotation deletes the old session row and cascades its cohort and attempt. A won cohort is never

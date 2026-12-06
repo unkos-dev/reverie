@@ -2,17 +2,15 @@
 //! cookie-authenticated `/auth/me` profile + theme-preference endpoints.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Redirect};
 use axum_extra::extract::cookie::CookieJar;
 use axum_extra::extract::{Query, QueryRejection};
 use base64ct::{Base64UrlUnpadded, Encoding};
-use openidconnect::core::CoreResponseType;
-use openidconnect::{
-    AuthenticationFlow, AuthorizationCode, CsrfToken, Nonce, PkceCodeChallenge, PkceCodeVerifier,
-    Scope, TokenResponse,
-};
+use huskarl::core::jwt::validator::{JwtValidationError, ValidatedJwt};
+use huskarl::core::{Error, crypto::verifier::VerifyError};
+use huskarl::grant::authorization_code::{CompleteInput, PendingState, StartInput};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 use uuid::Uuid;
@@ -56,7 +54,7 @@ pub struct CallbackParams {
     /// Authorization code, present only on a successful provider response.
     code: Option<String>,
     /// Browser-bound state echoed by the provider.
-    #[param(max_length = 22)]
+    #[param(max_length = 43)]
     state: Option<String>,
     /// Provider error code, mutually exclusive with the authorization code.
     error: Option<String>,
@@ -64,25 +62,28 @@ pub struct CallbackParams {
     #[serde(rename = "error_description")]
     #[param(rename = "error_description")]
     _error_description: Option<String>,
+    /// Issuer identifier, checked when the provider advertises RFC 9207 support.
+    #[param(max_length = 2048)]
+    iss: Option<String>,
 }
 
 impl CallbackParams {
-    fn parse(self) -> Result<(String, AuthorizationResponse), SignInOutcome> {
+    fn parse(self) -> Result<(String, AuthorizationResponse, Option<String>), SignInOutcome> {
         let state = self
             .state
             .filter(|state| !state.is_empty())
             .ok_or(SignInOutcome::Expired)?;
         let response = match (self.code, self.error) {
-            (Some(code), None) if !code.is_empty() => AuthorizationResponse::Code(code),
+            (Some(code), None) if !code.is_empty() => AuthorizationResponse::Code,
             (None, Some(error)) if !error.is_empty() => AuthorizationResponse::Error(error),
             _ => return Err(SignInOutcome::Expired),
         };
-        Ok((state, response))
+        Ok((state, response, self.iss))
     }
 }
 
 enum AuthorizationResponse {
-    Code(String),
+    Code,
     Error(String),
 }
 
@@ -120,22 +121,32 @@ impl SignInOutcome {
     }
 }
 
-impl From<crate::auth::oidc::OidcVerificationError> for SignInOutcome {
-    fn from(error: crate::auth::oidc::OidcVerificationError) -> Self {
-        use crate::auth::oidc::{OidcRefreshError, OidcVerificationError};
-        use openidconnect::{ClaimsVerificationError, SignatureVerificationError};
-        match error {
-            OidcVerificationError::Refresh(OidcRefreshError::Unavailable) => {
-                Self::unavailable("oidc_runtime_unavailable")
-            }
-            OidcVerificationError::Refresh(_)
-            | OidcVerificationError::Claims(ClaimsVerificationError::SignatureVerification(
-                SignatureVerificationError::NoMatchingKey
-                | SignatureVerificationError::AmbiguousKeyId(_),
-            )) => Self::Keys,
-            OidcVerificationError::Claims(_) => Self::unavailable("claims_verification_failed"),
-        }
+fn completion_outcome(error: &Error) -> SignInOutcome {
+    if error
+        .verdict()
+        .is_some_and(|verdict| verdict.code().as_str() == "invalid_grant")
+    {
+        return SignInOutcome::Expired;
     }
+    let mut claims_failed = false;
+    for source in error.chain() {
+        if matches!(
+            source.downcast_ref::<VerifyError>(),
+            Some(
+                VerifyError::NoMatchingKey
+                    | VerifyError::AmbiguousKeyMatch
+                    | VerifyError::KeysUnavailable
+            )
+        ) {
+            return SignInOutcome::Keys;
+        }
+        claims_failed |= source.is::<JwtValidationError>();
+    }
+    SignInOutcome::unavailable(if claims_failed {
+        "claims_verification_failed"
+    } else {
+        "token_request_failed"
+    })
 }
 
 /// `GET /auth/oidc/login`: start the OIDC authorization-code + PKCE flow.
@@ -187,7 +198,6 @@ async fn oidc_login(
     let Some(snapshot) = oidc.snapshot().await else {
         return Ok(SignInOutcome::Unavailable.redirect());
     };
-    let oidc_client = &snapshot.client;
     if let Some(id) = session.id()
         && sign_in::join_pending(&state.pool, &id.to_string())
             .await
@@ -214,30 +224,20 @@ async fn oidc_login(
         .id()
         .ok_or_else(|| AppError::Internal(anyhow::anyhow!("saved session has no id")))?;
 
-    let (pkce_challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
-
-    let (auth_url, csrf_token, nonce) = oidc_client
-        .authorize_url(
-            AuthenticationFlow::<CoreResponseType>::AuthorizationCode,
-            CsrfToken::new_random,
-            Nonce::new_random,
+    let output = snapshot
+        .grant
+        .start(
+            StartInput::builder()
+                .scope(vec!["openid".into(), "email".into(), "profile".into()])
+                .build(),
         )
-        .add_scope(Scope::new("email".to_string()))
-        .add_scope(Scope::new("profile".to_string()))
-        .set_pkce_challenge(pkce_challenge)
-        .url();
+        .await
+        .map_err(|error| AppError::Internal(error.into()))?;
+    sign_in::start_oidc_attempt(&state.pool, &id.to_string(), &output.pending_state)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
 
-    sign_in::start_oidc_attempt(
-        &state.pool,
-        &id.to_string(),
-        csrf_token.secret(),
-        pkce_verifier.secret(),
-        nonce.secret(),
-    )
-    .await
-    .map_err(|e| AppError::Internal(e.into()))?;
-
-    Ok(Redirect::temporary(auth_url.as_str()))
+    Ok(Redirect::temporary(&output.authorization_url.to_string()))
 }
 
 /// Complete a browser-bound OIDC attempt or redirect to a fixed login outcome.
@@ -263,6 +263,7 @@ async fn callback(
     State(state): State<AppState>,
     session: Session,
     jar: CookieJar,
+    RawQuery(raw_query): RawQuery,
     params: Result<Query<CallbackParams>, QueryRejection>,
 ) -> Result<(CookieJar, Redirect), AppError> {
     let oidc = state.oidc.as_ref().ok_or(AppError::NotFound)?;
@@ -276,48 +277,41 @@ async fn callback(
             return Ok(None);
         }
         let Query(params) = params.map_err(|_| SignInOutcome::Expired)?;
-        let (callback_state, response) = params.parse()?;
+        let (callback_state, response, response_issuer) = params.parse()?;
         let id = session.id().ok_or(SignInOutcome::Expired)?.to_string();
-        let attempt = sign_in::claim_oidc_attempt(&state.pool, &id, &callback_state)
+        let pending: PendingState = sign_in::claim_oidc_attempt(&state.pool, &id, &callback_state)
             .await
             .map_err(|_| SignInOutcome::unavailable("attempt_claim_failed"))?
             .ok_or(SignInOutcome::Expired)?;
-        let code = match response {
-            AuthorizationResponse::Code(code) => code,
-            AuthorizationResponse::Error(error) => {
-                return Err(if error == "access_denied" {
-                    SignInOutcome::Denied
-                } else {
-                    SignInOutcome::Unavailable
-                });
-            }
-        };
         let snapshot = oidc
             .snapshot()
             .await
             .ok_or_else(|| SignInOutcome::unavailable("discovery_pending"))?;
-        let token_response = snapshot
-            .client
-            .exchange_code(AuthorizationCode::new(code))
-            .map_err(|_| SignInOutcome::unavailable("exchange_setup_failed"))?
-            .set_pkce_verifier(PkceCodeVerifier::new(attempt.pkce_verifier))
-            .request_async(&oidc.transport().oauth_client())
+        if let AuthorizationResponse::Error(error) = response {
+            if let Some(expected) = &snapshot.response_issuer
+                && response_issuer.as_deref() != Some(expected.as_str())
+            {
+                return Err(SignInOutcome::unavailable("issuer_mismatch"));
+            }
+            return Err(if error == "access_denied" {
+                SignInOutcome::Denied
+            } else {
+                SignInOutcome::Unavailable
+            });
+        }
+        let raw_query = raw_query.as_deref().ok_or(SignInOutcome::Expired)?;
+        let input = CompleteInput::builder_from_callback(raw_query)
+            .map_err(|_| SignInOutcome::unavailable("callback_parse_failed"))?
+            .build();
+        let output = snapshot
+            .grant
+            .complete(&pending, input)
             .await
-            .map_err(|error| match error {
-                openidconnect::RequestTokenError::ServerResponse(error)
-                    if error.error().as_ref() == "invalid_grant" =>
-                {
-                    SignInOutcome::Expired
-                }
-                _ => SignInOutcome::unavailable("token_request_failed"),
-            })?;
-        let id_token = token_response
-            .id_token()
+            .map_err(|error| completion_outcome(&error))?;
+        let claims = output
+            .id_token
+            .as_ref()
             .ok_or_else(|| SignInOutcome::unavailable("id_token_missing"))?;
-        let claims = oidc
-            .verify(id_token, &Nonce::new(attempt.nonce))
-            .await
-            .map_err(SignInOutcome::from)?;
         if !sign_in::claim_win(&state.pool, &id)
             .await
             .map_err(|_| SignInOutcome::unavailable("win_claim_failed"))?
@@ -351,15 +345,18 @@ async fn callback(
 
 async fn provision_oidc_user(
     pool: &sqlx::PgPool,
-    claims: &openidconnect::core::CoreIdTokenClaims,
+    claims: &ValidatedJwt<huskarl::token::id_token::IdTokenClaims>,
 ) -> Result<user::User, SignInOutcome> {
-    let subject = claims.subject().as_str();
-    let issuer = claims.issuer().as_str();
-    let display_name = claims
-        .name()
-        .and_then(|name| name.get(None))
-        .map_or(subject, |name| name.as_str());
-    let email = claims.email().map(|email| email.as_str());
+    let subject = claims
+        .sub
+        .as_deref()
+        .ok_or_else(|| SignInOutcome::unavailable("claims_verification_failed"))?;
+    let issuer = claims
+        .iss
+        .as_deref()
+        .ok_or_else(|| SignInOutcome::unavailable("claims_verification_failed"))?;
+    let display_name = claims.claims.profile.name.as_deref().unwrap_or(subject);
+    let email = claims.claims.profile.email.as_deref();
     // THREAT: issuer/subject resolution never links an account by an unverified provider email.
     let user = user::upsert_from_oidc(pool, issuer, subject, display_name, email)
         .await
@@ -1261,6 +1258,7 @@ async fn update_theme(
 mod tests {
     use crate::state::AppState;
     use axum::http::StatusCode;
+    use base64ct::{Base64UrlUnpadded, Encoding};
 
     use crate::models::{sign_in, user};
     use crate::test_support;
@@ -1689,13 +1687,19 @@ mod tests {
     async fn login_redirects_to_oidc_provider(pool: sqlx::PgPool) {
         let app_pool = test_support::db::app_pool_for(&pool).await;
         let ingestion_pool = test_support::db::ingestion_pool_for(&pool).await;
-        let server = test_support::db::server_with_real_pools(&app_pool, &ingestion_pool);
+        let mock = crate::test_support::oidc_mock::MockOidcProvider::start("test-client").await;
+        let mut state = test_support::test_state();
+        state.pool = app_pool;
+        state.ingestion_pool = ingestion_pool;
+        state.oidc = Some(std::sync::Arc::new(
+            mock.runtime("http://localhost:3000/auth/callback").await,
+        ));
+        let server = axum_test::TestServer::new(crate::build_router(state));
         let response = server.get("/auth/oidc/login").await;
-        // Should redirect to the fake OIDC provider's auth URL
         assert_eq!(response.status_code(), StatusCode::TEMPORARY_REDIRECT);
         let location = response.header("location").to_str().unwrap().to_owned();
         assert!(
-            location.starts_with("https://fake-issuer.example.com/auth"),
+            location.starts_with(&format!("{}/auth", mock.issuer())),
             "expected redirect to OIDC provider, got: {location}"
         );
         // Verify PKCE and required OAuth params are present
@@ -1736,7 +1740,14 @@ mod tests {
     async fn session_cookie_carries_httponly_lax_and_no_secure_by_default(pool: sqlx::PgPool) {
         let app_pool = test_support::db::app_pool_for(&pool).await;
         let ingestion_pool = test_support::db::ingestion_pool_for(&pool).await;
-        let server = test_support::db::server_with_real_pools(&app_pool, &ingestion_pool);
+        let mock = crate::test_support::oidc_mock::MockOidcProvider::start("test-client").await;
+        let mut state = test_support::test_state();
+        state.pool = app_pool;
+        state.ingestion_pool = ingestion_pool;
+        state.oidc = Some(std::sync::Arc::new(
+            mock.runtime("http://localhost:3000/auth/callback").await,
+        ));
+        let server = axum_test::TestServer::new(crate::build_router(state));
         let cookie = session_set_cookie(&server.get("/auth/oidc/login").await, "id");
         assert!(
             cookie.contains("HttpOnly"),
@@ -1756,9 +1767,15 @@ mod tests {
     async fn session_cookie_secure_tracks_behind_https(pool: sqlx::PgPool) {
         let app_pool = test_support::db::app_pool_for(&pool).await;
         let ingestion_pool = test_support::db::ingestion_pool_for(&pool).await;
-        let mut config = test_support::test_config();
-        config.security.behind_https = true;
-        let server = test_support::db::server_with_config(&app_pool, &ingestion_pool, config);
+        let mock = crate::test_support::oidc_mock::MockOidcProvider::start("test-client").await;
+        let mut state = test_support::test_state();
+        state.pool = app_pool;
+        state.ingestion_pool = ingestion_pool;
+        state.oidc = Some(std::sync::Arc::new(
+            mock.runtime("http://localhost:3000/auth/callback").await,
+        ));
+        state.config.security.behind_https = true;
+        let server = axum_test::TestServer::new(crate::build_router(state));
         let cookie = session_set_cookie(&server.get("/auth/oidc/login").await, "__Host-id");
         assert!(cookie.contains("Path=/"));
         assert!(!cookie.contains("Domain="));
@@ -1789,7 +1806,7 @@ mod tests {
         // client_id matches `test_config().oidc_client_id` (empty string).
         let mock = MockOidcProvider::start("").await;
         let oidc = Some(std::sync::Arc::new(
-            mock.runtime("http://localhost:3000/auth/callback"),
+            mock.runtime("http://localhost:3000/auth/callback").await,
         ));
 
         // Shared persisted session store exercises rotation and cascading deletes.
@@ -1819,8 +1836,7 @@ mod tests {
         let mut server = axum_test::TestServer::new(app);
         server.save_cookies();
 
-        // Step 1: drive /auth/oidc/login. Server stores csrf_token, nonce,
-        // pkce_verifier in the session and 307-redirects to the IdP.
+        // Step 1: drive /auth/oidc/login and persist the pending attempt before redirecting.
         let login_resp = server.get("/auth/oidc/login").await;
         assert_eq!(login_resp.status_code(), StatusCode::TEMPORARY_REDIRECT);
 
@@ -1990,7 +2006,17 @@ mod tests {
     async fn oidc_start_over_source_limit_redirects_to_throttled_outcome(pool: sqlx::PgPool) {
         let app_pool = test_support::db::app_pool_for(&pool).await;
         let ingestion_pool = test_support::db::ingestion_pool_for(&pool).await;
-        let server = test_support::db::server_with_source_rate_limit(&app_pool, &ingestion_pool, 1);
+        let mock = crate::test_support::oidc_mock::MockOidcProvider::start("test-client").await;
+        let mut state = test_support::test_state();
+        state.pool = app_pool;
+        state.ingestion_pool = ingestion_pool;
+        state.oidc = Some(std::sync::Arc::new(
+            mock.runtime("http://localhost:3000/auth/callback").await,
+        ));
+        state.config.trusted_client_ip_header = Some("x-forwarded-for".into());
+        state.oidc_limiter =
+            crate::auth::rate_limit::build_login_limiter(std::num::NonZeroU32::new(1).unwrap());
+        let server = axum_test::TestServer::new(crate::build_router(state));
         let first = server
             .get("/auth/oidc/login")
             .add_header("x-forwarded-for", "198.51.100.24")
@@ -2009,6 +2035,49 @@ mod tests {
                 .unwrap(),
             Some(1)
         );
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn oidc_outcome_issuer_identification_failure_is_unavailable(pool: sqlx::PgPool) {
+        // REV-REQ-0070: issuer identification failures consume state and redirect to unavailable.
+        for response_kind in ["code", "error"] {
+            for issuer in [Some("https://wrong.example.com"), None] {
+                let mock = crate::test_support::oidc_mock::MockOidcProvider::start("").await;
+                mock.mount_discovery_with_issuer_identification().await;
+                let fixture = CallbackFixture::start_with_mock(&pool, mock).await;
+                let mut request = fixture
+                    .server
+                    .get("/auth/callback")
+                    .add_query_param("state", &fixture.csrf)
+                    .add_query_param(
+                        response_kind,
+                        if response_kind == "code" {
+                            "mock-code"
+                        } else {
+                            "access_denied"
+                        },
+                    );
+                if let Some(issuer) = issuer {
+                    request = request.add_query_param("iss", issuer);
+                }
+                assert_outcome(&request.await, "/login?outcome=unavailable");
+                assert_eq!(fixture.mock.request_count("/token").await, 0);
+                assert_outcome(&fixture.key_callback().await, "/login?outcome=expired");
+                fixture.mock.assert_no_requests().await;
+            }
+        }
+        let mock = crate::test_support::oidc_mock::MockOidcProvider::start("").await;
+        mock.mount_discovery_with_issuer_identification().await;
+        let fixture = CallbackFixture::start_with_mock(&pool, mock).await;
+        let response = fixture
+            .server
+            .get("/auth/callback")
+            .add_query_param("state", &fixture.csrf)
+            .add_query_param("error", "access_denied")
+            .add_query_param("iss", fixture.mock.issuer())
+            .await;
+        assert_outcome(&response, "/login?outcome=denied");
+        fixture.mock.assert_no_requests().await;
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -2142,9 +2211,10 @@ mod tests {
             let mut fixture = CallbackFixture::start(&pool).await;
             let subject = format!("rotation-{outcome}");
             fixture
-                .runtime()
-                .age_for_tests(std::time::Duration::from_secs(601))
-                .await;
+                .mock
+                .time
+                .advance(std::time::Duration::from_secs(3601))
+                .unwrap();
             if outcome == "unknown" {
                 let old_keys = fixture.mock.jwks();
                 fixture.mock.rotate().await;
@@ -2153,6 +2223,7 @@ mod tests {
                     .set_jwks_response(ResponseTemplate::new(200).set_body_json(old_keys), 1)
                     .await;
             } else if outcome == "failed" {
+                fixture.mock.rotate().await;
                 fixture
                     .mock
                     .set_jwks_response(ResponseTemplate::new(500), 1)
@@ -2178,7 +2249,8 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn oidc_key_callback_other_validation_errors_do_not_refresh(pool: sqlx::PgPool) {
-        use openidconnect::core::CoreJsonWebKeySet;
+        use crate::test_support::oidc_mock::MockOidcProvider;
+        use wiremock::ResponseTemplate;
         for outcome in [
             "ambiguous",
             "signature",
@@ -2187,46 +2259,48 @@ mod tests {
             "expired",
             "nonce",
         ] {
-            let fixture = CallbackFixture::start(&pool).await;
-            let nonce = openidconnect::Nonce::new(fixture.nonce.clone());
+            let mut mock = MockOidcProvider::start("").await;
+            if outcome == "ambiguous" {
+                let key = mock.jwks()["keys"][0].clone();
+                mock.set_jwks_response(
+                    ResponseTemplate::new(200)
+                        .set_body_json(serde_json::json!({"keys": [key.clone(), key]})),
+                    1,
+                )
+                .await;
+                let mut private = mock.signing_key.as_private_jwk();
+                private.kid = None;
+                mock.signing_key =
+                    huskarl_crypto_native::asymmetric::signer::PrivateKey::from_jwk(private)
+                        .unwrap();
+            }
+            let fixture = CallbackFixture::start_with_mock(&pool, mock).await;
             let token = fixture
                 .mock
-                .token("rotation-subject", None, None, &fixture.nonce);
-            let claims = token
-                .claims(
-                    &fixture
-                        .mock
-                        .client("http://localhost/auth/callback")
-                        .id_token_verifier(),
-                    &nonce,
-                )
-                .unwrap()
-                .clone();
+                .token("rotation-subject", None, None, &fixture.nonce)
+                .await;
+            let payload = token.split('.').nth(1).unwrap();
+            let mut claims: serde_json::Value =
+                serde_json::from_slice(&Base64UrlUnpadded::decode_vec(payload).unwrap()).unwrap();
             let token = match outcome {
-                "ambiguous" => {
-                    let key = fixture.mock.jwks().keys()[0].clone();
-                    fixture
-                        .runtime()
-                        .set_keys_for_tests(CoreJsonWebKeySet::new(vec![key.clone(), key]))
-                        .await;
-                    token
-                }
+                "ambiguous" => token,
                 "signature" => {
-                    let other = crate::test_support::oidc_mock::MockOidcProvider::start("").await;
-                    other.token_with_claims(claims)
+                    let other = MockOidcProvider::start("").await;
+                    other.token_with_claims(claims).await
                 }
-                "issuer" => fixture.mock.token_with_claims(claims.set_issuer(
-                    openidconnect::IssuerUrl::new("https://wrong.example.com".into()).unwrap(),
-                )),
-                "audience" => fixture.mock.token_with_claims(
-                    claims.set_audiences(vec![openidconnect::Audience::new("wrong-client".into())]),
-                ),
-                "expired" => fixture.mock.token_with_claims(claims.set_expiration(
-                    (std::time::SystemTime::now() - std::time::Duration::from_secs(1)).into(),
-                )),
-                _ => fixture.mock.token_with_claims(
-                    claims.set_nonce(Some(openidconnect::Nonce::new("wrong-nonce".into()))),
-                ),
+                _ => {
+                    let (field, value) = match outcome {
+                        "issuer" => ("iss", serde_json::json!("https://wrong.example.com")),
+                        "audience" => ("aud", serde_json::json!(["wrong-client"])),
+                        "expired" => (
+                            "exp",
+                            serde_json::json!(claims["iat"].as_i64().unwrap() - 60),
+                        ),
+                        _ => ("nonce", serde_json::json!("wrong-nonce")),
+                    };
+                    claims[field] = value;
+                    fixture.mock.token_with_claims(claims).await
+                }
             };
             fixture.mock.mount_id_token(token).await;
             let location = if outcome == "ambiguous" {
@@ -2246,9 +2320,10 @@ mod tests {
         use wiremock::ResponseTemplate;
         let mut fixture = CallbackFixture::start(&pool).await;
         fixture
-            .runtime()
-            .age_for_tests(std::time::Duration::from_secs(30))
-            .await;
+            .mock
+            .time
+            .advance(std::time::Duration::from_secs(61))
+            .unwrap();
         fixture.mock.rotate().await;
         fixture
             .mock
@@ -2264,9 +2339,10 @@ mod tests {
         assert_eq!(fixture.mock.request_count("/jwks").await, 1);
         assert_eq!(fixture.mock.request_count("/token").await, 1);
         fixture
-            .runtime()
-            .age_for_tests(std::time::Duration::from_secs(30))
-            .await;
+            .mock
+            .time
+            .advance(std::time::Duration::from_secs(61))
+            .unwrap();
         fixture
             .mock
             .set_jwks_response(
@@ -2513,11 +2589,7 @@ mod tests {
             } else {
                 assert_private_cause(
                     &logs,
-                    if kind == "missing_id_token" {
-                        "id_token_missing"
-                    } else {
-                        "token_request_failed"
-                    },
+                    "token_request_failed",
                     &[
                         "private-provider-description",
                         "private-token-body",
@@ -3009,30 +3081,25 @@ mod tests {
             pool: &sqlx::PgPool,
             token_endpoint: Option<&str>,
         ) -> Self {
-            use crate::state::AppState;
             use crate::test_support::oidc_mock::MockOidcProvider;
+
+            let mock = MockOidcProvider::start("").await;
+            if let Some(endpoint) = token_endpoint {
+                mock.mount_discovery_with_token_endpoint(endpoint).await;
+            }
+            Self::start_with_mock(pool, mock).await
+        }
+
+        async fn start_with_mock(
+            pool: &sqlx::PgPool,
+            mock: crate::test_support::oidc_mock::MockOidcProvider,
+        ) -> Self {
+            use crate::state::AppState;
             use tower_sessions::session::Id as SessionId;
 
             let app_pool = test_support::db::app_pool_for(pool).await;
             let ingestion_pool = test_support::db::ingestion_pool_for(pool).await;
-            let mock = MockOidcProvider::start("").await;
-            let runtime = if let Some(endpoint) = token_endpoint {
-                mock.mount_discovery_with_token_endpoint(endpoint).await;
-                let transport = crate::auth::oidc::OidcTransport::for_tests();
-                let metadata = openidconnect::core::CoreProviderMetadata::discover_async(
-                    openidconnect::IssuerUrl::new(mock.issuer().to_owned()).unwrap(),
-                    &transport.oauth_client(),
-                )
-                .await
-                .unwrap();
-                crate::auth::oidc::OidcRuntime::new(
-                    mock.configuration("http://localhost:3000/auth/callback"),
-                    metadata,
-                    transport,
-                )
-            } else {
-                mock.runtime("http://localhost:3000/auth/callback")
-            };
+            let runtime = mock.runtime("http://localhost:3000/auth/callback").await;
             let oidc = Some(std::sync::Arc::new(runtime));
             let store = crate::auth::store::PostgresStore::new(app_pool.clone());
             let (config, library_files) = crate::test_support::test_storage_config(
@@ -3312,7 +3379,7 @@ mod tests {
 
         let mock = MockOidcProvider::start("").await;
         let oidc = Some(std::sync::Arc::new(
-            mock.runtime("http://localhost:3000/auth/callback"),
+            mock.runtime("http://localhost:3000/auth/callback").await,
         ));
         let store = crate::auth::store::PostgresStore::new(app_pool.clone());
         let (config, library_files) = crate::test_support::test_storage_config(
@@ -3492,7 +3559,7 @@ mod tests {
 
         let mock = MockOidcProvider::start("").await;
         let oidc = Some(std::sync::Arc::new(
-            mock.runtime("http://localhost:3000/auth/callback"),
+            mock.runtime("http://localhost:3000/auth/callback").await,
         ));
         let store = crate::auth::store::PostgresStore::new(app_pool.clone());
         let (config, library_files) = crate::test_support::test_storage_config(

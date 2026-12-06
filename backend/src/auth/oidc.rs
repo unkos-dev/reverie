@@ -7,24 +7,20 @@
 //! THREAT: the operator-selected issuer controls trusted signing keys.
 //! THREAT: disabled redirects prevent an endpoint from forwarding credentials or key resolution.
 //! THREAT: timeouts bound stalled provider requests, including signing-key retrieval.
-//! THREAT: detached fetch ownership prevents request cancellation from stranding a shared refresh.
+//! THREAT: the response cap bounds provider-controlled response bodies.
 //! THREAT: fixed discovery outcomes exclude provider-controlled errors and endpoint values from events.
 
-use secrecy::ExposeSecret;
 use std::sync::Arc;
 use std::time::Duration;
 
-use futures::FutureExt;
-use tokio::sync::{Mutex, RwLock, watch};
-use tokio::time::Instant;
-use tracing::instrument::WithSubscriber;
-
 use anyhow::{Context, Result, bail};
-use openidconnect::core::{CoreClient, CoreProviderMetadata};
-use openidconnect::{
-    AsyncHttpClient, ClientId, ClientSecret, EndpointMaybeSet, EndpointNotSet, EndpointSet,
-    IssuerUrl, RedirectUrl,
-};
+use huskarl::core::client_auth::ClientSecret;
+use huskarl::core::secrets::{ProvidedSecret, SecretString};
+use huskarl::core::server_metadata::AuthorizationServerMetadata;
+use huskarl::grant::authorization_code::AuthorizationCodeGrant;
+use secrecy::ExposeSecret;
+use tokio::sync::RwLock;
+use tracing::instrument::WithSubscriber;
 
 use crate::config::Config;
 
@@ -117,7 +113,6 @@ impl OidcTransport {
             .connect_timeout(connect)
             .timeout(request)
             .redirect(reqwest::redirect::Policy::none())
-            // THREAT: discover_async fetches the discovered JWKS before endpoint validation can run.
             .https_only(scheme_policy == SchemePolicy::HttpsOnly)
             .build()
             .context("failed to build OIDC HTTP client")?;
@@ -127,35 +122,13 @@ impl OidcTransport {
         })
     }
 
-    pub(crate) fn oauth_client(&self) -> oauth2_reqwest::ReqwestClient {
-        oauth2_reqwest::ReqwestClient::from(self.http.clone())
+    pub(crate) fn http_client(&self) -> huskarl_reqwest::ReqwestClient {
+        huskarl_reqwest::ReqwestClient::from(self.http.clone())
     }
 
     #[cfg(test)]
     pub(crate) fn raw_client(&self) -> reqwest::Client {
         self.http.clone()
-    }
-
-    pub(crate) fn discovery_error(
-        &self,
-        error: openidconnect::DiscoveryError<openidconnect::HttpClientError<reqwest::Error>>,
-    ) -> anyhow::Error {
-        match error {
-            openidconnect::DiscoveryError::Request(openidconnect::HttpClientError::Reqwest(
-                error,
-            )) => {
-                let endpoint_error = error.url().and_then(|url| {
-                    self.check_endpoint(OidcEndpoint::Jwks, "discovery document jwks_uri", url)
-                        .err()
-                });
-                let error = anyhow::Error::new(error.without_url());
-                match endpoint_error {
-                    Some(context) => error.context(context),
-                    None => error,
-                }
-            }
-            error => anyhow::Error::new(error),
-        }
     }
 
     /// Validate an endpoint and name its configuration or discovery source on failure.
@@ -188,69 +161,19 @@ pub fn transport_required(config: &Config) -> bool {
     config.oidc_configured()
 }
 
-/// Fully-configured OIDC `CoreClient` with `redirect_uri` set.
-///
-/// The type alias spells out the endpoint state-machine parameters so that
-/// callers can use [`OidcClient`] without importing the full generic form.
-/// The 12th type parameter is `EndpointSet` (the auth-URL endpoint marker
-/// populated by `from_provider_metadata`); the trailing two `EndpointMaybeSet`
-/// markers reflect that introspection and revocation endpoints are optional in
-/// the discovery document. `redirect_uri` is stored as runtime state (not
-/// type-state) and is bound by `set_redirect_uri` before any call to
-/// `authorize_url`.
-pub type OidcClient = openidconnect::Client<
-    openidconnect::EmptyAdditionalClaims,
-    openidconnect::core::CoreAuthDisplay,
-    openidconnect::core::CoreGenderClaim,
-    openidconnect::core::CoreJweContentEncryptionAlgorithm,
-    openidconnect::core::CoreJsonWebKey,
-    openidconnect::core::CoreAuthPrompt,
-    openidconnect::StandardErrorResponse<openidconnect::core::CoreErrorResponseType>,
-    openidconnect::StandardTokenResponse<
-        openidconnect::IdTokenFields<
-            openidconnect::EmptyAdditionalClaims,
-            openidconnect::EmptyExtraTokenFields,
-            openidconnect::core::CoreGenderClaim,
-            openidconnect::core::CoreJweContentEncryptionAlgorithm,
-            openidconnect::core::CoreJwsSigningAlgorithm,
-        >,
-        openidconnect::core::CoreTokenType,
-    >,
-    openidconnect::StandardTokenIntrospectionResponse<
-        openidconnect::EmptyExtraTokenFields,
-        openidconnect::core::CoreTokenType,
-    >,
-    openidconnect::core::CoreRevocableToken,
-    openidconnect::StandardErrorResponse<openidconnect::RevocationErrorResponseType>,
-    EndpointSet,
-    EndpointNotSet,
-    EndpointNotSet,
-    EndpointNotSet,
-    EndpointMaybeSet,
-    EndpointMaybeSet,
->;
-
-#[derive(Debug, thiserror::Error)]
-enum DiscoveryRequestError {
-    #[error("OIDC key fetch is cooling down")]
-    Cooldown,
-    #[error(transparent)]
-    Http(#[from] openidconnect::HttpClientError<reqwest::Error>),
-}
-
 #[derive(Clone, Copy, Debug)]
 enum DiscoveryFailure {
-    Fetch(OidcRefreshError),
+    Fetch,
     Endpoint(&'static str),
-    Cooldown,
+    Pkce,
 }
 
 impl DiscoveryFailure {
     const fn outcome(self) -> &'static str {
         match self {
-            Self::Fetch(error) => error.outcome(),
+            Self::Fetch => "discovery_failed",
             Self::Endpoint(_) => "endpoint_rejected",
-            Self::Cooldown => "cooldown",
+            Self::Pkce => "pkce_rejected",
         }
     }
 }
@@ -265,269 +188,169 @@ struct OidcDiscoveryError {
 
 #[derive(Clone, Debug)]
 pub(crate) struct OidcConfiguration {
-    issuer: IssuerUrl,
-    redirect: RedirectUrl,
-    client_id: ClientId,
-    client_secret: ClientSecret,
+    issuer: String,
+    redirect: String,
+    client_id: String,
+    client_secret: secrecy::SecretString,
 }
 
 impl OidcConfiguration {
     pub(crate) fn parse(config: &Config, transport: &OidcTransport) -> Result<Self> {
-        let issuer =
-            IssuerUrl::new(config.oidc_issuer_url.clone()).context("invalid OIDC_ISSUER_URL")?;
-        transport.check_endpoint(OidcEndpoint::Issuer, "OIDC_ISSUER_URL", issuer.url())?;
-        let redirect = RedirectUrl::new(config.oidc_redirect_uri.clone())
-            .context("invalid OIDC_REDIRECT_URI")?;
+        let issuer = url::Url::parse(&config.oidc_issuer_url).context("invalid OIDC_ISSUER_URL")?;
+        transport.check_endpoint(OidcEndpoint::Issuer, "OIDC_ISSUER_URL", &issuer)?;
+        url::Url::parse(&config.oidc_redirect_uri).context("invalid OIDC_REDIRECT_URI")?;
         Ok(Self {
-            issuer,
-            redirect,
-            client_id: ClientId::new(config.oidc_client_id.clone()),
-            client_secret: ClientSecret::new(config.oidc_client_secret.expose_secret().to_owned()),
+            issuer: config.oidc_issuer_url.clone(),
+            redirect: config.oidc_redirect_uri.clone(),
+            client_id: config.oidc_client_id.clone(),
+            client_secret: config.oidc_client_secret.clone(),
         })
-    }
-
-    pub(crate) fn client(&self, metadata: CoreProviderMetadata) -> OidcClient {
-        CoreClient::from_provider_metadata(
-            metadata,
-            self.client_id.clone(),
-            Some(self.client_secret.clone()),
-        )
-        .set_redirect_uri(self.redirect.clone())
     }
 
     async fn discover(
         &self,
         transport: &OidcTransport,
-        coordinator: Option<Arc<Mutex<RefreshCoordinator>>>,
-    ) -> Result<CoreProviderMetadata, OidcDiscoveryError> {
-        let discovery_client = DiscoveryHttpClient {
-            http: transport.oauth_client(),
-            coordinator,
-            first_request: std::sync::atomic::AtomicBool::new(true),
+        #[cfg(test)] time: Option<huskarl::core::time::ManualTime>,
+    ) -> Result<OidcSnapshot, OidcDiscoveryError> {
+        let fetch_error = |error| OidcDiscoveryError {
+            failure: DiscoveryFailure::Fetch,
+            error: anyhow::Error::new(error),
         };
-        let metadata = CoreProviderMetadata::discover_async(self.issuer.clone(), &discovery_client)
+        let http = transport.http_client();
+        let metadata = AuthorizationServerMetadata::oidc_fetch()
+            .issuer(&self.issuer)
+            .http_client(&http)
+            .call()
             .await
-            .map_err(|error| {
-                let failure = match &error {
-                    openidconnect::DiscoveryError::Request(DiscoveryRequestError::Cooldown) => {
-                        DiscoveryFailure::Cooldown
-                    }
-                    openidconnect::DiscoveryError::Request(DiscoveryRequestError::Http(
-                        openidconnect::HttpClientError::Reqwest(error),
-                    )) if error.url().is_some_and(|url| {
-                        transport
-                            .check_endpoint(OidcEndpoint::Jwks, "discovery document jwks_uri", url)
-                            .is_err()
-                    }) =>
-                    {
-                        DiscoveryFailure::Endpoint("jwks_uri")
-                    }
-                    openidconnect::DiscoveryError::Request(_) => {
-                        DiscoveryFailure::Fetch(OidcRefreshError::Request)
-                    }
-                    openidconnect::DiscoveryError::Parse(_) => {
-                        DiscoveryFailure::Fetch(OidcRefreshError::Parse)
-                    }
-                    _ => DiscoveryFailure::Fetch(OidcRefreshError::Response),
-                };
-                let error = match error {
-                    openidconnect::DiscoveryError::Request(DiscoveryRequestError::Http(error)) => {
-                        transport.discovery_error(openidconnect::DiscoveryError::Request(error))
-                    }
-                    error => anyhow::Error::new(error),
-                };
-                OidcDiscoveryError {
-                    failure,
-                    error: error.context("OIDC discovery failed"),
-                }
-            })?;
-        transport
-            .check_endpoint(
+            .map_err(fetch_error)?;
+        for (kind, source, endpoint) in [
+            (
                 OidcEndpoint::Authorization,
-                "discovery document authorization_endpoint",
-                metadata.authorization_endpoint().url(),
-            )
-            .map_err(|error| OidcDiscoveryError {
-                failure: DiscoveryFailure::Endpoint("authorization_endpoint"),
-                error,
-            })?;
-        if let Some(endpoint) = metadata.token_endpoint() {
-            transport
-                .check_endpoint(
-                    OidcEndpoint::Token,
-                    "discovery document token_endpoint",
-                    endpoint.url(),
-                )
-                .map_err(|error| OidcDiscoveryError {
-                    failure: DiscoveryFailure::Endpoint("token_endpoint"),
-                    error,
-                })?;
-        }
-        transport
-            .check_endpoint(
-                OidcEndpoint::Jwks,
-                "discovery document jwks_uri",
-                metadata.jwks_uri().url(),
-            )
-            .map_err(|error| OidcDiscoveryError {
-                failure: DiscoveryFailure::Endpoint("jwks_uri"),
-                error,
-            })?;
-        Ok(metadata)
-    }
-}
-
-struct DiscoveryHttpClient {
-    http: oauth2_reqwest::ReqwestClient,
-    coordinator: Option<Arc<Mutex<RefreshCoordinator>>>,
-    first_request: std::sync::atomic::AtomicBool,
-}
-
-impl<'c> AsyncHttpClient<'c> for DiscoveryHttpClient {
-    type Error = DiscoveryRequestError;
-    type Future = std::pin::Pin<
-        Box<
-            dyn std::future::Future<Output = Result<openidconnect::HttpResponse, Self::Error>>
-                + Send
-                + 'c,
-        >,
-    >;
-
-    fn call(&'c self, request: openidconnect::HttpRequest) -> Self::Future {
-        // THREAT: discovery fetches trusted signing keys in its second request before returning metadata.
-        let is_jwks = !self
-            .first_request
-            .swap(false, std::sync::atomic::Ordering::Relaxed);
-        Box::pin(async move {
-            if is_jwks && let Some(coordinator) = &self.coordinator {
-                let mut state = coordinator.lock().await;
-                if state
-                    .last_attempt
-                    .is_some_and(|start| start.elapsed() < KEY_REFRESH_FLOOR)
-                {
-                    return Err(DiscoveryRequestError::Cooldown);
-                }
-                state.last_attempt = Some(Instant::now());
+                "authorization_endpoint",
+                metadata.authorization_endpoint.as_ref(),
+            ),
+            (
+                OidcEndpoint::Token,
+                "token_endpoint",
+                Some(&metadata.token_endpoint),
+            ),
+            (OidcEndpoint::Jwks, "jwks_uri", metadata.jwks_uri.as_ref()),
+        ] {
+            if let Some(endpoint) = endpoint {
+                let source_name = match kind {
+                    OidcEndpoint::Authorization => "discovery document authorization_endpoint",
+                    OidcEndpoint::Token => "discovery document token_endpoint",
+                    OidcEndpoint::Jwks => "discovery document jwks_uri",
+                    OidcEndpoint::Issuer => "OIDC_ISSUER_URL",
+                };
+                let url =
+                    url::Url::parse(&endpoint.to_string()).map_err(|error| OidcDiscoveryError {
+                        failure: DiscoveryFailure::Endpoint(source),
+                        error: error.into(),
+                    })?;
+                transport
+                    .check_endpoint(kind, source_name, &url)
+                    .map_err(|error| OidcDiscoveryError {
+                        failure: DiscoveryFailure::Endpoint(source),
+                        error,
+                    })?;
             }
-            self.http
-                .call(request)
-                .await
-                .map_err(DiscoveryRequestError::Http)
+        }
+        if !metadata.code_challenge_methods_supported.is_empty()
+            && !metadata
+                .code_challenge_methods_supported
+                .iter()
+                .any(|method| method == "S256")
+        {
+            return Err(OidcDiscoveryError {
+                failure: DiscoveryFailure::Pkce,
+                error: anyhow::anyhow!("OIDC provider does not support S256"),
+            });
+        }
+        if metadata.require_pushed_authorization_requests {
+            return Err(OidcDiscoveryError {
+                failure: DiscoveryFailure::Fetch,
+                error: anyhow::anyhow!("OIDC provider requires PAR"),
+            });
+        }
+        let response_issuer = metadata
+            .authorization_response_iss_parameter_supported
+            .then(|| metadata.issuer.clone());
+        let builder = AuthorizationCodeGrant::builder_from_metadata(&metadata)
+            .map_err(fetch_error)?
+            .client_id(&self.client_id)
+            .client_auth(
+                ClientSecret::builder()
+                    .client_secret(ProvidedSecret::new(SecretString::new(
+                        self.client_secret.expose_secret(),
+                    )))
+                    .prefer_basic_auth(true)
+                    .build(),
+            )
+            .http_client(http)
+            .redirect_uri(&self.redirect)
+            .oidc(true)
+            .prefer_pushed_authorization_requests(false);
+        #[cfg(test)]
+        let builder = {
+            use huskarl::core::time::{Clock, PlatformClock, PlatformTimer, Timer};
+            let (clock, timer): (Arc<dyn Clock>, Arc<dyn Timer>) = time.map_or_else(
+                || -> (Arc<dyn Clock>, Arc<dyn Timer>) {
+                    (Arc::new(PlatformClock), Arc::new(PlatformTimer))
+                },
+                |time| (Arc::new(time.clone()), Arc::new(time)),
+            );
+            builder.clock(clock).timer(timer)
+        };
+        let grant = builder.build().await.map_err(fetch_error)?;
+        Ok(OidcSnapshot {
+            grant,
+            response_issuer,
         })
     }
 }
 
-const KEY_REFRESH_FLOOR: Duration = Duration::from_secs(30);
-const KEY_MAX_AGE: Duration = Duration::from_secs(600);
-
-#[derive(Debug)]
 pub(crate) struct OidcSnapshot {
-    pub(crate) client: OidcClient,
-    metadata: CoreProviderMetadata,
-    epoch: u64,
-    fetched_at: Instant,
+    pub(crate) grant: AuthorizationCodeGrant,
+    pub(crate) response_issuer: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, thiserror::Error)]
-pub(crate) enum OidcRefreshError {
-    #[error("OIDC discovery is pending")]
-    Unavailable,
-    #[error("OIDC key request failed")]
-    Request,
-    #[error("OIDC key response was rejected")]
-    Response,
-    #[error("OIDC key response could not be parsed")]
-    Parse,
-    #[error("OIDC key fetch task failed")]
-    Task,
-}
-
-impl OidcRefreshError {
-    const fn outcome(self) -> &'static str {
-        match self {
-            Self::Unavailable => "unavailable",
-            Self::Request => "request_failed",
-            Self::Response => "response_rejected",
-            Self::Parse => "parse_failed",
-            Self::Task => "task_failed",
-        }
+impl std::fmt::Debug for OidcSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OidcSnapshot").finish_non_exhaustive()
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum OidcVerificationError {
-    #[error(transparent)]
-    Refresh(#[from] OidcRefreshError),
-    #[error("OIDC ID-token validation failed")]
-    Claims(#[from] openidconnect::ClaimsVerificationError),
-}
-
-type RefreshCompletion = watch::Receiver<Option<Result<(), OidcRefreshError>>>;
-
-#[derive(Debug, Default)]
-struct RefreshCoordinator {
-    last_attempt: Option<Instant>,
-    flight: Option<RefreshCompletion>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RefreshCheck {
-    NotRequired,
-    Requested,
-}
-
-/// Optional discovered provider snapshot and its shared bounded transport.
-///
-/// Clones of the application state share discovery, published keys and one refresh flight.
+/// Optional discovered provider grant and its shared bounded transport.
 #[derive(Debug)]
 pub struct OidcRuntime {
     configuration: OidcConfiguration,
     snapshot: RwLock<Option<Arc<OidcSnapshot>>>,
-    refresh: Arc<Mutex<RefreshCoordinator>>,
     transport: OidcTransport,
-    stopping: tokio_util::sync::CancellationToken,
-    #[cfg(test)]
-    fail_fetch: std::sync::atomic::AtomicBool,
 }
 
 impl OidcRuntime {
-    #[cfg(test)]
-    pub(crate) fn new(
-        configuration: OidcConfiguration,
-        metadata: CoreProviderMetadata,
-        transport: OidcTransport,
-    ) -> Self {
-        let client = configuration.client(metadata.clone());
-        let now = Instant::now();
-        Self {
-            configuration,
-            snapshot: RwLock::new(Some(Arc::new(OidcSnapshot {
-                client,
-                metadata,
-                epoch: 1,
-                fetched_at: now,
-            }))),
-            refresh: Arc::new(Mutex::new(RefreshCoordinator {
-                last_attempt: Some(now),
-                flight: None,
-            })),
-            transport,
-            stopping: tokio_util::sync::CancellationToken::new(),
-            #[cfg(test)]
-            fail_fetch: std::sync::atomic::AtomicBool::new(false),
-        }
-    }
-
     pub(crate) fn configured(config: &Config, transport: OidcTransport) -> Result<Self> {
         Ok(Self {
             configuration: OidcConfiguration::parse(config, &transport)?,
             snapshot: RwLock::new(None),
-            refresh: Arc::new(Mutex::new(RefreshCoordinator::default())),
             transport,
-            stopping: tokio_util::sync::CancellationToken::new(),
-            #[cfg(test)]
-            fail_fetch: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn for_tests(
+        config: &Config,
+        transport: OidcTransport,
+        time: huskarl::core::time::ManualTime,
+    ) -> Result<Self> {
+        let runtime = Self::configured(config, transport)?;
+        let snapshot = runtime
+            .configuration
+            .discover(&runtime.transport, Some(time))
+            .await?;
+        runtime.publish(snapshot).await;
+        Ok(runtime)
     }
 
     pub(crate) async fn run_discovery(
@@ -542,10 +365,7 @@ impl OidcRuntime {
             );
             let result = tokio::select! {
                 result = &mut fetch => result,
-                () = cancel.cancelled() => {
-                    self.stopping.cancel();
-                    (&mut fetch).await
-                }
+                () = cancel.cancelled() => (&mut fetch).await,
             }
             .context("OIDC discovery task failed")?;
             match result {
@@ -553,20 +373,11 @@ impl OidcRuntime {
                 Err(error) => {
                     let outcome = error.failure.outcome();
                     match error.failure {
-                        DiscoveryFailure::Cooldown => {
-                            tracing::warn!(epoch = 0, keys = 0, outcome, "OIDC discovery failed");
-                        }
                         DiscoveryFailure::Endpoint(source) => {
-                            tracing::error!(
-                                epoch = 0,
-                                keys = 0,
-                                outcome,
-                                source,
-                                "OIDC discovery failed"
-                            );
+                            tracing::error!(outcome, source, "OIDC discovery failed");
                         }
-                        DiscoveryFailure::Fetch(_) => {
-                            tracing::error!(epoch = 0, keys = 0, outcome, "OIDC discovery failed");
+                        DiscoveryFailure::Fetch | DiscoveryFailure::Pkce => {
+                            tracing::error!(outcome, "OIDC discovery failed");
                         }
                     }
                 }
@@ -578,35 +389,20 @@ impl OidcRuntime {
             delay = (delay * 2).min(Duration::from_secs(60));
         }
         cancel.cancelled().await;
-        self.stopping.cancel();
-        let flight = self.refresh.lock().await.flight.clone();
-        if let Some(mut flight) = flight {
-            loop {
-                if flight.borrow_and_update().is_some() {
-                    break;
-                }
-                flight
-                    .changed()
-                    .await
-                    .context("OIDC refresh completion lost during shutdown")?;
-            }
-        }
         Ok(())
     }
 
     async fn discover_once(&self) -> Result<(), OidcDiscoveryError> {
-        let metadata = self
+        let snapshot = self
             .configuration
-            .discover(&self.transport, Some(Arc::clone(&self.refresh)))
+            .discover(
+                &self.transport,
+                #[cfg(test)]
+                None,
+            )
             .await?;
-        let keys = metadata.jwks().keys().len();
-        self.publish(metadata).await;
-        tracing::info!(
-            epoch = 1,
-            keys,
-            outcome = "success",
-            "OIDC discovery completed"
-        );
+        self.publish(snapshot).await;
+        tracing::info!(outcome = "success", "OIDC discovery completed");
         Ok(())
     }
 
@@ -614,192 +410,20 @@ impl OidcRuntime {
         self.snapshot.read().await.clone()
     }
 
-    pub(crate) const fn transport(&self) -> &OidcTransport {
-        &self.transport
-    }
-
-    pub(crate) async fn verification_snapshot(
-        self: &Arc<Self>,
-    ) -> Result<(Arc<OidcSnapshot>, RefreshCheck), OidcRefreshError> {
-        let snapshot = self.snapshot().await.ok_or(OidcRefreshError::Unavailable)?;
-        if snapshot.fetched_at.elapsed() > KEY_MAX_AGE {
-            Ok((self.refresh_keys().await?, RefreshCheck::Requested))
-        } else {
-            Ok((snapshot, RefreshCheck::NotRequired))
-        }
-    }
-
-    pub(crate) async fn verify<'a>(
-        self: &Arc<Self>,
-        token: &'a openidconnect::core::CoreIdToken,
-        nonce: &openidconnect::Nonce,
-    ) -> Result<&'a openidconnect::core::CoreIdTokenClaims, OidcVerificationError> {
-        let (snapshot, refresh) = self.verification_snapshot().await?;
-        match token.claims(&snapshot.client.id_token_verifier(), nonce) {
-            Err(openidconnect::ClaimsVerificationError::SignatureVerification(
-                openidconnect::SignatureVerificationError::NoMatchingKey,
-            )) if refresh == RefreshCheck::NotRequired => {
-                let snapshot = self.refresh_keys().await?;
-                Ok(token.claims(&snapshot.client.id_token_verifier(), nonce)?)
-            }
-            result => Ok(result?),
-        }
-    }
-
-    async fn refresh_keys(self: &Arc<Self>) -> Result<Arc<OidcSnapshot>, OidcRefreshError> {
-        let snapshot = self.snapshot().await.ok_or(OidcRefreshError::Unavailable)?;
-        let mut coordinator = self.refresh.lock().await;
-        if self.stopping.is_cancelled() {
-            return Err(OidcRefreshError::Unavailable);
-        }
-        let mut completion = if let Some(flight) = &coordinator.flight {
-            flight.clone()
-        } else {
-            if coordinator
-                .last_attempt
-                .is_some_and(|start| start.elapsed() < KEY_REFRESH_FLOOR)
-            {
-                drop(coordinator);
-                return self.snapshot().await.ok_or(OidcRefreshError::Unavailable);
-            }
-            let (sender, receiver) = watch::channel(None);
-            coordinator.flight = Some(receiver.clone());
-            let runtime = Arc::clone(self);
-            let _fetch = tokio::spawn(
-                async move {
-                    runtime.run_refresh(snapshot, sender).await;
-                }
-                .with_current_subscriber(),
-            );
-            receiver
-        };
-        drop(coordinator);
-        loop {
-            let result = *completion.borrow_and_update();
-            if let Some(result) = result {
-                result?;
-                return self.snapshot().await.ok_or(OidcRefreshError::Unavailable);
-            }
-            if completion.changed().await.is_err() {
-                let mut coordinator = self.refresh.lock().await;
-                if coordinator
-                    .flight
-                    .as_ref()
-                    .is_some_and(|flight| flight.same_channel(&completion))
-                {
-                    coordinator.flight = None;
-                    drop(coordinator);
-                    tracing::warn!(
-                        outcome = "task_failed",
-                        "OIDC key fetch task lost completion"
-                    );
-                }
-                return Err(OidcRefreshError::Task);
-            }
-        }
-    }
-
-    async fn run_refresh(
-        self: Arc<Self>,
-        snapshot: Arc<OidcSnapshot>,
-        completion: watch::Sender<Option<Result<(), OidcRefreshError>>>,
-    ) {
-        self.refresh.lock().await.last_attempt = Some(Instant::now());
-        let result = std::panic::AssertUnwindSafe(self.fetch_keys(&snapshot))
-            .catch_unwind()
-            .await
-            .unwrap_or(Err(OidcRefreshError::Task));
-        let result = match result {
-            Ok(metadata) => {
-                self.publish(metadata).await;
-                Ok(())
-            }
-            Err(error) => Err(error),
-        };
-        let current = self.snapshot().await;
-        let epoch = current.as_ref().map_or(0, |value| value.epoch);
-        let keys = current
-            .as_ref()
-            .map_or(0, |value| value.metadata.jwks().keys().len());
-        match result {
-            Ok(()) => tracing::info!(epoch, keys, outcome = "success", "OIDC key fetch completed"),
-            Err(error) => tracing::warn!(
-                epoch,
-                keys,
-                outcome = error.outcome(),
-                "OIDC key fetch completed"
-            ),
-        }
-        self.refresh.lock().await.flight = None;
-        completion.send_replace(Some(result));
-    }
-
-    async fn fetch_keys(
-        &self,
-        snapshot: &OidcSnapshot,
-    ) -> Result<CoreProviderMetadata, OidcRefreshError> {
-        #[cfg(test)]
-        if self
-            .fail_fetch
-            .swap(false, std::sync::atomic::Ordering::SeqCst)
-        {
-            panic!("test fetch failure");
-        }
-        let keys = openidconnect::core::CoreJsonWebKeySet::fetch_async(
-            snapshot.metadata.jwks_uri(),
-            &self.transport.oauth_client(),
-        )
-        .await
-        .map_err(|error| match error {
-            openidconnect::DiscoveryError::Request(_) => OidcRefreshError::Request,
-            openidconnect::DiscoveryError::Parse(_) => OidcRefreshError::Parse,
-            _ => OidcRefreshError::Response,
-        })?;
-        Ok(snapshot.metadata.clone().set_jwks(keys))
-    }
-
-    async fn publish(&self, metadata: CoreProviderMetadata) {
-        let client = self.configuration.client(metadata.clone());
-        let mut current = self.snapshot.write().await;
-        let epoch = current.as_ref().map_or(1, |snapshot| snapshot.epoch + 1);
-        *current = Some(Arc::new(OidcSnapshot {
-            client,
-            metadata,
-            epoch,
-            fetched_at: Instant::now(),
-        }));
-    }
-
-    #[cfg(test)]
-    pub(crate) async fn set_keys_for_tests(&self, keys: openidconnect::core::CoreJsonWebKeySet) {
-        let snapshot = self.snapshot().await.unwrap();
-        self.publish(snapshot.metadata.clone().set_jwks(keys)).await;
+    async fn publish(&self, snapshot: OidcSnapshot) {
+        *self.snapshot.write().await = Some(Arc::new(snapshot));
     }
 
     #[cfg(test)]
     pub(crate) async fn clear_snapshot_for_tests(&self) {
         *self.snapshot.write().await = None;
     }
-
-    #[cfg(test)]
-    pub(crate) async fn age_for_tests(&self, age: Duration) {
-        let mut snapshot = self.snapshot.write().await;
-        if let Some(current) = snapshot.take() {
-            *snapshot = Some(Arc::new(OidcSnapshot {
-                client: current.client.clone(),
-                metadata: current.metadata.clone(),
-                epoch: current.epoch,
-                fetched_at: Instant::now() - age,
-            }));
-        }
-        drop(snapshot);
-        self.refresh.lock().await.last_attempt = Some(Instant::now() - age);
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use openidconnect::{AsyncHttpClient, http};
+    use axum::http;
+    use huskarl::core::http::{HttpClient, Idempotency};
     use wiremock::matchers::{header, method};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -834,41 +458,6 @@ mod tests {
             )
             .contains("credential-marker")
         );
-    }
-
-    fn mock_runtime(mock: &MockOidcProvider) -> Arc<OidcRuntime> {
-        Arc::new(mock.runtime("http://localhost:3000/auth/callback"))
-    }
-
-    #[tokio::test]
-    async fn oidc_key_refresh_logs_once_without_material() {
-        let logs = crate::test_support::CapturedLogs::default();
-        let _subscriber = tracing::subscriber::set_default(logs.subscriber());
-        let mut mock = MockOidcProvider::start("test").await;
-        let runtime = mock_runtime(&mock);
-        runtime.age_for_tests(KEY_REFRESH_FLOOR).await;
-        runtime.refresh_keys().await.unwrap();
-        runtime.age_for_tests(KEY_REFRESH_FLOOR).await;
-        mock.set_jwks_response(
-            ResponseTemplate::new(500).set_body_string("provider-body-marker"),
-            1,
-        )
-        .await;
-        assert!(runtime.refresh_keys().await.is_err());
-        let text = logs.text();
-        assert_eq!(text.matches("OIDC key fetch completed").count(), 2);
-        assert_eq!(text.matches("epoch=2 keys=1").count(), 2);
-        assert!(text.contains(r#"outcome="success""#));
-        assert!(text.contains("response_rejected"));
-        for marker in [
-            "provider-body-marker",
-            "test-secret",
-            "test-access-token",
-            "BEGIN RSA",
-            "test-kid",
-        ] {
-            assert!(!text.contains(marker));
-        }
     }
 
     #[test]
@@ -930,14 +519,14 @@ mod tests {
         let request = http::Request::builder()
             .method("POST")
             .uri(server.uri())
-            .body(b"code=test".to_vec())
+            .body(b"code=test".as_slice().into())
             .unwrap();
         let response = OidcTransport::for_tests()
-            .oauth_client()
-            .call(request)
+            .http_client()
+            .execute(request, Idempotency::Unknown)
             .await
             .unwrap();
-        assert_eq!(response.status(), 307);
+        assert_eq!(response.status, 307);
     }
 
     #[tokio::test]
@@ -951,19 +540,25 @@ mod tests {
         let request = || {
             http::Request::builder()
                 .uri(server.uri())
-                .body(Vec::new())
+                .body(Vec::new().into())
                 .unwrap()
         };
         assert_eq!(
             OidcTransport::for_tests()
-                .oauth_client()
-                .call(request())
+                .http_client()
+                .execute(request(), Idempotency::Idempotent)
                 .await
                 .unwrap()
-                .status(),
+                .status,
             200
         );
-        assert!(production().oauth_client().call(request()).await.is_err());
+        assert!(
+            production()
+                .http_client()
+                .execute(request(), Idempotency::Idempotent)
+                .await
+                .is_err()
+        );
         assert!(
             production()
                 .raw_client()
@@ -986,5 +581,14 @@ mod tests {
             err.to_string()
                 .contains("discovery document token_endpoint")
         );
+    }
+    #[tokio::test]
+    async fn discovery_rejects_a_plain_only_pkce_provider() {
+        let mock = MockOidcProvider::start("test").await;
+        mock.mount_discovery_with_pkce_methods(&["plain"]).await;
+        let transport = OidcTransport::for_tests();
+        let configuration = OidcConfiguration::parse(&config(mock.issuer()), &transport).unwrap();
+        let error = configuration.discover(&transport, None).await.unwrap_err();
+        assert_eq!(error.failure.outcome(), "pkce_rejected");
     }
 }
