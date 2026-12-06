@@ -63,6 +63,19 @@ provisions its database through the harness path this subject documents.
 
 ## Structure
 
+### Migration files and SQL lint
+
+Migration files already on `main` remain byte-for-byte unchanged during normal development, including whitespace and
+comments. Schema changes use new migration files. An explicitly approved pre-release roll-up replaces migration history
+and requires recreating affected databases.
+
+`just infra::sqlfluff` lints complete added or modified SQL files, including new migrations and a replacement baseline.
+Unchanged migration files retain their existing formatting when the linter or its configuration changes. Local runs use
+the preflight change set, including modified and new files before a commit. CI supplies the shared changed-file
+detector's paths for pull requests, merge groups, and pushes to `main`. Deleted files are omitted, and `.sqlfluffignore`
+applies to selected paths. A change set without SQL files reports that there is nothing to lint. Failure to determine
+the change set fails the gate.
+
 ### The `reverie_migrator` identity
 
 `docker/init-roles.sql` creates `reverie_migrator WITH LOGIN PASSWORD :'mig_pw' NOSUPERUSER NOCREATEROLE NOBYPASSRLS`,

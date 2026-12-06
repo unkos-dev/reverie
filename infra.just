@@ -1,4 +1,4 @@
-# Infra plane: whole-tree repo-lint gates. Runs from the repo root (git ls-files is
+# Infra plane: repository lint gates. Runs from the repo root (git ls-files is
 # repo-relative), so no working-directory. Tools are system-PATH / image-baked.
 # pipefail in `set shell` is load-bearing: without it a failing `git ls-files` in a
 # pipe would be masked by a passing xargs.
@@ -23,16 +23,33 @@ hadolint:
 typos:
     typos
 
-# Lint every non-ignored tracked SQL file, including parser failures.
+# Lint whole changed SQL files, including parser failures; accepts repo-relative paths.
 [group('infra')]
-sqlfluff:
-    git ls-files -z --cached --ignored --exclude-from=.sqlfluffignore '--format=:(exclude,literal)%(path)' -- '*.sql' | { \
-        mapfile -d '' -t excludes; \
-        git ls-files -z -- '*.sql' "${excludes[@]}" | { \
-            mapfile -d '' -t files; \
-            test "${#files[@]}" -gt 0; \
-            uvx --no-build sqlfluff@{{sqlfluff_version}} lint --ignore-local-config --config .sqlfluff "${files[@]}"; \
-        }; \
+[positional-arguments]
+sqlfluff *files:
+    #!/usr/bin/env bash
+    set -ueo pipefail
+    {
+        if [ "$#" -gt 0 ]; then
+            printf '%s\0' "$@"
+        elif [ "${PREFLIGHT_CHANGED_FILES+x}" ]; then
+            printf '%s' "$PREFLIGHT_CHANGED_FILES" | jq -j '.[] + "\u0000"'
+        else
+            scripts/preflight-scope.sh --json | jq -j '.files[] + "\u0000"'
+        fi
+    } | {
+        mapfile -d '' -t candidates
+        sql_files=()
+        for path in "${candidates[@]}"; do
+            if [[ "$path" == *.sql ]] && [ -f "$path" ]; then
+                sql_files+=("$path")
+            fi
+        done
+        if [ "${#sql_files[@]}" -eq 0 ]; then
+            printf 'sqlfluff: no changed SQL files to lint\n'
+            exit 0
+        fi
+        uvx --no-build sqlfluff@{{sqlfluff_version}} lint --ignore-local-config --config .sqlfluff -- "${sql_files[@]}"
     }
 
 # Lint GitHub Actions workflow files.

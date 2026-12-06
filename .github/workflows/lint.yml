@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       workflows: ${{ steps.filter.outputs.workflows }}
+      source: ${{ steps.source-changed.outputs.source }}
+      source_files: ${{ steps.source-changed.outputs.source_files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,6 +31,17 @@ jobs:
           ref: ${{ github.event.merge_group.head_sha || github.ref }}
           # scripts/preflight-scope.sh reads the same file, so the two cannot drift.
           filters: .github/path-filters.yml
+
+      - name: Detect changed files
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: source-changed
+        with:
+          base: ${{ github.event.merge_group.base_sha || github.base_ref }}
+          ref: ${{ github.event.merge_group.head_sha || github.ref }}
+          list-files: json
+          filters: |
+            source:
+              - '**'
 
   # zizmor matters because label.yml uses pull_request_target and
   # docker-publish.yml is a privileged GHCR deployer. It runs with no SARIF
@@ -61,6 +74,7 @@ jobs:
         run: just infra::zizmor
 
   guards:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -82,28 +96,14 @@ jobs:
       - name: cargo --locked guard
         run: just infra::cargo-locked-guard
 
-      # Both guards scope themselves over every tracked file type, so this filter
-      # only supplies the changed-file list; each script applies its own
-      # exclusions.
-      - name: Detect changed files
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: source-changed
-        with:
-          base: ${{ github.event.merge_group.base_sha || github.base_ref }}
-          ref: ${{ github.event.merge_group.head_sha || github.ref }}
-          list-files: json
-          filters: |
-            source:
-              - '**'
-
       # The file list reaches the shell via env, never inline `${{ }}`, and is
       # NUL-delimited so a filename containing a newline can't split and bypass
       # the guard.
       - name: Reject issue-tracker and plan refs in changed source
-        if: steps.source-changed.outputs.source == 'true'
+        if: needs.changes.outputs.source == 'true'
         shell: bash
         env:
-          SOURCE_FILES: ${{ steps.source-changed.outputs.source_files }}
+          SOURCE_FILES: ${{ needs.changes.outputs.source_files }}
         run: |
           set -euo pipefail
           mapfile -d '' -t files < <(printf '%s' "$SOURCE_FILES" | jq -j '.[] + "\u0000"')
@@ -139,6 +139,7 @@ jobs:
         run: just infra::specful
 
   files:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -158,6 +159,8 @@ jobs:
         run: just infra::hadolint
 
       - name: SQL lint (SQLFluff)
+        env:
+          PREFLIGHT_CHANGED_FILES: ${{ needs.changes.outputs.source_files }}
         run: just infra::sqlfluff
 
       - name: Format check (oxfmt)

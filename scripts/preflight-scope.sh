@@ -20,6 +20,7 @@ filters_file='.github/path-filters.yml'
 base_ref="${PREFLIGHT_BASE:-origin/main}"
 files_from=''
 explain=0
+json=0
 
 # Tab separates the two halves of a filter_patterns entry. Held in a variable
 # rather than typed inline so a reformat cannot turn the delimiter into spaces
@@ -42,7 +43,7 @@ note() {
 
 usage() {
   cat >&2 <<'EOF'
-usage: scripts/preflight-scope.sh [--base <ref>] [--files-from <path|->] [--explain]
+usage: scripts/preflight-scope.sh [--base <ref>] [--files-from <path|->] [--explain] [--json]
 
   --base <ref>          compare against <ref> (default: $PREFLIGHT_BASE, else origin/main)
   --files-from <path>   read the changed-path list from a file ("-" for stdin)
@@ -50,6 +51,7 @@ usage: scripts/preflight-scope.sh [--base <ref>] [--files-from <path|->] [--expl
   --filters <path>      read filter definitions from <path> instead of
                         .github/path-filters.yml; used by the self-test
   --explain             narrate the decision on stderr
+  --json                print changed paths and selected lanes as JSON
 EOF
   exit 1
 }
@@ -73,6 +75,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --explain)
       explain=1
+      shift
+      ;;
+    --json)
+      json=1
       shift
       ;;
     -h | --help) usage ;;
@@ -283,21 +289,30 @@ for f in "${changed[@]}"; do
 done
 changed=("${filtered[@]+"${filtered[@]}"}")
 
+emit() {
+  # Print the selected lanes in LANE_ORDER, deduplicated.
+  local lane paths_json
+  local lanes=()
+  for lane in "${LANE_ORDER[@]}"; do
+    case " ${selected[*]} " in
+      *" ${lane} "*) lanes+=("$lane") ;;
+    esac
+  done
+  if [ "$json" -eq 1 ]; then
+    paths_json="$(jq -cn --args '$ARGS.positional' -- "${changed[@]}")"
+    jq -cn --argjson files "$paths_json" --args '{files: $files, lanes: $ARGS.positional}' -- "${lanes[@]}"
+  elif [ "${#lanes[@]}" -gt 0 ]; then
+    printf '%s\n' "${lanes[@]}"
+  fi
+}
+
 if [ "${#changed[@]}" -eq 0 ]; then
   note 'no changed paths; nothing to verify'
+  selected=()
+  emit
   exit 0
 fi
 note "changed paths: ${#changed[@]}"
-
-emit() {
-  # Print the selected lanes in LANE_ORDER, deduplicated.
-  local lane
-  for lane in "${LANE_ORDER[@]}"; do
-    case " ${selected[*]} " in
-      *" ${lane} "*) printf '%s\n' "$lane" ;;
-    esac
-  done
-}
 
 for f in "${changed[@]}"; do
   if escalates "$f"; then

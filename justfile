@@ -133,7 +133,10 @@ preflight *args:
     # Command substitution, not `mapfile < <(...)`: a process substitution's
     # exit status is unobservable, so a scoper that died would read as an
     # empty lane list and this recipe would report a green "nothing to do".
-    scope="$(scripts/preflight-scope.sh --explain "$@")"
+    scope="$(scripts/preflight-scope.sh --explain --json "$@")"
+    PREFLIGHT_CHANGED_FILES="$(jq -c '.files' <<< "$scope")"
+    export PREFLIGHT_CHANGED_FILES
+    scope="$(jq -r '.lanes[]' <<< "$scope")"
     if [ -z "$scope" ]; then
         # Still a gate run, so it still gets a verdict: a no-op that printed
         # only prose would be the one outcome a caller could not read back.
