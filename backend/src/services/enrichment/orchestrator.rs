@@ -1254,7 +1254,7 @@ async fn apply_field(
     .await?;
 
     if let Err(message) = crate::services::metadata::validate_required_text(field, &value) {
-        tracing::warn!(%field, message, "canonical admission refused; retaining observation");
+        tracing::warn!(%field, reason = message, "canonical admission refused; retaining observation");
         return Ok(false);
     }
 

@@ -531,18 +531,9 @@ fn scan_isbn_metadata(
         let (namespace, _) = reader.read_resolved_event()?;
         let is_opf = namespace == ResolveResult::Bound(Namespace("http://www.idpf.org/2007/opf"));
         if matches!(event, Event::End(_)) {
-            if text_metadata_depth == Some(depth) {
-                meta.text_metadata.insert(i);
-                text_metadata_depth = None;
-            }
-            if dc_metadata_depth == Some(depth) {
-                dc_metadata.insert(i);
-                dc_metadata_depth = None;
-            }
-            if metadata_depth == Some(depth) {
-                meta.isbn_metadata.insert(i);
-                metadata_depth = None;
-            }
+            finish_metadata_container(i, depth, &mut text_metadata_depth, &mut meta.text_metadata);
+            finish_metadata_container(i, depth, &mut dc_metadata_depth, &mut dc_metadata);
+            finish_metadata_container(i, depth, &mut metadata_depth, &mut meta.isbn_metadata);
             depth -= 1;
             continue;
         }
@@ -561,29 +552,7 @@ fn scan_isbn_metadata(
             text_metadata_depth = matches!(event, Event::Start(_)).then_some(element_depth);
         }
         if text_metadata_depth.is_some_and(|metadata| element_depth > metadata) {
-            if namespace == ResolveResult::Bound(Namespace("http://purl.org/dc/elements/1.1/")) {
-                let field = match local {
-                    "title" => match title_type_of(element, &meta.title_types) {
-                        Some("subtitle") => Some("subtitle"),
-                        Some(other) if other != "main" => None,
-                        _ => Some("title"),
-                    },
-                    "description" => Some("description"),
-                    "language" => Some("language"),
-                    "publisher" => Some("publisher"),
-                    _ => None,
-                };
-                if let Some(field) = field {
-                    meta.text_fields.insert(i, field);
-                }
-            }
-            if local == "meta"
-                && (is_opf || namespace == ResolveResult::Unbound)
-                && let Some(reference) = isbn_attribute(element, "refines")?
-                && let Some(id) = reference.strip_prefix('#')
-            {
-                meta.refinements.insert(i, id.to_owned());
-            }
+            scan_text_entry(element, &namespace, local, i, meta)?;
         }
         if is_opf && local == "package" && element_depth == 1 {
             package_id = isbn_attribute(element, "unique-identifier")?;
@@ -615,6 +584,52 @@ fn scan_isbn_metadata(
     }
     meta.isbn_identifiers =
         classify_isbn_identifiers(events, candidates, package_id.as_deref(), &declared)?;
+    Ok(())
+}
+
+fn finish_metadata_container(
+    index: usize,
+    depth: usize,
+    container_depth: &mut Option<usize>,
+    events: &mut HashSet<usize>,
+) {
+    if *container_depth == Some(depth) {
+        events.insert(index);
+        *container_depth = None;
+    }
+}
+
+fn scan_text_entry(
+    element: &BytesStart<'_>,
+    namespace: &ResolveResult<'_>,
+    local: &str,
+    index: usize,
+    meta: &mut ScanResult,
+) -> Result<(), WritebackError> {
+    if *namespace == ResolveResult::Bound(Namespace("http://purl.org/dc/elements/1.1/")) {
+        let field = match local {
+            "title" => match title_type_of(element, &meta.title_types) {
+                Some("subtitle") => Some("subtitle"),
+                Some(other) if other != "main" => None,
+                _ => Some("title"),
+            },
+            "description" => Some("description"),
+            "language" => Some("language"),
+            "publisher" => Some("publisher"),
+            _ => None,
+        };
+        if let Some(field) = field {
+            meta.text_fields.insert(index, field);
+        }
+    }
+    if local == "meta"
+        && (*namespace == ResolveResult::Bound(Namespace("http://www.idpf.org/2007/opf"))
+            || *namespace == ResolveResult::Unbound)
+        && let Some(reference) = isbn_attribute(element, "refines")?
+        && let Some(id) = reference.strip_prefix('#')
+    {
+        meta.refinements.insert(index, id.to_owned());
+    }
     Ok(())
 }
 
