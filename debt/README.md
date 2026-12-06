@@ -117,6 +117,9 @@ by definition active debt, the roadmap reads the directory as-is: no status filt
 
 <!-- listed most-stale first; new entries go to the top -->
 
+- [Snyk exceptions for development and documentation tooling](2026-12-07-snyk-tooling-ignores.md): lifts when compatible
+  parent updates resolve fixed packages or remove the affected copies and Snyk reports none of the named advisories
+  without the exceptions.
 - [Host session cookie removal](2026-11-27-host-session-cookie-removal.md): lifts when Reverie adopts a tower-sessions
   release containing upstream pull request 268.
 - [Cargo lockfile maintenance runs without a release-age hold](2026-11-25-cargo-lockfile-maintenance-release-age.md):
