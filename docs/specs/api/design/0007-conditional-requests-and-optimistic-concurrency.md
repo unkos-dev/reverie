@@ -190,8 +190,9 @@ No shelf endpoint emits an `ETag` or reads an `If-Match` header.
 concurrency validator, not an integrity guarantee: the server always recomputes the tag from its own row and never
 trusts a client-supplied hash as data.
 
-A table editor keeps its starting value and validator while open. The Book dialog keeps its opening snapshot until
-Reload remounts its fields. Relay stores each revision under a distinct record ID.
+A table editor keeps its starting value and validator while open. An in-place Current cell editor keeps its opening
+value and validator until Reload fetches a fresh snapshot and remounts the input. Relay stores each revision under a
+distinct record ID.
 
 ## Runtime behaviour
 
@@ -212,7 +213,7 @@ handler body executes at all). The response is `400`, problem type `.../malforme
 
 - Missing `If-Match` returns 428 before database work. A stale supplied precondition returns 412 with the current tag. A
   Library refresh fetches current values. The reader can start a new edit from those values.
-- Book dialog Reload replaces the draft and validator with a fresh snapshot. A failed reload retains both.
+- In-place editor Reload replaces the edited value and validator with a fresh snapshot. A failed reload retains both.
 
 ## Security and operations
 

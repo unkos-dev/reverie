@@ -345,7 +345,8 @@ cells, Covers cards and batch actions read their fragments. The displayed and ca
 `LibraryPageRowsPaginationQuery` through `usePaginationFragment`. The author editor loads `cellsAuthorsQuery` and
 continues through `cellsAuthorEditingPaginationQuery`. The labels and typeahead use their generated refetch queries.
 Library edits use native `useMutation` above the virtualised rows. Save payloads spread their consuming fragments. The
-Book dialog and Versions continue to use their own fragments and hooks.
+Metadata comparison matrix (`VersionsTab` and `MetadataMatrix`) and its in-place `CurrentValueEditor` read their own
+Relay queries, fragments and mutations.
 
 The Library route loader confirms the account, retains `libraryBootstrapQuery` for the destination's visit owner and
 fetches it with `fetchQuery` under `store-or-network`, resolving on completion with the last payload. It then starts

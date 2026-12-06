@@ -20,7 +20,7 @@ governed-by:
 This Design covers how an operator reviews, accepts, rejects, reverts, locks and manually edits a manifestation's or
 work's bibliographic metadata: the observation journal and canonical-pointer promotion mechanism, the review-queue
 reads, the accept/reject/revert/lock/unlock routes, the manual `PATCH` surface with its per-field apply/clear dispatch
-and external-identifier editing, and the Book page's edit sheet and Metadata tab that drive them.
+and external-identifier editing, and the Book page's Metadata comparison matrix and in-place editor that drive them.
 
 ## Purpose and boundaries
 

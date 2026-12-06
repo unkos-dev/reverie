@@ -184,15 +184,15 @@ and revert document the refusal; the shared runtime DTO supplies both its wire r
   resolve referenced request bodies and parameters.
 - On the client, `apiFetch` (`frontend/src/api/fetch.ts`) is the sole interface between the SPA and `fetch()`, and
   `ApiError` represents HTTP failures. GraphQL execution errors become `GraphQLExecutionError` in
-  `frontend/src/api/graphql.ts`, and the Library cells and edit sheet carry a metadata refusal member as
-  `MetadataRefusal`. `editingFailureAction` classifies a failure for its editing flow, in this order. A
-  `MetadataRefusal` returns `reload` for `StaleBaseline`, `correct` for `MetadataInvalid` and `none` for every other
-  member. For a `GraphQLExecutionError` it reads the first error's `code`: `if-match-mismatch` and `if-match-required`
-  return `reload`, and `validation` returns `correct`. An `ApiError` with status 422 returns `correct`; status 408, 429
-  or 500 and above returns `retry`; every other `ApiError` returns `none`. A remaining `GraphQLExecutionError` returns
-  `none` when its first error has a code other than `internal`. Every other failure, including an `internal` code, an
-  execution error with no code and a network failure, returns `retry`. The Design "Conditional requests and optimistic
-  concurrency" describes the recovery each flow then offers.
+  `frontend/src/api/graphql.ts`, while the Library cells and the in-place `CurrentValueEditor` branch directly on each
+  mutation result's typed refusal member (`StaleBaseline`, `MetadataInvalid`, `FieldsLocked` and `NotFound`).
+  `editingFailureAction` classifies thrown failures for its editing flows, in this order. For a `GraphQLExecutionError`
+  it reads the first error's `code`: `if-match-mismatch` and `if-match-required` return `reload`, and `validation`
+  returns `correct`. An `ApiError` with status 422 returns `correct`; status 408, 429 or 500 and above returns `retry`;
+  every other `ApiError` returns `none`. A remaining `GraphQLExecutionError` returns `none` when its first error has a
+  code other than `internal`. Every other failure, including an `internal` code, an execution error with no code and a
+  network failure, returns `retry`. The Design "Conditional requests and optimistic concurrency" describes the recovery
+  each flow then offers.
 
 Shelf, metadata editing and library preference mutations return union results, listed in the Design "GraphQL execution
 and Relay browser data" ([Mutation results](0031-graphql-execution-and-relay-browser-data.md#mutation-results)).
