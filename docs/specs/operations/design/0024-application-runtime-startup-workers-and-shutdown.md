@@ -262,18 +262,16 @@ observation. Watchdog ticks and completion precede queued watcher traffic.
     operating-system signal or process-token cancellation.
 
 The OIDC worker attempts discovery immediately. Expected discovery, JWKS and discovered-endpoint failures log at error
-level; an attempt suppressed by the key-fetch floor logs at warning level. Retry waits are 1, 2, 4, 8, 16, 32, then 60
-seconds repeatedly, without random variation. These waits use Tokio time and share the supervisor's one-to-sixty-second
-base and cap, while the supervisor retains its own random delay reduction. Provider failures do not consume the
-supervisor's restart budget. Local routes and readiness remain independent of discovery.
+level. Retry waits are 1, 2, 4, 8, 16, 32, then 60 seconds repeatedly, without random variation. These waits use Tokio
+time and share the supervisor's one-to-sixty-second base and cap, while the supervisor retains its own random delay
+reduction. Provider failures do not consume the supervisor's restart budget. Local routes and readiness remain
+independent of discovery.
 
 After the first successful publication, the worker makes no further discovery requests and waits for cancellation.
-Signing-key refresh belongs to the OIDC runtime: its 30-second floor counts from each key-fetch attempt's start,
-successful or failed. An initial JWKS attempt also observes this floor; metadata retries retain the discovery cadence.
-[OIDC outbound transport](../../accounts/design/0025-oidc-outbound-transport.md) owns snapshot writers and fetch
-sharing. On cancellation the worker stops admitting refreshes, awaits any bounded discovery operation and drains the
-active refresh. Discovery has at most two sequential ten-second HTTP requests; refresh has one. The existing
-thirty-second supervisor drain remains in force.
+Signing-key refresh belongs to the library, as described in
+[OIDC outbound transport](../../accounts/design/0025-oidc-outbound-transport.md). On cancellation the worker awaits any
+bounded discovery operation, including the initial signing-key fetch. Discovery has at most two sequential ten-second
+HTTP requests. The existing thirty-second supervisor drain remains in force.
 
 The enabled writeback worker resets orphaned claims before claiming, then sweeps at most 100 eligible relocation
 intents. Transient reset, startup-sweep, periodic-sweep and claim errors are logged inside that worker and retried on

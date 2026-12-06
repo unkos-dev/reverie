@@ -43,6 +43,8 @@ flate2 = "1.1"
 futures = "0.3.32"
 governor = { version = "0.10.4", features = ["dashmap"] }
 hickory-resolver = "0.26.1"
+huskarl = { version = "0.11.11", features = ["tracing"] }
+huskarl-reqwest = { version = "0.9.4", features = ["tracing"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 lettre = { version = "0.11.24", default-features = false, features = [
   "smtp-transport",
@@ -53,8 +55,6 @@ lettre = { version = "0.11.24", default-features = false, features = [
   "rustls-platform-verifier",
 ] }
 notify = "9.0.0"
-oauth2-reqwest = "=0.1.0-alpha.3"
-openidconnect = { version = "4.0.1", default-features = false }
 quick-xml = "0.42.0"
 rand = "0.10.1"
 rawzip = "0.5.1"
@@ -127,7 +127,7 @@ oxilangtag = "0.1.6"
 tempfile = "3.27.0"
 tokio = { version = "1.52.3", features = ["test-util"] }
 axum-test = "21.0.0"
-rsa = "0.10.0"
+huskarl-crypto-native = "0.11.4"
 wiremock = "0.6.5"
 
 [lints.rust]

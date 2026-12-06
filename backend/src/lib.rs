@@ -1112,8 +1112,7 @@ mod tests {
             let logs = test_support::CapturedLogs::default();
             let _subscriber = tracing::subscriber::set_default(logs.subscriber());
             let mock = test_support::oidc_mock::MockOidcProvider::start("test").await;
-            let rejected =
-                "provider-marker://example.com/endpoint?secret=query-marker#fragment-marker";
+            let rejected = "http://provider-marker.example.com/endpoint?secret=query-marker&other=fragment-marker";
             if source == "token_endpoint" {
                 mock.mount_discovery_with_token_endpoint(rejected).await;
             } else {
@@ -1137,7 +1136,6 @@ mod tests {
             assert!(event.contains("ERROR"));
             assert!(event.contains(r#"outcome="endpoint_rejected""#), "{event}");
             assert!(event.contains(&format!(r#"source="{source}""#)), "{event}");
-            assert!(event.contains("epoch=0 keys=0"));
             for marker in [
                 "provider-marker",
                 "query-marker",

@@ -27,9 +27,7 @@ unmaintained = "workspace"
 yanked = "warn"
 # osv-scanner.toml applies these rulings to OpenSSF Scorecard's OSV scan, which
 # cannot read this file; change the two together.
-ignore = [
-  { id = "RUSTSEC-2023-0071", reason = "rsa 0.10 fixes this advisory, but openidconnect 4.1 requires rsa 0.9; production uses rsa only for public-key signature verification, and private-key operations remain confined to tests. Remove when the resolved graph has no affected rsa" },
-]
+ignore = []
 
 [licenses]
 # Permissive-only allowlist, derived from the licenses actually present in the

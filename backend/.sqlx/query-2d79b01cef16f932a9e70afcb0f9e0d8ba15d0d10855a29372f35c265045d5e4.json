@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM oidc_sign_in_attempts WHERE session_id = $1 AND state_digest = $2 AND expires_at > now() RETURNING pending_state AS \"pending_state: sqlx::types::Json<PendingState>\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending_state: sqlx::types::Json<PendingState>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "oidc_sign_in_attempts",
+            "name": "pending_state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2d79b01cef16f932a9e70afcb0f9e0d8ba15d0d10855a29372f35c265045d5e4"
+}

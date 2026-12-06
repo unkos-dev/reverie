@@ -419,7 +419,7 @@ mod tests {
         state.pool = app_pool.clone();
         state.ingestion_pool = db::ingestion_pool_for(&pool).await;
         state.oidc = Some(std::sync::Arc::new(
-            mock.runtime("http://localhost/auth/callback"),
+            mock.runtime("http://localhost/auth/callback").await,
         ));
         let server = axum_test::TestServer::new(crate::build_router(state));
         let issuer = mock.issuer();

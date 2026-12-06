@@ -26,9 +26,10 @@ This subject owns the two OIDC handlers `oidc_login` and `callback` in `backend/
 resolution and provisioning function `upsert_from_oidc` with its error type `OidcProvisionError` and the email guard
 `validated_oidc_email` in `backend/src/models/user.rs`, and the identity-link queries in
 `backend/src/models/user_identities.rs`. It owns OIDC initiation and consumption through the shared sign-in model
-(`backend/src/models/sign_in.rs`), including the pending attempt's state digest, PKCE verifier, nonce and expiry. On the
-client it owns the fixed outcome notice and "Sign in with OIDC" action in `frontend/src/routes/auth-login.tsx`. The
-action appears when `GET /auth/setup/status` reports `oidc_enabled` and navigates the browser to `/auth/oidc/login`.
+(`backend/src/models/sign_in.rs`), including the pending attempt's state digest, serialised library pending state and
+expiry. On the client it owns the fixed outcome notice and "Sign in with OIDC" action in
+`frontend/src/routes/auth-login.tsx`. The action appears when `GET /auth/setup/status` reports `oidc_enabled` and
+navigates the browser to `/auth/oidc/login`.
 
 It does not own the provider client, discovery, endpoint policy or the HTTP client that performs the token exchange, the
 Design "OIDC outbound transport" (REV-DESIGN-0025). It does not own the session a successful sign-in produces:
@@ -57,7 +58,7 @@ Depends on: the configured provider's authorization, token and signing-key endpo
 ```text
 browser              Reverie                                provider
    |  GET /auth/oidc/login  |                                    |
-   |----------------------->|  save session; state digest, verifier, nonce -> attempt
+   |----------------------->|  save session; state digest, pending state -> attempt
    |<-- 307 authorization URL                                    |
    |------------------------------------------------------------>|  authenticate
    |<-- 307 /auth/callback?code&state ---------------------------|
@@ -84,10 +85,10 @@ is set, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (or its file variant) and `OIDC_R
 redirect URI registered at the provider is `/auth/callback` on the public origin. Configuration loading rejects a
 redirect URI whose path is not exactly `/auth/callback`, including a trailing slash, before provider discovery.
 
-The authorization request asks for the `email` and `profile` scopes on top of the library's default `openid`, with a
-random state, a random nonce and a SHA-256 PKCE challenge. It sends neither `max_age` nor `prompt`. The callback
-consumes the ID-token claims `iss`, `sub`, `name` and `email`. It does not read `email_verified`, does not call the
-UserInfo endpoint, and accepts no caller-supplied return target: success always redirects to `/`.
+The authorization request asks for `openid`, `email` and `profile`, with a random state, a random nonce and an S256 PKCE
+challenge. It sends neither `max_age` nor `prompt`. The callback consumes the ID-token claims `iss`, `sub`, `name` and
+`email`. It does not read `email_verified`, does not call the UserInfo endpoint, and accepts no caller-supplied return
+target: success always redirects to `/`.
 
 `upsert_from_oidc(pool, issuer, subject, display_name, email)` returns the account or an `OidcProvisionError`, either
 `EmailCollision` or `Db`.
@@ -102,10 +103,10 @@ The client parses the outcome with Zod and never rewrites it or starts provider 
 authority to establish an account. Both local and OIDC sign-in use it. The cohort is never reopened.
 
 `oidc_sign_in_attempts` has at most one row per cohort, keyed by `session_id` and cascading from the cohort. It stores a
-32-byte SHA-256 state digest, the PKCE verifier and nonce as text, creation time and a fixed 15-minute expiry. A new
-start replaces the attempt. `claim_oidc_attempt` atomically deletes matching session-and-state material whose expiry is
-in the future, returning the verifier and nonce. The delete commits before provider I/O, including on an exchange that
-fails. Raw state is not stored.
+32-byte SHA-256 state digest, the library's serialised `PendingState` in `pending_state jsonb`, creation time and a
+fixed 15-minute expiry. The pending record includes state, PKCE verifier and nonce. A new start replaces the attempt.
+`claim_oidc_attempt` atomically deletes matching session-and-state material whose expiry is in the future, returning the
+pending record. The delete commits before provider I/O, including on an exchange that fails.
 
 The model owns every cohort and attempt query. Start joins or creates the cohort and replaces the attempt; the callback
 consumes the attempt and conditionally claims the win. The session worker deletes expired attempts in batches of 1,000.
@@ -137,12 +138,13 @@ disabled. The stored email is never rewritten, whatever the provider now release
 3. Apply the independent OIDC per-source limiter. An over-limit start redirects to `/login?outcome=throttled` with 303
    and writes no attempt.
 4. Read the current provider snapshot. When discovery is pending, redirect to `/login?outcome=unavailable` with 303,
-   without provider I/O, saving a session or writing a cohort/attempt. A ready start uses that snapshot's client.
+   without provider I/O, saving a session or writing a cohort/attempt. A ready start uses that snapshot's grant.
 5. Join a live anonymous session's cohort. `Won` redirects to `/login?outcome=expired` with 303 without changing the
    session or its attempt.
 6. If an incoming session id was cleared during rehydration, rotate the cached record id with `cycle_id()`. A failure
    returns an internal error. Insert the marker and explicitly save the session.
-7. Generate the PKCE pair, state and nonce, persist the attempt, and redirect to the provider with 307.
+7. Call the grant to generate a state and nonce from 32 random bytes each and an S256 PKCE challenge. Persist its
+   serialised pending state unchanged, then redirect to the provider with 307.
 
 `state.oidc_limiter` has its own source allowance with the configured `login_rate_per_min` quota. Password/setup/
 registration and recovery use separate governor instances; exhausting either leaves OIDC's allowance intact. The hourly
@@ -156,22 +158,23 @@ signed-in browser starts no provider work.
 2. Parse either code/state success or error with optional description/state. Reject mixed, duplicate, empty or
    incomplete parameters as `expired`. Discard provider descriptions without logging or display.
 3. Consume the matching live attempt. Missing, mismatched, expired or used state goes to `expired` before provider I/O.
-4. For a provider error, return `denied` only for `access_denied`, or `unavailable` for another error. No code is
-   exchanged.
-5. For a code response, require a ready snapshot, exchange once with the claimed PKCE verifier and verify the ID token
-   and nonce. Apply the fixed failure table below. Refresh policy belongs to the outbound transport subject.
+4. Require a ready snapshot for either response kind, otherwise return `unavailable`. For a provider error, check the
+   decoded `iss` against the exact metadata issuer when the provider advertises RFC 9207 support. An absent or different
+   issuer gives `unavailable` before error classification. A matching response gives `denied` for `access_denied`, or
+   `unavailable` for another error, without code exchange.
+5. For a code response, pass the raw callback query and claimed pending state to the grant. It checks the response
+   issuer when advertised, exchanges the code once and validates the ID token and nonce. Apply the fixed failure table
+   below. Refresh policy belongs to the outbound transport subject.
 6. Claim the cohort's win. A loser goes to `expired` without provisioning or attaching identity.
 7. Resolve or provision the account, refuse a disabled account, rotate the session and attach identity through
    `auth::session::login`. Insert the CSRF token and call `session.save()` explicitly. Every failed completion after the
    win attempts `session.flush()` before returning the mapped outcome. A failed flush logs a fixed cause.
 8. Seed the theme cookie and answer 307 to `/` only after explicit save succeeds.
 
-The runtime shares an in-flight fetch before checking its 30-second floor. The floor counts from every key-fetch
-attempt's start, successful or failed. A suppressed caller verifies against the current snapshot, including after a
-previous failure. An actual failed refresh redirects its waiting callback to `keys` and retains the last good set;
-failed results are not reused by later callers. Ambiguous matches, bad signatures and other claim failures do not
-trigger an unknown-key refresh. [OIDC outbound transport](0025-oidc-outbound-transport.md) owns fetching and
-publication.
+ID-token validation allows ten seconds of clock leeway. A key ID shared by several keys selects the first match. A token
+without a key ID that matches several keys fails as ambiguous. A failed refresh retains previous keys, so a token signed
+by a retained key can still verify. [OIDC outbound transport](0025-oidc-outbound-transport.md) describes the library's
+key cache and refresh policy.
 
 **Resolution inside `upsert_from_oidc`.** One transaction takes a per-identity advisory lock keyed on issuer and
 subject, so two concurrent first sign-ins for one identity serialise and the second resolves to the row the first
@@ -204,8 +207,8 @@ explicit activation.
 | Other provider error with valid state | `unavailable` | Attempt consumed; no exchange |
 | Provider error without valid state | `expired` | No exchange |
 | Token endpoint `invalid_grant` | `expired` | Attempt consumed; no exchange retry |
-| Other token error, transport/server/parse failure, missing ID token, invalid claims or signature | `unavailable` | Attempt consumed; no win |
-| No matching key after permitted refresh, ambiguous key, failed key fetch | `keys` | Attempt consumed; no win |
+| Other token error, transport/server/parse failure, missing ID token, invalid claims or signature; absent or different callback issuer when advertised, for a code or error response | `unavailable` | Attempt consumed; no win |
+| No matching key after permitted refresh, including when it fails; a token without a key ID that matches several keys | `keys` | Attempt consumed; no win |
 | Runtime or callback storage failure | `unavailable` | No unauthorised account write or authenticated cookie |
 | Valid callback loses arbitration | `expired` | No account write, session mutation or authenticated cookie from loser |
 | Email collision or disabled account after winning | `account` | Same generic response; no forbidden account write; flush attempted |
