@@ -3818,9 +3818,9 @@ checksum = "ebe3170012078772481d436f07d89252ed3334a1173de1ea99247459a2931313"
 
 [[package]]
 name = "redactable"
-version = "0.17.0"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13ad1806414c6d051b1907cbee03cf9eeffb6530c459130882d6b5297e2e3a7f"
+checksum = "1048f87f60cf3e6f282ccc25394646c56dba6c5dadf3c92d3925613889188faf"
 dependencies = [
  "redactable-derive",
  "serde",
@@ -3829,9 +3829,9 @@ dependencies = [
 
 [[package]]
 name = "redactable-derive"
-version = "0.17.0"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2be5f1ea44a235ce60d43a360c9c46be0e6def0566dbf39c237ba45d2e9d3fe7"
+checksum = "034d4ce0fb9e114a5be00a8d29a06dc234e2a36365c3e156259f2c45aeb5155d"
 dependencies = [
  "proc-macro-crate 2.0.0",
  "proc-macro2",
