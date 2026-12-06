@@ -1484,7 +1484,7 @@
           }
         ],
         "requestBody": {
-          "description": "RFC 7396 JSON Merge Patch: absent fields are unchanged, `null` clears (except `title`)",
+          "description": "RFC 7396 JSON Merge Patch: absent fields are unchanged, `null` clears (except `title` and `language`)",
           "content": {
             "application/json": {
               "schema": {
@@ -1602,7 +1602,7 @@
             }
           },
           "422": {
-            "description": "No populated fields, ISBN/date parse failure, or attempt to clear title. Evaluated only after If-Match has matched, so a stale tag returns 412 instead",
+            "description": "No populated fields, ISBN/date parse failure, malformed language, blank title, or attempt to clear title or language. Evaluated only after If-Match has matched, so a stale tag returns 412 instead",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3170,7 +3170,7 @@
           "metadata"
         ],
         "summary": "Accept a metadata version",
-        "description": "Promotes a pending metadata version to canonical for a manifestation. Acceptance leaves review status pending; repeated acceptance is allowed and enqueues another writeback job for file-backed fields. Accepting an ISBN change may trigger a re-match against other works. Available to adult accounts only. Returns 404 when the version is missing, belongs to another manifestation, or is already rejected; returns 422 if the stored value fails field parsing.",
+        "description": "Promotes a pending metadata version to canonical for a manifestation. Acceptance leaves review status pending; repeated acceptance is allowed. File-backed changes schedule durable writeback in the canonical transaction. Title must be non-blank and language must be a well-formed BCP 47 tag. Accepting an ISBN change may trigger a re-match against other works. Available to adult accounts only. Returns 404 when the version is missing, belongs to another manifestation, or is already rejected; returns 422 if the stored value fails field parsing.",
         "operationId": "accept_manifestation",
         "parameters": [
           {
@@ -12937,7 +12937,7 @@
               "string",
               "null"
             ],
-            "description": "New language. Absent = unchanged; `null` clears."
+            "description": "New well-formed BCP 47 language tag. Absent = unchanged; `null` is rejected."
           },
           "manifestation_identifiers": {
             "type": [

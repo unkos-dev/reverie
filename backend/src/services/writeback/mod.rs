@@ -7,9 +7,8 @@
 //! embeds a new cover if needed, re-validates the `EPUB`, rolls back on
 //! regression, and updates `manifestations.current_file_hash` on success.
 //!
-//! Memory-instinct: every canonical pointer move MUST enqueue exactly one
-//! `writeback_jobs` row inside the same transaction that mutates the
-//! pointer.  The worker handles deduplication.
+//! Canonical changes and durable writeback commit in the same transaction.
+//! Each metadata job names its field and reads that field's latest canonical value at execution.
 
 /// `EPUB` cover-image replacement and insertion planning.
 pub mod cover_embed;

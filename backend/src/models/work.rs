@@ -117,8 +117,18 @@ pub async fn upgrade_stub(
     metadata: &ExtractedMetadata,
     draft_ids: &DraftIds,
 ) -> Result<(), sqlx::Error> {
-    let work_title = metadata.title.as_deref().unwrap_or("Unknown");
-    let work_sort_title = metadata.sort_title.as_deref().unwrap_or(work_title);
+    let title = metadata
+        .title
+        .as_deref()
+        .filter(|value| !crate::services::metadata::is_ascii_blank(value));
+    let language = metadata
+        .language
+        .as_deref()
+        .filter(|value| crate::services::metadata::is_well_formed_language(value));
+    let work_title = title.unwrap_or("Unknown");
+    let work_sort_title = title
+        .and(metadata.sort_title.as_deref())
+        .unwrap_or(work_title);
 
     sqlx::query!(
         "UPDATE works SET \
@@ -136,11 +146,11 @@ pub async fn upgrade_stub(
         work_sort_title,
         metadata.subtitle.as_deref(),
         metadata.description.as_deref(),
-        metadata.language.as_deref(),
-        draft_ids.get("title").copied(),
+        language,
+        title.and_then(|_| draft_ids.get("title").copied()),
         draft_ids.get("subtitle").copied(),
         draft_ids.get("description").copied(),
-        draft_ids.get("language").copied(),
+        language.and_then(|_| draft_ids.get("language").copied()),
         work_id,
     )
     .execute(&mut *conn)
@@ -508,6 +518,51 @@ mod tests {
         .fetch_one(pool)
         .await
         .unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn upgrade_stub_required_text_admission(pool: PgPool) {
+        // REV-REQ-0102 criterion 4.
+        let ing = ingestion_pool_for(&pool).await;
+        for (index, language) in ["en_US", "en-AU"].into_iter().enumerate() {
+            let (work_id, manifestation_id) =
+                crate::test_support::db::insert_work_and_manifestation(
+                    &ing,
+                    &format!("admission-{index}"),
+                )
+                .await;
+            let mut metadata = test_metadata(" \t\n\u{000c}\r", "Author");
+            metadata.language = Some(language.into());
+            let mut conn = ing.acquire().await.unwrap();
+            let drafts = crate::services::metadata::draft::write_drafts(
+                &mut conn,
+                manifestation_id,
+                &metadata,
+            )
+            .await
+            .unwrap();
+            upgrade_stub(&mut conn, work_id, &metadata, &drafts)
+                .await
+                .unwrap();
+            let row = sqlx::query!("SELECT title, title_version_id, language, language_version_id FROM works WHERE id = $1", work_id).fetch_one(&mut *conn).await.unwrap();
+            assert_eq!(row.title, "Unknown");
+            assert!(row.title_version_id.is_none());
+            if index == 0 {
+                assert!(row.language.is_none());
+                assert!(row.language_version_id.is_none());
+            } else {
+                assert_eq!(row.language.as_deref(), Some(language));
+                assert_eq!(row.language_version_id, drafts.get("language").copied());
+            }
+            let raw = sqlx::query_scalar!(
+                "SELECT new_value FROM metadata_versions WHERE id = $1",
+                drafts["language"]
+            )
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+            assert_eq!(raw, serde_json::json!(language));
+        }
     }
 
     #[sqlx::test(migrations = "./migrations")]

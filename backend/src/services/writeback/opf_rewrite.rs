@@ -4,8 +4,8 @@
 //! Core / `<meta>` elements in place, and preserves everything else
 //! byte-for-byte (unknown namespaces, custom `<meta>`, `<dc:coverage>`,
 //! prologue, declaration order).  Callers pass a `Target` carrying the
-//! desired per-field values. ISBN and publication targets distinguish
-//! unchanged values, replacements and clears.
+//! desired per-field operations. Optional text, ISBN and publication targets
+//! distinguish unchanged values, replacements and clears.
 //!
 //! Memory-instinct: never use string substitution or regex on XML.  All
 //! transforms go through `quick-xml` events.
@@ -20,24 +20,21 @@ use std::io::Cursor;
 
 use super::error::WritebackError;
 
-/// Target values for existing metadata; ISBN and publication operations also insert or clear.
+/// Per-field operations; optional metadata distinguishes unchanged, Set and Clear.
 #[derive(Debug, Default, Clone)]
 pub struct Target<'a> {
     /// `dc:title` text.  Applied to the main title element only: a `dc:title`
     /// carrying a `title-type` refine other than `main` is never rewritten
     /// from this field.
     pub title: Option<&'a str>,
-    /// Text for a `dc:title` refined `title-type="subtitle"`.  `None` leaves a
-    /// declared subtitle untouched.  A subtitle is only ever written into an
-    /// element the `OPF` already declares; the rewriter does not synthesize a
-    /// subtitle element (and its refine) for a file that has none.
-    pub subtitle: Option<&'a str>,
-    /// `dc:description` text (blurb / synopsis).
-    pub description: Option<&'a str>,
+    /// `None` leaves subtitles unchanged; `Some(None)` clears them; Set inserts when absent.
+    pub subtitle: Option<Option<&'a str>>,
+    /// `dc:description` with the same operations as subtitle.
+    pub description: Option<Option<&'a str>>,
     /// `dc:language` BCP 47 tag (e.g. `"en"`, `"fr"`).
     pub language: Option<&'a str>,
-    /// `dc:publisher` text.
-    pub publisher: Option<&'a str>,
+    /// `dc:publisher` with the same operations as subtitle.
+    pub publisher: Option<Option<&'a str>>,
     /// `None` leaves publication metadata unchanged; `Some(None)` clears it;
     /// `Some(Some(value))` writes text at its supplied precision.
     pub pub_date: Option<Option<&'a str>>,
@@ -48,6 +45,42 @@ pub struct Target<'a> {
     /// Series name and optional position; written as `belongs-to-collection`
     /// (`EPUB3`) and/or `calibre:series` (`EPUB2` or when both forms exist).
     pub series: Option<SeriesRef<'a>>,
+}
+
+#[derive(PartialEq, Eq)]
+enum TextOperation<'a> {
+    Unchanged,
+    Set(&'a str),
+    Clear,
+}
+
+impl<'a> Target<'a> {
+    fn text_operation(&self, field: &str) -> TextOperation<'a> {
+        let operation = match field {
+            "title" => {
+                return self
+                    .title
+                    .map_or(TextOperation::Unchanged, TextOperation::Set);
+            }
+            "language" => {
+                return self
+                    .language
+                    .map_or(TextOperation::Unchanged, TextOperation::Set);
+            }
+            "subtitle" => self.subtitle,
+            "description" => self.description,
+            "publisher" => self.publisher,
+            _ => None,
+        };
+        match operation {
+            None => TextOperation::Unchanged,
+            Some(None) => TextOperation::Clear,
+            Some(Some(value)) if crate::services::metadata::is_ascii_blank(value) => {
+                TextOperation::Clear
+            }
+            Some(Some(value)) => TextOperation::Set(value),
+        }
+    }
 }
 
 /// Series membership reference used by `Target`.
@@ -97,6 +130,11 @@ pub fn transform(opf_bytes: &[u8], target: &Target<'_>) -> Result<Vec<u8>, Write
                 None => {}
             }
         }
+        if let Some(field) = meta.text_fields.get(&i)
+            && target.text_operation(field) == TextOperation::Clear
+        {
+            removed.insert(i);
+        }
     }
     let mut removed_ids = HashSet::new();
     loop {
@@ -136,6 +174,14 @@ pub fn transform(opf_bytes: &[u8], target: &Target<'_>) -> Result<Vec<u8>, Write
     while i < events.len() {
         let ev = &events[i];
         if removed.contains(&i) {
+            i = skip_to_matching_end(&events, i) + 1;
+            continue;
+        }
+        if let Some(field) = meta.text_fields.get(&i)
+            && let TextOperation::Set(value) = target.text_operation(field)
+            && let Event::Start(element) | Event::Empty(element) = ev
+        {
+            write_replaced_element_from_empty(&mut writer, element, value)?;
             i = skip_to_matching_end(&events, i) + 1;
             continue;
         }
@@ -186,15 +232,6 @@ pub fn transform(opf_bytes: &[u8], target: &Target<'_>) -> Result<Vec<u8>, Write
                             _ => {}
                         }
                     }
-                    // Targeted DC elements: replace text.
-                    if let Some(new_text) = target_text_for_dc(&local, e, target, &meta.title_types)
-                    {
-                        // Skip everything until the matching End tag.
-                        write_replaced_element(&mut writer, e, new_text)?;
-                        i = skip_to_matching_end(&events, i) + 1;
-                        depth -= 1;
-                        continue;
-                    }
                     // <meta property="belongs-to-collection"> — update text + refinement metas.
                     if local == "meta"
                         && has_attr(e, "property", "belongs-to-collection")
@@ -222,8 +259,17 @@ pub fn transform(opf_bytes: &[u8], target: &Target<'_>) -> Result<Vec<u8>, Write
                         && operations
                             .iter()
                             .any(|operation| matches!(operation, Some(Some(_)))))
+                    || (meta.text_metadata.contains(&i)
+                        && ["title", "subtitle", "description", "language", "publisher"]
+                            .iter()
+                            .any(|field| {
+                                matches!(target.text_operation(field), TextOperation::Set(_))
+                            }))
                 {
                     writer.write_event(Event::Start(e.clone()))?;
+                    if meta.text_metadata.contains(&i) {
+                        write_missing_text(&mut writer, target, &mut meta)?;
+                    }
                     if local == "metadata"
                         && let Some(Some(value)) = target.pub_date
                     {
@@ -256,13 +302,6 @@ pub fn transform(opf_bytes: &[u8], target: &Target<'_>) -> Result<Vec<u8>, Write
                             _ => {}
                         }
                     }
-                    if let Some(new_text) = target_text_for_dc(&local, e, target, &meta.title_types)
-                    {
-                        // Rare: <dc:title/> as empty element — expand to paired.
-                        write_replaced_element_from_empty(&mut writer, e, new_text)?;
-                        i += 1;
-                        continue;
-                    }
                     // <meta name="calibre:series" content="..."/>
                     if local == "meta"
                         && has_attr(e, "name", "calibre:series")
@@ -292,6 +331,9 @@ pub fn transform(opf_bytes: &[u8], target: &Target<'_>) -> Result<Vec<u8>, Write
                 let local = local_name(e.name().as_ref()).to_owned();
 
                 let closes_metadata = in_metadata_depth == Some(depth + 1) && local == "metadata";
+                if meta.text_metadata.contains(&i) {
+                    write_missing_text(&mut writer, target, &mut meta)?;
+                }
                 if closes_metadata
                     && meta.selected_publication_date.is_none()
                     && let Some(Some(value)) = target.pub_date
@@ -340,6 +382,43 @@ pub fn transform(opf_bytes: &[u8], target: &Target<'_>) -> Result<Vec<u8>, Write
     Ok(writer.into_inner().into_inner())
 }
 
+fn write_missing_text(
+    writer: &mut Writer<Cursor<Vec<u8>>>,
+    target: &Target<'_>,
+    meta: &mut ScanResult,
+) -> Result<(), WritebackError> {
+    for field in ["title", "subtitle", "description", "language", "publisher"] {
+        if meta.text_fields.values().any(|existing| *existing == field) {
+            continue;
+        }
+        let TextOperation::Set(value) = target.text_operation(field) else {
+            continue;
+        };
+        let name = if field == "subtitle" { "title" } else { field };
+        let mut element = BytesStart::new(format!("dc:{name}"));
+        element.push_attribute(("xmlns:dc", "http://purl.org/dc/elements/1.1/"));
+        if field == "subtitle" {
+            let mut id = "writeback-subtitle".to_owned();
+            let mut suffix = 1;
+            while !meta.document_ids.insert(id.clone()) {
+                id = format!("writeback-subtitle-{suffix}");
+                suffix += 1;
+            }
+            element.push_attribute(("id", id.as_str()));
+            write_replaced_element_from_empty(writer, &element, value)?;
+            let mut refinement = BytesStart::new("meta");
+            refinement.push_attribute(("xmlns", "http://www.idpf.org/2007/opf"));
+            let reference = format!("#{id}");
+            refinement.push_attribute(("refines", reference.as_str()));
+            refinement.push_attribute(("property", "title-type"));
+            write_replaced_element_from_empty(writer, &refinement, "subtitle")?;
+        } else {
+            write_replaced_element_from_empty(writer, &element, value)?;
+        }
+    }
+    Ok(())
+}
+
 fn write_publication_date(
     writer: &mut Writer<Cursor<Vec<u8>>>,
     value: &str,
@@ -358,6 +437,8 @@ struct ScanResult {
     /// Declared `title-type` per refined element `id` (the `refines`
     /// attribute with its leading `#` stripped), lowercased.
     title_types: HashMap<String, String>,
+    text_fields: HashMap<usize, &'static str>,
+    text_metadata: HashSet<usize>,
     publication_dates: HashSet<usize>,
     selected_publication_date: Option<usize>,
     document_ids: HashSet<String>,
@@ -417,6 +498,8 @@ fn scan_metadata(events: &[Event<'static>]) -> ScanResult {
     let (publication_dates, selected_publication_date) =
         scan_publication_dates(events, &epub_version);
     ScanResult {
+        text_fields: HashMap::new(),
+        text_metadata: HashSet::new(),
         document_ids: HashSet::new(),
         isbn_metadata: HashSet::new(),
         isbn_identifiers: HashMap::new(),
@@ -438,6 +521,7 @@ fn scan_isbn_metadata(
     let mut reader = NsReader::from_reader(bytes);
     let mut depth = 0;
     let mut metadata_depth = None;
+    let mut text_metadata_depth = None;
     let mut dc_metadata_depth = None;
     let mut dc_metadata = HashSet::new();
     let mut package_id = None;
@@ -447,14 +531,9 @@ fn scan_isbn_metadata(
         let (namespace, _) = reader.read_resolved_event()?;
         let is_opf = namespace == ResolveResult::Bound(Namespace("http://www.idpf.org/2007/opf"));
         if matches!(event, Event::End(_)) {
-            if dc_metadata_depth == Some(depth) {
-                dc_metadata.insert(i);
-                dc_metadata_depth = None;
-            }
-            if metadata_depth == Some(depth) {
-                meta.isbn_metadata.insert(i);
-                metadata_depth = None;
-            }
+            finish_metadata_container(i, depth, &mut text_metadata_depth, &mut meta.text_metadata);
+            finish_metadata_container(i, depth, &mut dc_metadata_depth, &mut dc_metadata);
+            finish_metadata_container(i, depth, &mut metadata_depth, &mut meta.isbn_metadata);
             depth -= 1;
             continue;
         }
@@ -468,6 +547,13 @@ fn scan_isbn_metadata(
         }
         let name = element.name();
         let local = local_name(name.as_ref());
+        if local == "metadata" && element_depth == 2 {
+            meta.text_metadata.insert(i);
+            text_metadata_depth = matches!(event, Event::Start(_)).then_some(element_depth);
+        }
+        if text_metadata_depth.is_some_and(|metadata| element_depth > metadata) {
+            scan_text_entry(element, &namespace, local, i, meta)?;
+        }
         if is_opf && local == "package" && element_depth == 1 {
             package_id = isbn_attribute(element, "unique-identifier")?;
             meta.epub_version =
@@ -498,6 +584,52 @@ fn scan_isbn_metadata(
     }
     meta.isbn_identifiers =
         classify_isbn_identifiers(events, candidates, package_id.as_deref(), &declared)?;
+    Ok(())
+}
+
+fn finish_metadata_container(
+    index: usize,
+    depth: usize,
+    container_depth: &mut Option<usize>,
+    events: &mut HashSet<usize>,
+) {
+    if *container_depth == Some(depth) {
+        events.insert(index);
+        *container_depth = None;
+    }
+}
+
+fn scan_text_entry(
+    element: &BytesStart<'_>,
+    namespace: &ResolveResult<'_>,
+    local: &str,
+    index: usize,
+    meta: &mut ScanResult,
+) -> Result<(), WritebackError> {
+    if *namespace == ResolveResult::Bound(Namespace("http://purl.org/dc/elements/1.1/")) {
+        let field = match local {
+            "title" => match title_type_of(element, &meta.title_types) {
+                Some("subtitle") => Some("subtitle"),
+                Some(other) if other != "main" => None,
+                _ => Some("title"),
+            },
+            "description" => Some("description"),
+            "language" => Some("language"),
+            "publisher" => Some("publisher"),
+            _ => None,
+        };
+        if let Some(field) = field {
+            meta.text_fields.insert(index, field);
+        }
+    }
+    if local == "meta"
+        && (*namespace == ResolveResult::Bound(Namespace("http://www.idpf.org/2007/opf"))
+            || *namespace == ResolveResult::Unbound)
+        && let Some(reference) = isbn_attribute(element, "refines")?
+        && let Some(id) = reference.strip_prefix('#')
+    {
+        meta.refinements.insert(index, id.to_owned());
+    }
     Ok(())
 }
 
@@ -838,34 +970,6 @@ fn write_calibre_series_index(
 
 // ── Lookup helpers ────────────────────────────────────────────────────────
 
-/// Resolve the replacement text for a Dublin Core element, or `None` to leave
-/// it byte-for-byte alone.
-///
-/// `dc:title` is resolved against the element's `title-type` refine: an
-/// unrefined (or `main`-refined) title takes `target.title`, a `subtitle`
-/// refine takes `target.subtitle`, and any other declared type (`short`,
-/// `collection`, `edition`, `extended`) is left alone because the canonical
-/// layer does not model it and writing the main title over it would destroy
-/// the declared value.
-fn target_text_for_dc<'t>(
-    local: &str,
-    el: &BytesStart<'_>,
-    target: &'t Target<'_>,
-    title_types: &HashMap<String, String>,
-) -> Option<&'t str> {
-    match local {
-        "title" => match title_type_of(el, title_types) {
-            Some("subtitle") => target.subtitle,
-            Some(other) if other != "main" => None,
-            _ => target.title,
-        },
-        "description" => target.description,
-        "language" => target.language,
-        "publisher" => target.publisher,
-        _ => None,
-    }
-}
-
 /// The `title-type` refine declared for `el`, looked up by the element's `id`.
 fn title_type_of<'m>(
     el: &BytesStart<'_>,
@@ -1003,6 +1107,84 @@ mod tests {
         String::from_utf8(out).unwrap()
     }
 
+    #[test]
+    fn optional_text_writeback_contract() {
+        // REV-REQ-0052 criteria 3, 5 and 6.
+        let input = sample_epub3_with_subtitle().replace(
+            "</metadata>",
+            r##"<dc:description id="blurb">Old description</dc:description>
+            <dc:publisher id="press">Old publisher</dc:publisher>
+            <meta id="subtitle-order" refines="#t2" property="display-seq">2</meta>
+            <meta refines="#subtitle-order" property="alternate-script">two</meta>
+            <meta refines="#blurb" property="alternate-script">blurb</meta>
+            <meta refines="#press" property="alternate-script">press</meta>
+            <custom:title xmlns:custom="urn:custom">Unrelated title</custom:title>
+            </metadata>"##,
+        );
+        assert_eq!(transform_str(&input, &Target::default()), input);
+        let set = Target {
+            title: Some("New & title"),
+            subtitle: Some(Some("New subtitle")),
+            description: Some(Some("New description")),
+            publisher: Some(Some("New publisher")),
+            language: Some("en-AU"),
+            ..Target::default()
+        };
+        for source in [
+            &input,
+            &sample_epub2(""),
+            &sample_epub3("")
+                .replace("<dc:title>Old Title</dc:title>", "")
+                .replace("<dc:language>en</dc:language>", ""),
+        ] {
+            let out = transform_str(source, &set);
+            for value in [
+                "New &amp; title",
+                "New subtitle",
+                "New description",
+                "New publisher",
+                "en-AU",
+            ] {
+                assert!(out.contains(value), "{out}");
+            }
+            assert!(out.contains("property=\"title-type\">subtitle</meta>"));
+            let preserved = transform_str(
+                &out,
+                &Target {
+                    title: Some("Latest"),
+                    ..Target::default()
+                },
+            );
+            assert!(preserved.contains("New subtitle"));
+            assert!(preserved.contains("New publisher"));
+        }
+        for value in [None, Some(""), Some(" \t\n\u{000c}\r")] {
+            let cleared = transform_str(
+                &input,
+                &Target {
+                    subtitle: Some(value),
+                    description: Some(value),
+                    publisher: Some(value),
+                    ..Target::default()
+                },
+            );
+            for removed in [
+                "Old Subtitle",
+                "dc:description",
+                "dc:publisher",
+                "#t2",
+                "#blurb",
+                "#press",
+                "#subtitle-order",
+            ] {
+                assert!(!cleared.contains(removed), "{cleared}");
+            }
+            assert!(cleared.contains("Old Title"));
+            assert!(cleared.contains("<dc:language>en</dc:language>"));
+            assert!(cleared.contains("Unrelated title"));
+        }
+    }
+
     /// EPUB3 main title + declared subtitle, both carrying `title-type`
     /// refines, in the order Standard Ebooks and Calibre emit them.
     fn sample_epub3_with_subtitle() -> String {
@@ -1092,7 +1274,7 @@ mod tests {
         );
         let target = Target {
             title: Some("New Title"),
-            subtitle: Some("New Subtitle"),
+            subtitle: Some(Some("New Subtitle")),
             ..Default::default()
         };
         let out = transform_str(&input, &target);

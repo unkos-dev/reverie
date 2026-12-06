@@ -9,6 +9,7 @@ satisfies:
   - "REV-REQ-0072"
   - "REV-REQ-0073"
   - "REV-REQ-0078"
+  - "REV-REQ-0102"
 governed-by:
   - "REV-ADR-0067"
   - "REV-ADR-0007"
@@ -293,6 +294,11 @@ sidecar within the same library. Neither has a live production input. Staging do
 
 ## Runtime behaviour
 
+Before canonical promotion, `apply_field` uses the shared metadata admission functions to refuse ASCII-blank titles and
+non-string or malformed language values. Language parsing uses `oxilangtag` 0.1.6 `LanguageTag::parse` for RFC 5646
+syntax without registry validation. Refused observations remain in the journal, without a canonical value, version
+pointer or scheduled writeback. Field-lock and auto-fill policies still decide whether an admissible value applies.
+
 Publication observations reach the existing journal before conversion. The pure `metadata::publication_date::normalise`
 function checks trimmed ASCII text against the W3C Date and Time Formats profile and validates calendar components with
 `jiff::civil::Date`. It accepts `YYYY`, `YYYY-MM`, `YYYY-MM-DD`, `YYYY-MM-DDThh:mmTZD`, `YYYY-MM-DDThh:mm:ssTZD` and
@@ -461,9 +467,9 @@ a projection, not a preview of a specific journal row a subsequent real run woul
   Repeated process crashes therefore do not exhaust the attempt limit. The preserved last-attempt timestamp and counter
   bound retries through the claim query's backoff schedule, which reaches 24 hours and stays there.
 - `apply_field` rejects a journal value its target column cannot hold: a non-scalar JSON value for a text field, a
-  non-positive `pages` value, or a `pub_date` string refused by the shared publication-date validator, by returning
-  `false` rather than applying. The journal row stays `pending` for a human reviewer, and the run does not count the
-  field as applied or enqueue a writeback for it.
+  non-positive `pages` value, an ASCII-blank title, a malformed language tag, or a `pub_date` string refused by the
+  shared publication-date validator, by returning `false` rather than applying. The journal row stays `pending` for a
+  human reviewer, and the run does not count the field as applied or enqueue a writeback for it.
 - `upsert_ratings` treats a `RatingSignal::Unusable` value (one that fails `RatingObservation::new`'s range check) as
   grounds to clear any previously cached rating for that `(manifestation, source)` rather than keep serving a stale one;
   a path that carries no rating information at all (`Unknown`) leaves the cache untouched.

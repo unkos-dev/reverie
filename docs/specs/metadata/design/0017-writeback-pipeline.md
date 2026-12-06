@@ -134,13 +134,12 @@ writeback. There is no EXDEV fallback, replay or `cover_path` rewrite for this s
   relocation intent. `reconcile` settles an open intent before any rewrite and reloads the snapshot for continuation.
   ZIP, filesystem and sidecar phases run in `spawn_blocking`; SQL stays on the async job.
 - `backend/src/services/writeback/opf_rewrite.rs` (`transform`) is a pure function: given `OPF` bytes and a `Target`
-  struct naming the desired per-field values, it streams the source through `quick_xml` events, replaces the targeted
-  Dublin Core and `<meta>` elements that already exist, and inserts missing publication dates or bibliographic ISBN
-  entries for Set operations. Clear removes the targeted publication dates or ISBN format and any refinements left
-  dangling by ISBN removal. Every other element is preserved byte-for-byte. The routine also supports series insertion,
-  though no caller reaches it. The orchestrator always passes `series: None` today; no caller populates
-  `Target::series`, so series membership is never written back through this path even though the routine that rewrites
-  the `OPF` supports the field.
+  struct naming the selected operations, it streams the source through `quick_xml` events and replaces targeted Dublin
+  Core values in place. Set inserts missing supported elements. Optional text, publication date and ISBN targets
+  distinguish Set, Clear and Unchanged. Clear removes targeted elements and their dependent refinements. Every unrelated
+  element is preserved byte-for-byte. The routine also supports series insertion, though no caller reaches it. The
+  orchestrator always passes `series: None` today; no caller populates `Target::series`, so series membership is never
+  written back through this path even though the routine that rewrites the `OPF` supports the field.
 - `backend/src/services/writeback/cover_embed.rs` (`plan_embed`) checks replacement bytes with the raster decoder shared
   with EPUB cover validation, refusing unknown formats and images that fail to decode before planning a mutation. It
   inspects the `OPF` manifest to decide whether a new cover replaces an existing entry in place, is added under a fresh
@@ -238,6 +237,19 @@ writeback. There is no EXDEV fallback, replay or `cover_path` rewrite for this s
   for another attempt) and `skipped` (exhausted).
 
 ## Runtime behaviour
+
+Each metadata job selects only its named supported field and reads its latest canonical value at execution. Generic jobs
+without a field name, cover jobs and relocation carriers do not implicitly copy catalogue text into the file. Repeated
+edits retain independent queue rows, and each execution reads the current value rather than a captured one. Contributor
+jobs retain relocation scheduling because managed paths depend on the primary author.
+
+Title and language support Set and Unchanged. Subtitle, description and publisher also support Clear: a targeted null or
+ASCII-whitespace-only value removes that metadata, while other fields remain unchanged. Set replaces an existing element
+or inserts one when absent. Subtitle insertion uses EPUB 3.3 `dc:title` and a `title-type` refinement with a
+collision-free ID, including for EPUB 2 source files. Replacing a subtitle retains its valid refinements; removing it
+also removes dependent refinements. The scan resolves Dublin Core namespaces and preserves unrelated XML. The package
+version remains unchanged. These targeted writes move metadata towards EPUB 3.3 without claiming full-file conversion or
+conformance. Required package metadata is retained.
 
 A queued `pub_date` job derives Set(text) or Clear from the latest canonical value when it executes. Every other job,
 including a generic job without `field_name`, leaves publication metadata unchanged. The job carries field identity,

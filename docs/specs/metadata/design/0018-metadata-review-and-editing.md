@@ -9,6 +9,7 @@ satisfies:
   - "REV-REQ-0056"
   - "REV-REQ-0072"
   - "REV-REQ-0073"
+  - "REV-REQ-0102"
 governed-by:
   - "REV-ADR-0067"
 ---
@@ -253,6 +254,12 @@ clear the submission reference without recomputing the insertion key.
 
 ### Metadata review and ordinary editing
 
+Manual edits, acceptance and reversion validate title and language before canonical promotion through the shared
+metadata admission functions. A supplied title empty after stripping ASCII whitespace is refused. Explicit title and
+language clears are refused. Language must be a string accepted by `oxilangtag` 0.1.6 `LanguageTag::parse`, which checks
+RFC 5646 syntax without registry validation. A refusal rolls back canonical values, journal entries and scheduled
+writeback work. Raw file and provider observations can remain in the journal without promotion.
+
 `pub_date` is nullable bibliographic text. PATCH, accept and revert validate through the shared publication-date
 validator before canonical writes. Reads preserve the accepted precision and spelling. An omitted PATCH key retains its
 value; explicit null clears it. The edit sheet offers one plain Publication date text field; blank edited input sends
@@ -324,7 +331,8 @@ one revision.
    and work (`FOR UPDATE OF m, w`) in the same query. A missing, mismatched, or already-rejected version returns `404`,
    or `NotFound` over GraphQL: none identifies an eligible draft for this operation. The Metadata tab refreshes book
    details after failed acceptance to reconcile stale drafts. Acceptance leaves review status `pending`; canonical
-   pointers record promotion. Repeated acceptance is allowed and enqueues another writeback job for file-backed fields.
+   pointers record promotion. Repeated acceptance is allowed. File-backed changes schedule durable writeback in the
+   canonical transaction.
 3. The target edition's field lock is checked before promotion, including for a field owned by the shared work. A
    matching lock refuses the action with `409` `field-locked`, or `FieldsLocked` over GraphQL. `apply_version` rejects
    the row outright if its `new_value` is JSON `null` (a manual-clear audit row, never a draft eligible for promotion),
@@ -344,8 +352,8 @@ against that edition's locks before any mutation. A matching lock refuses either
   `EntityType::of_field` says the field is work-scoped, in which case a version journaled under any sibling
   manifestation of the same work is also accepted; `apply_version` then runs exactly as the accept path's step 2-4.
 - **Revert-to-null** (`version_id: None`): `clear_field` nulls the canonical column and its pointer, returning what the
-  pointer held before. `title` and `contributors.author` refuse this (`422`), a work's title and its author list are
-  never allowed to become empty through this path. `enqueue_writeback` still runs for every field that can be cleared
+  pointer held before. `title`, `language` and `contributors.author` refuse this (`422`), a work's required text and its
+  author list cannot become empty through this path. `enqueue_writeback` still runs for every field that can be cleared
   but `identifiers.*`.
 
 Either revert branch leaves the field's canonical column and pointer as the sole record of what is current:
@@ -407,12 +415,12 @@ table's single inline notice through `useCellEdit`.
 - Publication and ISBN refusals use `AppError::FieldValidation` (`422`) with the registered validation type and a
   message keyed by the submitted field (`pub_date`, `isbn_10` or `isbn_13`). The entire metadata transaction rolls back,
   including journal, pointer and job writes.
-- `AppError::Validation` (`422`) covers: an entirely empty `PATCH` body; an attempt to clear `title` or
-  `contributors.author`; an author-role rewrite that would leave a previously-authored work with zero authors; an
-  over-cap or duplicate contributor/vocabulary/identifier list; an unknown vocabulary/role/scheme, or an identifier
-  whose scheme does not belong to its stated level; a malformed identifier value; accepting a `null`-valued audit row
-  directly; and a lock or unlock of a field that cannot be locked, or whose `entity_type` is not the field's scope.
-  GraphQL returns the lock refusals as the `MetadataInvalid` member.
+- `AppError::Validation` (`422`) covers: an entirely empty `PATCH` body; an attempt to clear `title`, `language` or
+  `contributors.author`; a supplied blank title or malformed language; an author-role rewrite that would leave a
+  previously-authored work with zero authors; an over-cap or duplicate contributor/vocabulary/identifier list; an
+  unknown vocabulary/role/scheme, or an identifier whose scheme does not belong to its stated level; a malformed
+  identifier value; accepting a `null`-valued audit row directly; and a lock or unlock of a field that cannot be locked,
+  or whose `entity_type` is not the field's scope. GraphQL returns the lock refusals as the `MetadataInvalid` member.
 - The zero-authors guard is not one rule but two, with different comparisons. `apply_version`'s `contributors.author`
   arm (accept and revert-to-version) rejects whenever the role's post-write count is zero, with no reference to what it
   was before, so it also blocks re-promoting an old author list onto a work that has no author by design.

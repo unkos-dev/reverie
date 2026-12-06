@@ -247,7 +247,7 @@ pub async fn reject_manifestation(
 /// - [`AppError::NotFound`] when the manifestation or version is missing
 ///   or RLS-hidden.
 /// - [`AppError::Validation`] when clearing a non-clearable field (e.g.
-///   `title`) or the stored value fails parsing.
+///   `title` or `language`) or the stored value fails parsing.
 /// - [`AppError::Internal`] on database errors.
 pub async fn revert_manifestation(
     current_user: &CurrentUser,
@@ -593,6 +593,8 @@ pub async fn apply_version(
             "cannot accept a null-value audit row; use revert/clear instead".into(),
         ));
     }
+    super::validate_required_text(field, value)
+        .map_err(|message| AppError::Validation(message.into()))?;
     let str_val = if matches!(field, "isbn_10" | "isbn_13") {
         normalise_isbn_field(field, value)?
     } else {
@@ -846,18 +848,13 @@ pub async fn clear_field(
     work_id: Uuid,
 ) -> Result<(), AppError> {
     let update = match field {
-        "title" => {
-            return Err(AppError::Validation(
-                "cannot clear title — revert to a specific version instead".into(),
-            ));
+        "title" | "language" => {
+            return Err(AppError::Validation(format!(
+                "cannot clear {field}; revert to a specific version instead"
+            )));
         }
         "description" => Some(sqlx::query!(
             "UPDATE works SET description = NULL, description_version_id = NULL \
-             WHERE id = $1",
-            work_id,
-        )),
-        "language" => Some(sqlx::query!(
-            "UPDATE works SET language = NULL, language_version_id = NULL \
              WHERE id = $1",
             work_id,
         )),
@@ -1413,7 +1410,7 @@ pub struct UpdateMetadataFields {
     #[serde(default, with = "::serde_with::rust::double_option")]
     #[schema(value_type = Option<String>)]
     pub description: Option<Option<String>>,
-    /// New language. Absent = unchanged; `null` clears.
+    /// New well-formed BCP 47 language tag. Absent = unchanged; `null` is rejected.
     #[serde(default, with = "::serde_with::rust::double_option")]
     #[schema(value_type = Option<String>)]
     pub language: Option<Option<String>>,
@@ -2074,7 +2071,7 @@ async fn lock_parents(tx: &mut Transaction<'_, Postgres>, edition: Uuid) -> Resu
 /// `PATCH /api/v1/books/{id}/metadata` — manual operator edit.
 ///
 /// Bare RFC 7396 JSON Merge Patch body (no envelope): absent keys are
-/// unchanged, `null` clears (except `title`). Accepts both
+/// unchanged, `null` clears (except `title` and `language`). Accepts both
 /// `application/json` and `application/merge-patch+json`: axum's `Json`
 /// extractor already treats any `+json`-suffixed content type as JSON.
 ///
@@ -2090,8 +2087,8 @@ async fn lock_parents(tx: &mut Transaction<'_, Postgres>, edition: Uuid) -> Resu
 /// - [`AppError::Validation`] when the body has no populated fields,
 ///   when an ISBN/date value fails parsing, when a vocabulary list
 ///   (`genres`/`moods`/`tags`) contains an empty, duplicate, or
-///   over-length term, or when the operator tries to clear `title`
-///   (canonical title is `NOT NULL` on `works`). Reached only once
+///   over-length term, or when title or language admission refuses the value or clear.
+///   Reached only once
 ///   `If-Match` has matched, so a stale tag yields 412 rather than a
 ///   body error.
 /// - [`AppError::MalformedHeader`] when `If-Match` violates the RFC 9110

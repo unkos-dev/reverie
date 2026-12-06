@@ -213,7 +213,7 @@ async fn load_versions(
     post,
     path = "/api/v1/manifestations/{id}/metadata/accept",
     summary = "Accept a metadata version",
-    description = "Promotes a pending metadata version to canonical for a manifestation. Acceptance leaves review status pending; repeated acceptance is allowed and enqueues another writeback job for file-backed fields. Accepting an ISBN change may trigger a re-match against other works. Available to adult accounts only. Returns 404 when the version is missing, belongs to another manifestation, or is already rejected; returns 422 if the stored value fails field parsing.",
+    description = "Promotes a pending metadata version to canonical for a manifestation. Acceptance leaves review status pending; repeated acceptance is allowed. File-backed changes schedule durable writeback in the canonical transaction. Title must be non-blank and language must be a well-formed BCP 47 tag. Accepting an ISBN change may trigger a re-match against other works. Available to adult accounts only. Returns 404 when the version is missing, belongs to another manifestation, or is already rejected; returns 422 if the stored value fails field parsing.",
     tag = "metadata",
     security(("session_cookie" = ["write"]), ("device_token_bearer" = ["write"]), ("opds_basic" = ["write"])),
     params(("id" = Uuid, Path, max_length = 45, description = "Manifestation id")),
@@ -439,7 +439,7 @@ async fn get_book_metadata(
 /// `PATCH /api/v1/books/{id}/metadata` — manual operator edit.
 ///
 /// Bare RFC 7396 JSON Merge Patch body (no envelope): absent keys are
-/// unchanged, `null` clears (except `title`). Accepts both
+/// unchanged, `null` clears (except `title` and `language`). Accepts both
 /// `application/json` and `application/merge-patch+json`: axum's `Json`
 /// extractor already treats any `+json`-suffixed content type as JSON.
 ///
@@ -455,8 +455,8 @@ async fn get_book_metadata(
 /// - [`AppError::Validation`] when the body has no populated fields,
 ///   when an ISBN/date value fails parsing, when a vocabulary list
 ///   (`genres`/`moods`/`tags`) contains an empty, duplicate, or
-///   over-length term, or when the operator tries to clear `title`
-///   (canonical title is `NOT NULL` on `works`). Reached only once
+///   over-length term, or when title or language admission refuses the value or clear.
+///   Reached only once
 ///   `If-Match` has matched, so a stale tag yields 412 rather than a
 ///   body error.
 /// - [`AppError::MalformedHeader`] when `If-Match` violates the RFC 9110
@@ -482,7 +482,7 @@ async fn get_book_metadata(
         ("id" = Uuid, Path, max_length = 45, description = "Manifestation id"),
         ("If-Match" = String, Header, description = "Exactly one quoted strong entity-tag, as returned in a prior GET or PATCH response's ETag header. Opaque content follows the full RFC 9110 8.8.3 grammar, obs-text included. The * wildcard, entity-tag lists, weak tags, and repeated instances of this field are refused with 400. Required: absent means 428; unequal means 412")
     ),
-    request_body(content = UpdateMetadataFields, description = "RFC 7396 JSON Merge Patch: absent fields are unchanged, `null` clears (except `title`)"),
+    request_body(content = UpdateMetadataFields, description = "RFC 7396 JSON Merge Patch: absent fields are unchanged, `null` clears (except `title` and `language`)"),
     responses(
         (status = 409, description = "A requested metadata field is locked on this edition; locked_fields lists the refused keys and no changes are applied", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
         (status = 200, description = "Manual edit committed with complete canonical values and matching ETag", body = UpdateMetadataResponse,
@@ -493,7 +493,7 @@ async fn get_book_metadata(
         (status = 412, description = "If-Match does not match the manifestation's current metadata ETag", body = crate::openapi::ProblemDetails, content_type = "application/problem+json",
          headers(("ETag" = String, description = "Current entity-tag, so the caller can resync without a follow-up GET"))),
         (status = 400, description = "If-Match is malformed, or carries a form this API refuses by policy: the * wildcard, an entity-tag list, a weak tag, or a repeated header instance, the request body is not valid JSON, or a path parameter is malformed", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
-        (status = 422, description = "No populated fields, ISBN/date parse failure, or attempt to clear title. Evaluated only after If-Match has matched, so a stale tag returns 412 instead", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
+        (status = 422, description = "No populated fields, ISBN/date parse failure, malformed language, blank title, or attempt to clear title or language. Evaluated only after If-Match has matched, so a stale tag returns 412 instead", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
         (status = 428, description = "If-Match header absent", body = crate::openapi::ProblemDetails, content_type = "application/problem+json"),
     )
 )]
@@ -1847,51 +1847,6 @@ mod tests {
         );
     }
 
-    #[sqlx::test(migrations = "./migrations")]
-    async fn double_accept_enqueues_two_jobs(pool: sqlx::PgPool) {
-        let app_pool = test_support::db::app_pool_for(&pool).await;
-        let ing_pool = test_support::db::ingestion_pool_for(&pool).await;
-        let (_admin_id, basic) = test_support::db::create_admin_and_basic_auth(&app_pool).await;
-        let marker = Uuid::new_v4().simple().to_string();
-        let (_work_id, m_id) =
-            test_support::db::insert_work_and_manifestation(&ing_pool, &marker).await;
-
-        let v1 = insert_version(
-            &ing_pool,
-            m_id,
-            "title",
-            serde_json::json!(format!("First {marker}")),
-        )
-        .await;
-        let v2 = insert_version(
-            &ing_pool,
-            m_id,
-            "title",
-            serde_json::json!(format!("Second {marker}")),
-        )
-        .await;
-
-        let server = test_support::db::server_with_real_pools(&app_pool, &ing_pool);
-        for vid in [v1, v2] {
-            let response = server
-                .post(&format!("/api/v1/manifestations/{m_id}/metadata/accept"))
-                .add_header(AUTHORIZATION, basic.clone())
-                .json(&serde_json::json!({"version_id": vid}))
-                .await;
-            assert_eq!(response.status_code(), StatusCode::OK);
-        }
-
-        // Emitter does NOT dedup; worker does.  Two accepts → two rows.
-        let job_count: i64 = sqlx::query_scalar!(
-            "SELECT count(*) AS \"count!\" FROM writeback_jobs WHERE manifestation_id = $1",
-            m_id,
-        )
-        .fetch_one(&app_pool)
-        .await
-        .expect("fetch job count");
-        assert_eq!(job_count, 2, "two accepts must enqueue two rows (no dedup)");
-    }
-
     // ── PATCH /api/v1/books/{id}/metadata (manual edit, RFC 7396) ───────────
 
     #[sqlx::test(migrations = "./migrations")]
@@ -1963,53 +1918,6 @@ mod tests {
         .await
         .expect("fetch job count");
         assert_eq!(job_count, 1, "manual edit must enqueue one writeback");
-    }
-
-    #[sqlx::test(migrations = "./migrations")]
-    async fn patch_two_fields_enqueues_one_writeback_per_field(pool: sqlx::PgPool) {
-        let app_pool = test_support::db::app_pool_for(&pool).await;
-        let ing_pool = test_support::db::ingestion_pool_for(&pool).await;
-        let (_admin_id, basic) = test_support::db::create_admin_and_basic_auth(&app_pool).await;
-        let marker = Uuid::new_v4().simple().to_string();
-        let (_work_id, m_id) =
-            test_support::db::insert_work_and_manifestation(&ing_pool, &marker).await;
-
-        let server = test_support::db::server_with_real_pools(&app_pool, &ing_pool);
-        let initial = server
-            .get(&format!("/api/v1/books/{m_id}/metadata"))
-            .add_header(AUTHORIZATION, basic.clone())
-            .await;
-        let etag = etag_value(initial.headers());
-        let response = server
-            .patch(&format!("/api/v1/books/{m_id}/metadata"))
-            .add_header(AUTHORIZATION, basic)
-            .add_header(
-                axum::http::header::IF_MATCH,
-                axum::http::HeaderValue::from_str(&etag).unwrap(),
-            )
-            .json(&serde_json::json!({
-                "title": format!("Two Field Title {marker}"),
-                "publisher": format!("Two Field Publisher {marker}"),
-            }))
-            .await;
-        assert_eq!(
-            response.status_code(),
-            StatusCode::OK,
-            "body = {}",
-            response.text()
-        );
-
-        let job_count: i64 = sqlx::query_scalar!(
-            "SELECT count(*) AS \"count!\" FROM writeback_jobs WHERE manifestation_id = $1",
-            m_id,
-        )
-        .fetch_one(&app_pool)
-        .await
-        .expect("fetch job count");
-        assert_eq!(
-            job_count, 2,
-            "a two-field edit enqueues one writeback per changed field"
-        );
     }
 
     async fn review_mutation_state(pool: &sqlx::PgPool, m_id: Uuid) -> serde_json::Value {
@@ -2817,6 +2725,93 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "./migrations")]
+    async fn required_text_user_operations_preserve_state_on_refusal(pool: sqlx::PgPool) {
+        // REV-REQ-0102 criteria 2, 3 and 4; REV-REQ-0052 criterion 2.
+        let app = test_support::db::app_pool_for(&pool).await;
+        let ing = test_support::db::ingestion_pool_for(&pool).await;
+        let (_, basic) = test_support::db::create_admin_and_basic_auth(&app).await;
+        let (_, id) = test_support::db::insert_work_and_manifestation(&ing, "required-text").await;
+        let server = test_support::db::server_with_real_pools(&app, &ing);
+        let resource = format!("/api/v1/books/{id}/metadata");
+        let review = format!("/api/v1/manifestations/{id}/metadata");
+        let pending = insert_version(&ing, id, "description", serde_json::json!("Waiting")).await;
+        assert_eq!(
+            server
+                .post(&format!("{review}/accept"))
+                .add_header(AUTHORIZATION, basic.clone())
+                .json(&serde_json::json!({"version_id": pending}))
+                .await
+                .status_code(),
+            StatusCode::OK
+        );
+        for (field, value) in [
+            ("language", serde_json::json!("en_US")),
+            ("language", serde_json::json!(17)),
+            ("title", serde_json::json!(" \t\n\u{000c}\r")),
+        ] {
+            let version = insert_version(&ing, id, field, value.clone()).await;
+            let before = review_mutation_state(&ing, id).await;
+            for action in ["accept", "revert"] {
+                let body = if action == "accept" {
+                    serde_json::json!({"version_id": version})
+                } else {
+                    serde_json::json!({"field_name": field, "version_id": version})
+                };
+                let response = server
+                    .post(&format!("{review}/{action}"))
+                    .add_header(AUTHORIZATION, basic.clone())
+                    .json(&body)
+                    .await;
+                assert_eq!(
+                    response.status_code(),
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "{}",
+                    response.text()
+                );
+                assert_eq!(review_mutation_state(&ing, id).await, before);
+            }
+        }
+        for patch in [
+            serde_json::json!({"title": null}),
+            serde_json::json!({"title": " \t\n\u{000c}\r"}),
+            serde_json::json!({"description": "Rolled back", "language": "en_US"}),
+            serde_json::json!({"description": "Rolled back", "language": null}),
+        ] {
+            let before = review_mutation_state(&ing, id).await;
+            let current = server
+                .get(&resource)
+                .add_header(AUTHORIZATION, basic.clone())
+                .await;
+            let response = server
+                .patch(&resource)
+                .add_header(AUTHORIZATION, basic.clone())
+                .add_header(
+                    axum::http::header::IF_MATCH,
+                    current.headers().get("etag").unwrap().clone(),
+                )
+                .json(&patch)
+                .await;
+            assert_eq!(
+                response.status_code(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{}",
+                response.text()
+            );
+            assert_eq!(review_mutation_state(&ing, id).await, before);
+        }
+        for field in ["title", "language"] {
+            let before = review_mutation_state(&ing, id).await;
+            let response = server
+                .post(&format!("{review}/revert"))
+                .add_header(AUTHORIZATION, basic.clone())
+                .json(&serde_json::json!({"field_name": field, "version_id": null}))
+                .await;
+            assert_eq!(response.status_code(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(review_mutation_state(&ing, id).await, before);
+        }
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
     async fn patch_mixed_valid_invalid_fields_rolls_back_all(pool: sqlx::PgPool) {
         let app_pool = test_support::db::app_pool_for(&pool).await;
         let ing_pool = test_support::db::ingestion_pool_for(&pool).await;
@@ -2830,14 +2825,26 @@ mod tests {
         // write has already been issued inside the transaction when the
         // invalid ISBN rejects the patch: this pins genuine rollback of an
         // in-flight write, not just fail-fast ordering.
-        let initial = server
+        let waiting =
+            insert_version(&ing_pool, m_id, "title", serde_json::json!("Waiting title")).await;
+        assert_eq!(
+            server
+                .post(&format!("/api/v1/manifestations/{m_id}/metadata/accept"))
+                .add_header(AUTHORIZATION, basic.clone())
+                .json(&serde_json::json!({"version_id": waiting}))
+                .await
+                .status_code(),
+            StatusCode::OK
+        );
+        let current = server
             .get(&format!("/api/v1/books/{m_id}/metadata"))
             .add_header(AUTHORIZATION, basic.clone())
             .await;
-        let etag = etag_value(initial.headers());
+        let etag = etag_value(current.headers());
+        let before = review_mutation_state(&ing_pool, m_id).await;
         let response = server
             .patch(&format!("/api/v1/books/{m_id}/metadata"))
-            .add_header(AUTHORIZATION, basic)
+            .add_header(AUTHORIZATION, basic.clone())
             .add_header(
                 axum::http::header::IF_MATCH,
                 axum::http::HeaderValue::from_str(&etag).unwrap(),
@@ -2856,6 +2863,23 @@ mod tests {
             .await
             .expect("fetch work after rejected patch");
         assert!(row.description.is_none());
+        assert_eq!(review_mutation_state(&ing_pool, m_id).await, before);
+        // REV-REQ-0052 criterion 2.
+        sqlx::query!("REVOKE INSERT ON writeback_jobs FROM reverie_app")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let response = server
+            .patch(&format!("/api/v1/books/{m_id}/metadata"))
+            .add_header(AUTHORIZATION, basic)
+            .add_header(
+                axum::http::header::IF_MATCH,
+                axum::http::HeaderValue::from_str(&etag).unwrap(),
+            )
+            .json(&serde_json::json!({"description": "Must roll back when enqueue fails"}))
+            .await;
+        assert_eq!(response.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(review_mutation_state(&ing_pool, m_id).await, before);
     }
 
     async fn writeback_job_count(pool: &sqlx::PgPool, m_id: Uuid) -> i64 {

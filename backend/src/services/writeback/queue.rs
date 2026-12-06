@@ -819,6 +819,13 @@ mod tests {
         .await
         .unwrap();
         let origin = insert_job(&ing, mid, "metadata").await;
+        sqlx::query!(
+            "UPDATE writeback_jobs SET field_name = 'pub_date' WHERE id = $1",
+            origin
+        )
+        .execute(&wb)
+        .await
+        .unwrap();
         mark_failed(
             &wb,
             origin,
@@ -828,9 +835,103 @@ mod tests {
         )
         .await
         .unwrap();
+        // REV-REQ-0052 criterion 4.
+        let failed = sqlx::query!(
+            "SELECT status::text AS status, field_name, error FROM writeback_jobs WHERE id = $1",
+            origin
+        )
+        .fetch_one(&wb)
+        .await
+        .unwrap();
+        assert_eq!(failed.status.as_deref(), Some("skipped"));
+        assert_eq!(failed.field_name.as_deref(), Some("pub_date"));
+        assert_eq!(failed.error.as_deref(), Some("storage unavailable"));
         assert_eq!(sweep_relocations(&wb).await.unwrap(), 1);
         let (job, _) = claim_next(&wb).await.unwrap().unwrap();
         (dir, files, job, mid, intent)
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn restart_publishes_running_date_and_waiting_isbn(pool: PgPool) {
+        // REV-REQ-0052 criteria 3, 4, 5 and 6; REV-REQ-0073 criterion 3.
+        use orchestrator::tests::{
+            initial_hex_sha256, insert_fixture, make_fixture_epub_with_metadata, test_config,
+        };
+        let ing = ingestion_pool_for(&pool).await;
+        let wb = writeback_pool_for(&pool).await;
+        let (dir, path) = make_fixture_epub_with_metadata(
+            "Original title",
+            r#"<dc:date>2000</dc:date><dc:identifier opf:scheme="ISBN">080442957X</dc:identifier><dc:identifier opf:scheme="ISBN">9780804429573</dc:identifier><dc:publisher>File publisher</dc:publisher>"#,
+        );
+        let original = std::fs::read(&path).unwrap();
+        let hash = initial_hex_sha256(&original);
+        let (_, mid) = insert_fixture(&ing, "restart", path.to_str().unwrap(), &hash).await;
+        sqlx::query!("UPDATE manifestations SET pub_date = '2026-12', isbn_13 = '9791090636071', publisher = 'Catalogue publisher' WHERE id = $1", mid).execute(&ing).await.unwrap();
+        let date = sqlx::query_scalar!("INSERT INTO writeback_jobs (manifestation_id, reason, field_name, status, attempt_count, last_attempted_at) VALUES ($1, 'metadata', 'pub_date', 'in_progress', 1, now() - interval '6 minutes') RETURNING id", mid).fetch_one(&ing).await.unwrap();
+        let isbn = sqlx::query_scalar!("INSERT INTO writeback_jobs (manifestation_id, reason, field_name) VALUES ($1, 'metadata', 'isbn_13') RETURNING id", mid).fetch_one(&ing).await.unwrap();
+        let (config, _storage) = test_config(dir.path());
+        let library = crate::models::storage_library::default_library_id(&ing)
+            .await
+            .unwrap();
+        let root = dir.path().to_str().unwrap().parse().unwrap();
+        let files = LibraryFiles::open([(library, root)], &config.ingestion_path).unwrap();
+        let mut reset = false;
+        let mut swept = false;
+        assert!(worker_startup(&wb, &mut |_| Ok(()), &mut reset, &mut swept).await);
+        let mut completed = Vec::new();
+        for _ in 0..2 {
+            let (job, attempt) = claim_next(&wb).await.unwrap().unwrap();
+            let result = orchestrator::run_once(
+                &wb,
+                &config,
+                &files,
+                job,
+                Arc::new(Arc::new(Semaphore::new(1)).acquire_owned().await.unwrap()),
+            )
+            .await;
+            assert!(
+                matches!(result, Ok(RunOutcome::Success { .. })),
+                "{result:?}"
+            );
+            finish(&wb, &config, job, attempt, result).await.unwrap();
+            completed.push(job);
+        }
+        assert!(completed.contains(&date) && completed.contains(&isbn));
+        assert!(claim_next(&wb).await.unwrap().is_none());
+        let row = sqlx::query!("SELECT file_path, current_file_hash, file_size_bytes, ingestion_file_hash FROM manifestations WHERE id = $1", mid).fetch_one(&ing).await.unwrap();
+        let bytes = std::fs::read(dir.path().join(row.file_path)).unwrap();
+        let opf = String::from_utf8(
+            crate::services::epub::zip_layer::read_entry_from_bytes(&bytes, "OEBPS/package.opf")
+                .unwrap(),
+        )
+        .unwrap();
+        for expected in [
+            "2026-12",
+            "9791090636071",
+            "080442957X",
+            "urn:uuid:fixture",
+            "Original title",
+            "File publisher",
+        ] {
+            assert!(opf.contains(expected), "{opf}");
+        }
+        assert!(!opf.contains("9780804429573") && !opf.contains("Catalogue publisher"));
+        assert_eq!(row.current_file_hash, initial_hex_sha256(&bytes));
+        assert_eq!(row.ingestion_file_hash, hash);
+        assert_eq!(row.file_size_bytes, i64::try_from(bytes.len()).unwrap());
+        let jobs = sqlx::query!("SELECT id, status::text AS status, field_name, error FROM writeback_jobs WHERE manifestation_id = $1", mid).fetch_all(&ing).await.unwrap();
+        for job in jobs {
+            assert_eq!(job.status.as_deref(), Some("complete"));
+            assert_eq!(
+                job.field_name.as_deref(),
+                Some(if job.id == date {
+                    "pub_date"
+                } else {
+                    "isbn_13"
+                })
+            );
+            assert!(job.error.is_none());
+        }
     }
 
     #[sqlx::test(migrations = "./migrations")]

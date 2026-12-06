@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "REVOKE INSERT ON writeback_jobs FROM reverie_app",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "a7bbd3f7deaaeff8ee168de22bec0b80ca2124119b52158f3c21fca72acb3881"
+}
