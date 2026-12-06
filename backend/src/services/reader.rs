@@ -3603,103 +3603,144 @@ fn source_sort_rank(id: &str) -> (u8, &str) {
     }
 }
 
+struct CanonicalLookups {
+    authors_by_work: HashMap<Uuid, Vec<String>>,
+    contributors_by_work: HashMap<Uuid, Vec<ContributorRef>>,
+    tags_by_m: HashMap<Uuid, Vec<String>>,
+    genres_by_m: HashMap<Uuid, Vec<String>>,
+    moods_by_m: HashMap<Uuid, Vec<String>>,
+    ext_by_m: HashMap<Uuid, Vec<ExternalIdRef>>,
+    ext_by_work: HashMap<Uuid, Vec<ExternalIdRef>>,
+}
+
+fn insert_scalar_canonical_values(
+    map: &mut HashMap<String, serde_json::Value>,
+    row: &DetailRow,
+) -> Result<(), AppError> {
+    use serde_json::Value;
+
+    map.insert("title".into(), Value::String(row.title.clone()));
+    for (field, value) in [
+        ("subtitle", row.subtitle.as_ref()),
+        ("description", row.description.as_ref()),
+        ("language", row.language.as_ref()),
+        ("publisher", row.publisher.as_ref()),
+        ("pub_date", row.pub_date.as_ref()),
+        ("isbn_13", row.isbn_13.as_ref()),
+        ("isbn_10", row.isbn_10.as_ref()),
+    ] {
+        if let Some(text) = value {
+            map.insert(field.into(), Value::String(text.clone()));
+        }
+    }
+    if let Some(pages) = row.pages {
+        map.insert("pages".into(), Value::Number(pages.into()));
+    }
+    if let Some(rating) = row.content_rating {
+        map.insert(
+            "content_rating".into(),
+            serde_json::to_value(rating).map_err(|e| AppError::Internal(e.into()))?,
+        );
+    }
+    if let Some(series_name) = &row.series_name {
+        map.insert(
+            "series".into(),
+            serde_json::json!({ "name": series_name, "position": row.series_position }),
+        );
+    }
+    Ok(())
+}
+
+fn insert_contributors_by_role(
+    map: &mut HashMap<String, serde_json::Value>,
+    contributors: &[ContributorRef],
+) {
+    use serde_json::Value;
+
+    let mut by_role: HashMap<&'static str, Vec<Value>> = HashMap::new();
+    for entry in contributors {
+        let role_key = match entry.role {
+            ContributorRole::Author => "contributors.author",
+            ContributorRole::Editor => "contributors.editor",
+            ContributorRole::Translator => "contributors.translator",
+            ContributorRole::Narrator => "contributors.narrator",
+        };
+        by_role
+            .entry(role_key)
+            .or_default()
+            .push(Value::String(entry.name.clone()));
+    }
+    for (role_key, values) in by_role {
+        map.insert(role_key.into(), Value::Array(values));
+    }
+}
+
+fn insert_relation_canonical_values(
+    map: &mut HashMap<String, serde_json::Value>,
+    row: &DetailRow,
+    lookups: &CanonicalLookups,
+) {
+    use serde_json::Value;
+
+    if let Some(authors) = lookups.authors_by_work.get(&row.work_id)
+        && !authors.is_empty()
+    {
+        map.insert(
+            "contributors.author".into(),
+            Value::Array(authors.iter().cloned().map(Value::String).collect()),
+        );
+    }
+    if let Some(contributors) = lookups.contributors_by_work.get(&row.work_id) {
+        insert_contributors_by_role(map, contributors);
+    }
+    for (field, items) in [
+        ("tags", lookups.tags_by_m.get(&row.id)),
+        ("genres", lookups.genres_by_m.get(&row.id)),
+        ("moods", lookups.moods_by_m.get(&row.id)),
+    ] {
+        if let Some(items) = items
+            && !items.is_empty()
+        {
+            map.insert(
+                field.into(),
+                Value::Array(items.iter().cloned().map(Value::String).collect()),
+            );
+        }
+    }
+    for ext in merge_external_ids(&lookups.ext_by_work, &lookups.ext_by_m, row.work_id, row.id) {
+        map.insert(
+            ext.level.canonical_field(&ext.scheme),
+            Value::String(ext.external_id),
+        );
+    }
+}
+
 async fn canonical_values_by_manifestation(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     detail_rows: &[DetailRow],
 ) -> Result<HashMap<Uuid, HashMap<String, serde_json::Value>>, AppError> {
-    use serde_json::Value;
-
     let vis_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.id).collect();
     let mut work_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.work_id).collect();
     work_ids.sort_unstable();
     work_ids.dedup();
 
-    let authors_by_work = load_authors_for_works(tx, &work_ids).await?;
-    let contributors_by_work = load_contributors_for_works(tx, &work_ids).await?;
-    let tags_by_m = load_tags_for_manifestations(tx, &vis_ids).await?;
-    let genres_by_m = load_genres_for_manifestations(tx, &vis_ids).await?;
-    let moods_by_m = load_moods_for_manifestations(tx, &vis_ids).await?;
     let (ext_by_m, ext_by_work) =
         load_external_ids(tx, &vis_ids, &work_ids, &HashSet::new()).await?;
+    let lookups = CanonicalLookups {
+        authors_by_work: load_authors_for_works(tx, &work_ids).await?,
+        contributors_by_work: load_contributors_for_works(tx, &work_ids).await?,
+        tags_by_m: load_tags_for_manifestations(tx, &vis_ids).await?,
+        genres_by_m: load_genres_for_manifestations(tx, &vis_ids).await?,
+        moods_by_m: load_moods_for_manifestations(tx, &vis_ids).await?,
+        ext_by_m,
+        ext_by_work,
+    };
 
     let mut out = HashMap::with_capacity(detail_rows.len());
     for row in detail_rows {
         let mut map = HashMap::new();
-        map.insert("title".into(), Value::String(row.title.clone()));
-        for (field, value) in [
-            ("subtitle", row.subtitle.as_ref()),
-            ("description", row.description.as_ref()),
-            ("language", row.language.as_ref()),
-            ("publisher", row.publisher.as_ref()),
-            ("pub_date", row.pub_date.as_ref()),
-            ("isbn_13", row.isbn_13.as_ref()),
-            ("isbn_10", row.isbn_10.as_ref()),
-        ] {
-            if let Some(text) = value {
-                map.insert(field.into(), Value::String(text.clone()));
-            }
-        }
-        if let Some(pages) = row.pages {
-            map.insert("pages".into(), Value::Number(pages.into()));
-        }
-        if let Some(rating) = row.content_rating {
-            map.insert(
-                "content_rating".into(),
-                serde_json::to_value(rating).map_err(|e| AppError::Internal(e.into()))?,
-            );
-        }
-        if let Some(series_name) = &row.series_name {
-            map.insert(
-                "series".into(),
-                serde_json::json!({ "name": series_name, "position": row.series_position }),
-            );
-        }
-        if let Some(authors) = authors_by_work.get(&row.work_id)
-            && !authors.is_empty()
-        {
-            map.insert(
-                "contributors.author".into(),
-                Value::Array(authors.iter().cloned().map(Value::String).collect()),
-            );
-        }
-        if let Some(contributors) = contributors_by_work.get(&row.work_id) {
-            let mut by_role: HashMap<&'static str, Vec<Value>> = HashMap::new();
-            for entry in contributors {
-                let role_key = match entry.role {
-                    ContributorRole::Author => "contributors.author",
-                    ContributorRole::Editor => "contributors.editor",
-                    ContributorRole::Translator => "contributors.translator",
-                    ContributorRole::Narrator => "contributors.narrator",
-                };
-                by_role
-                    .entry(role_key)
-                    .or_default()
-                    .push(Value::String(entry.name.clone()));
-            }
-            for (role_key, values) in by_role {
-                map.insert(role_key.into(), Value::Array(values));
-            }
-        }
-        for (field, items) in [
-            ("tags", tags_by_m.get(&row.id)),
-            ("genres", genres_by_m.get(&row.id)),
-            ("moods", moods_by_m.get(&row.id)),
-        ] {
-            if let Some(items) = items
-                && !items.is_empty()
-            {
-                map.insert(
-                    field.into(),
-                    Value::Array(items.iter().cloned().map(Value::String).collect()),
-                );
-            }
-        }
-        for ext in merge_external_ids(&ext_by_work, &ext_by_m, row.work_id, row.id) {
-            map.insert(
-                ext.level.canonical_field(&ext.scheme),
-                Value::String(ext.external_id),
-            );
-        }
+        insert_scalar_canonical_values(&mut map, row)?;
+        insert_relation_canonical_values(&mut map, row, &lookups);
         out.insert(row.id, map);
     }
     Ok(out)
@@ -3779,19 +3820,23 @@ fn build_source_groups(
     out
 }
 
-/// Latest API source proposals per field for each requested manifestation, paired with
-/// server-computed comparisons against the canonical edition values.
-pub async fn source_values(
+enum AdultDetailSnapshot<'a> {
+    ChildEmpty,
+    Empty,
+    Visible(sqlx::Transaction<'a, Postgres>, Vec<DetailRow>),
+}
+
+async fn open_adult_detail_snapshot<'a>(
     user: &CurrentUser,
-    state: &AppState,
+    state: &'a AppState,
     ids: &[Uuid],
-) -> Result<HashMap<Uuid, Vec<MetadataSourceGroup>>, AppError> {
-    // THREAT: children return before any proposal count or value query.
+) -> Result<AdultDetailSnapshot<'a>, AppError> {
+    // THREAT: children return before any proposal count, value, or version pointer query.
     if user.is_child() {
-        return Ok(ids.iter().map(|id| (*id, Vec::new())).collect());
+        return Ok(AdultDetailSnapshot::ChildEmpty);
     }
     if ids.is_empty() {
-        return Ok(HashMap::new());
+        return Ok(AdultDetailSnapshot::Empty);
     }
     let mut tx = db::acquire_with_rls_snapshot(&state.pool, user.user_id)
         .await
@@ -3801,8 +3846,25 @@ pub async fn source_values(
         tx.commit()
             .await
             .map_err(|e| AppError::Internal(e.into()))?;
-        return Ok(HashMap::new());
+        return Ok(AdultDetailSnapshot::Empty);
     }
+    Ok(AdultDetailSnapshot::Visible(tx, detail_rows))
+}
+
+/// Latest API source proposals per field for each requested manifestation, paired with
+/// server-computed comparisons against the canonical edition values.
+pub async fn source_values(
+    user: &CurrentUser,
+    state: &AppState,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<MetadataSourceGroup>>, AppError> {
+    let (mut tx, detail_rows) = match open_adult_detail_snapshot(user, state, ids).await? {
+        AdultDetailSnapshot::ChildEmpty => {
+            return Ok(ids.iter().map(|id| (*id, Vec::new())).collect());
+        }
+        AdultDetailSnapshot::Empty => return Ok(HashMap::new()),
+        AdultDetailSnapshot::Visible(tx, rows) => (tx, rows),
+    };
     let canonical_by_m = canonical_values_by_manifestation(&mut tx, &detail_rows).await?;
     let vis_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.id).collect();
     let rows = sqlx::query!(
@@ -4103,23 +4165,13 @@ pub async fn current_version_ids(
     state: &AppState,
     ids: &[Uuid],
 ) -> Result<HashMap<Uuid, Vec<CurrentFieldVersion>>, AppError> {
-    // THREAT: children return before any version pointer query.
-    if user.is_child() {
-        return Ok(ids.iter().map(|id| (*id, Vec::new())).collect());
-    }
-    if ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let mut tx = db::acquire_with_rls_snapshot(&state.pool, user.user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    let detail_rows = fetch_detail_rows(&mut tx, ids).await?;
-    if detail_rows.is_empty() {
-        tx.commit()
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?;
-        return Ok(HashMap::new());
-    }
+    let (mut tx, detail_rows) = match open_adult_detail_snapshot(user, state, ids).await? {
+        AdultDetailSnapshot::ChildEmpty => {
+            return Ok(ids.iter().map(|id| (*id, Vec::new())).collect());
+        }
+        AdultDetailSnapshot::Empty => return Ok(HashMap::new()),
+        AdultDetailSnapshot::Visible(tx, rows) => (tx, rows),
+    };
     let vis_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.id).collect();
     let mut work_ids: Vec<Uuid> = detail_rows.iter().map(|row| row.work_id).collect();
     work_ids.sort_unstable();

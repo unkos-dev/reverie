@@ -140,12 +140,32 @@ pub async fn accept_manifestation(
     )
     .await?;
 
-    if field_name == "isbn_10" || field_name == "isbn_13" {
+    commit_metadata_snapshot(
+        current_user,
+        state,
+        tx,
+        manifestation_id,
+        field_name == "isbn_10" || field_name == "isbn_13",
+        selection,
+    )
+    .await
+}
+
+const MAX_BATCH_METADATA_ITEMS: usize = 100;
+
+async fn commit_metadata_snapshot(
+    current_user: &CurrentUser,
+    state: &AppState,
+    mut tx: Transaction<'_, Postgres>,
+    manifestation_id: Uuid,
+    isbn_changed: bool,
+    selection: Option<&SnapshotSelection>,
+) -> Result<Option<MetadataSnapshot>, AppError> {
+    if isbn_changed {
         work::rematch_on_isbn_change(&mut tx, manifestation_id)
             .await
             .map_err(|e| AppError::Internal(e.into()))?;
     }
-
     let snapshot = match selection {
         Some(selection) => {
             Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
@@ -158,7 +178,77 @@ pub async fn accept_manifestation(
     Ok(snapshot)
 }
 
-const MAX_BATCH_METADATA_ITEMS: usize = 100;
+async fn begin_version_batch_tx<'a>(
+    current_user: &CurrentUser,
+    state: &'a AppState,
+    manifestation_id: Uuid,
+    version_ids: &[Uuid],
+) -> Result<(Transaction<'a, Postgres>, Uuid), AppError> {
+    current_user.require_scope(Scope::Write)?;
+    current_user.require_not_child()?;
+    validate_unique_version_ids(version_ids)?;
+
+    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+    lock_sorted_version_reviews(&mut tx, version_ids).await?;
+    let work_id = lock_parents(&mut tx, manifestation_id).await?;
+    Ok((tx, work_id))
+}
+
+#[derive(Clone, Copy)]
+enum VersionBatchTransition {
+    Reject,
+    Reopen,
+}
+
+async fn transition_version_batch(
+    current_user: &CurrentUser,
+    state: &AppState,
+    manifestation_id: Uuid,
+    version_ids: &[Uuid],
+    transition: VersionBatchTransition,
+    selection: Option<&SnapshotSelection>,
+) -> Result<Option<MetadataSnapshot>, AppError> {
+    let (mut tx, _) =
+        begin_version_batch_tx(current_user, state, manifestation_id, version_ids).await?;
+
+    let updated = match transition {
+        VersionBatchTransition::Reject => sqlx::query_scalar!(
+            "UPDATE metadata_versions \
+             SET status = 'rejected'::metadata_review_status, resolved_by = $1, resolved_at = now() \
+             WHERE manifestation_id = $2 \
+               AND id = ANY($3::uuid[]) \
+               AND status = 'pending'::metadata_review_status \
+             RETURNING id",
+            current_user.user_id,
+            manifestation_id,
+            version_ids,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?,
+        VersionBatchTransition::Reopen => sqlx::query_scalar!(
+            "UPDATE metadata_versions \
+             SET status = 'pending'::metadata_review_status, resolved_by = NULL, resolved_at = NULL \
+             WHERE manifestation_id = $1 \
+               AND id = ANY($2::uuid[]) \
+               AND status = 'rejected'::metadata_review_status \
+             RETURNING id",
+            manifestation_id,
+            version_ids,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?,
+    };
+
+    if updated.len() != version_ids.len() {
+        return Err(AppError::NotFound);
+    }
+
+    commit_metadata_snapshot(current_user, state, tx, manifestation_id, false, selection).await
+}
 
 fn map_field_validation(field: &str, error: AppError) -> AppError {
     match error {
@@ -206,16 +296,8 @@ pub async fn accept_versions(
     version_ids: &[Uuid],
     selection: Option<&SnapshotSelection>,
 ) -> Result<Option<MetadataSnapshot>, AppError> {
-    current_user.require_scope(Scope::Write)?;
-    current_user.require_not_child()?;
-    validate_unique_version_ids(version_ids)?;
-
-    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-
-    lock_sorted_version_reviews(&mut tx, version_ids).await?;
-    let work_id = lock_parents(&mut tx, manifestation_id).await?;
+    let (mut tx, work_id) =
+        begin_version_batch_tx(current_user, state, manifestation_id, version_ids).await?;
 
     let rows = sqlx::query!(
         "SELECT id, field_name, new_value AS \"new_value!\" \
@@ -278,22 +360,15 @@ pub async fn accept_versions(
         }
     }
 
-    if isbn_changed {
-        work::rematch_on_isbn_change(&mut tx, manifestation_id)
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?;
-    }
-
-    let snapshot = match selection {
-        Some(selection) => {
-            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
-        }
-        None => None,
-    };
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    Ok(snapshot)
+    commit_metadata_snapshot(
+        current_user,
+        state,
+        tx,
+        manifestation_id,
+        isbn_changed,
+        selection,
+    )
+    .await
 }
 
 /// Reject 1 to 100 pending metadata versions in one atomic transaction.
@@ -304,46 +379,15 @@ pub async fn reject_versions(
     version_ids: &[Uuid],
     selection: Option<&SnapshotSelection>,
 ) -> Result<Option<MetadataSnapshot>, AppError> {
-    current_user.require_scope(Scope::Write)?;
-    current_user.require_not_child()?;
-    validate_unique_version_ids(version_ids)?;
-
-    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-
-    lock_sorted_version_reviews(&mut tx, version_ids).await?;
-    lock_parents(&mut tx, manifestation_id).await?;
-
-    let updated = sqlx::query_scalar!(
-        "UPDATE metadata_versions \
-         SET status = 'rejected'::metadata_review_status, resolved_by = $1, resolved_at = now() \
-         WHERE manifestation_id = $2 \
-           AND id = ANY($3::uuid[]) \
-           AND status = 'pending'::metadata_review_status \
-         RETURNING id",
-        current_user.user_id,
+    transition_version_batch(
+        current_user,
+        state,
         manifestation_id,
         version_ids,
+        VersionBatchTransition::Reject,
+        selection,
     )
-    .fetch_all(&mut *tx)
     .await
-    .map_err(|e| AppError::Internal(e.into()))?;
-
-    if updated.len() != version_ids.len() {
-        return Err(AppError::NotFound);
-    }
-
-    let snapshot = match selection {
-        Some(selection) => {
-            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
-        }
-        None => None,
-    };
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    Ok(snapshot)
 }
 
 /// Return 1 to 100 rejected metadata versions back to `pending` and clear their resolution metadata.
@@ -354,45 +398,15 @@ pub async fn reopen_versions(
     version_ids: &[Uuid],
     selection: Option<&SnapshotSelection>,
 ) -> Result<Option<MetadataSnapshot>, AppError> {
-    current_user.require_scope(Scope::Write)?;
-    current_user.require_not_child()?;
-    validate_unique_version_ids(version_ids)?;
-
-    let mut tx = db::acquire_with_rls_read_committed(&state.pool, current_user.user_id)
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-
-    lock_sorted_version_reviews(&mut tx, version_ids).await?;
-    lock_parents(&mut tx, manifestation_id).await?;
-
-    let updated = sqlx::query_scalar!(
-        "UPDATE metadata_versions \
-         SET status = 'pending'::metadata_review_status, resolved_by = NULL, resolved_at = NULL \
-         WHERE manifestation_id = $1 \
-           AND id = ANY($2::uuid[]) \
-           AND status = 'rejected'::metadata_review_status \
-         RETURNING id",
+    transition_version_batch(
+        current_user,
+        state,
         manifestation_id,
         version_ids,
+        VersionBatchTransition::Reopen,
+        selection,
     )
-    .fetch_all(&mut *tx)
     .await
-    .map_err(|e| AppError::Internal(e.into()))?;
-
-    if updated.len() != version_ids.len() {
-        return Err(AppError::NotFound);
-    }
-
-    let snapshot = match selection {
-        Some(selection) => {
-            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
-        }
-        None => None,
-    };
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    Ok(snapshot)
 }
 
 async fn apply_revert_target(
@@ -501,22 +515,15 @@ pub async fn revert_fields(
         }
     }
 
-    if isbn_changed {
-        work::rematch_on_isbn_change(&mut tx, manifestation_id)
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?;
-    }
-
-    let snapshot = match selection {
-        Some(selection) => {
-            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
-        }
-        None => None,
-    };
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    Ok(snapshot)
+    commit_metadata_snapshot(
+        current_user,
+        state,
+        tx,
+        manifestation_id,
+        isbn_changed,
+        selection,
+    )
+    .await
 }
 
 const FIXED_LOCKABLE_MATRIX_FIELDS: &[&str] = &[
@@ -615,16 +622,7 @@ pub async fn set_field_locks(
         .map_err(|e| AppError::Internal(e.into()))?;
     }
 
-    let snapshot = match selection {
-        Some(selection) => {
-            Some(project_metadata(current_user, state, &mut tx, manifestation_id, selection).await?)
-        }
-        None => None,
-    };
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(e.into()))?;
-    Ok(snapshot)
+    commit_metadata_snapshot(current_user, state, tx, manifestation_id, false, selection).await
 }
 
 const VERSION_REVIEW_LOCK_NAMESPACE: i32 = 0x4d45_5441;
