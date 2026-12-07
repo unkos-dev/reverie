@@ -145,6 +145,42 @@ pub async fn lock_tx(
     Ok(())
 }
 
+/// Insert multiple locks on the caller's connection in one statement; duplicate locks are ignored.
+///
+/// The caller owns the manifestation visibility check and transaction.
+///
+/// # Errors
+///
+/// Returns a [`sqlx::Error`] if the insert fails.
+pub async fn lock_many_tx(
+    conn: &mut PgConnection,
+    manifestation_id: Uuid,
+    locks: &[(EntityType, &str)],
+    user_id: Uuid,
+) -> sqlx::Result<()> {
+    if locks.is_empty() {
+        return Ok(());
+    }
+    let entity_types: Vec<String> = locks
+        .iter()
+        .map(|(entity_type, _)| entity_type.as_str().to_owned())
+        .collect();
+    let fields: Vec<String> = locks.iter().map(|(_, field)| (*field).to_owned()).collect();
+    sqlx::query!(
+        "INSERT INTO field_locks (manifestation_id, entity_type, field_name, locked_by) \
+         SELECT $1, u.entity_type, u.field_name, $4 \
+         FROM UNNEST($2::text[], $3::text[]) AS u(entity_type, field_name) \
+         ON CONFLICT (manifestation_id, entity_type, field_name) DO NOTHING",
+        manifestation_id,
+        &entity_types,
+        &fields,
+        user_id,
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// Remove a lock on the caller's connection, returning whether a row was deleted.
 ///
 /// The caller owns the manifestation visibility check and transaction.

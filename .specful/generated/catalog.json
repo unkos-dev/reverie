@@ -994,7 +994,8 @@
         "REV-REQ-0056",
         "REV-REQ-0072",
         "REV-REQ-0073",
-        "REV-REQ-0102"
+        "REV-REQ-0102",
+        "REV-REQ-0103"
       ],
       "title": "Metadata review and editing"
     },
@@ -2003,6 +2004,12 @@
       "kind": "req",
       "path": "docs/specs/metadata/requirements/0102-canonical-title-and-language-admission-preserves-epub-requirements.md",
       "title": "Canonical title and language admission preserves EPUB requirements"
+    },
+    {
+      "id": "REV-REQ-0103",
+      "kind": "req",
+      "path": "docs/specs/metadata/requirements/0103-a-source-value-is-never-shown-as-the-same-as-the-current-value-when-it-is-not.md",
+      "title": "A source value is never shown as the same as the current value when it is not"
     }
   ]
 }

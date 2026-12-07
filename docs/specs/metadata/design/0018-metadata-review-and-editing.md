@@ -10,6 +10,7 @@ satisfies:
   - "REV-REQ-0072"
   - "REV-REQ-0073"
   - "REV-REQ-0102"
+  - "REV-REQ-0103"
 governed-by:
   - "REV-ADR-0067"
 ---
@@ -23,13 +24,14 @@ and external-identifier editing, and the Book page's edit sheet and Metadata tab
 
 ## Purpose and boundaries
 
-This subject owns canonical operations in `backend/src/services/metadata/editing.rs`, with HTTP adapters in
-`backend/src/routes/metadata.rs`: the review-queue reads (`GET /api/v1/manifestations/{id}/metadata`,
-`GET /api/v1/works/{id}/metadata`), the accept, reject, revert, lock and unlock routes, the matched `GET`/`PATCH` pair
-at `/api/v1/books/{id}/metadata` that an operator edits through, the field-dispatch helpers those routes share
-(`apply_version`, `clear_field`, `apply_contributors_patch`, `apply_vocabulary_patch`, `apply_identifier_patch(es)`,
-`insert_manual_version`), and the client surface that drives them: `frontend/src/api/metadata.ts`, the metadata- and
-identifier-editing exports of `frontend/src/api/books.ts`, and
+This subject owns canonical operations in `backend/src/services/metadata/editing.rs`, server-side source comparison in
+`backend/src/services/metadata/comparison.rs`, and HTTP adapters in `backend/src/routes/metadata.rs`: the review-queue
+reads (`GET /api/v1/manifestations/{id}/metadata`, `GET /api/v1/works/{id}/metadata`), the singular and batch review,
+revert and lock operations (`accept`, `reject`, `reopen`, `revert`, `lock`, `unlock`, and `set_field_locks`), the
+matched `GET`/`PATCH` pair at `/api/v1/books/{id}/metadata` that an operator edits through, the field-dispatch helpers
+those routes share (`apply_version`, `clear_field`, `apply_contributors_patch`, `apply_vocabulary_patch`,
+`apply_identifier_patch(es)`, `insert_manual_version`, `canonical_field`), and the client surface that drives them:
+`frontend/src/api/metadata.ts`, the metadata- and identifier-editing exports of `frontend/src/api/books.ts`, and
 `frontend/src/pages/book/{EditMetadataDialog,VersionsTab}.tsx`, and the Library table's lock toggles and draft links
 (`frontend/src/pages/library/table/{cells.tsx,useCellEdit.ts}`). It owns the `metadata_versions` journal's promotion
 mechanism (canonical pointers, junction `source_version_id`s) and the manual-edit and resolution write paths onto it
@@ -98,13 +100,15 @@ since that handler belongs to the book detail subject. The Library table's cell 
   `upsert_{work,manifestation}_identifier` / `delete_{work,manifestation}_identifier`
   (`backend/src/models/external_identifier.rs`), called from this subject's `apply_version` and `clear_field`
   `identifiers.*` arms and also called directly by the enrichment orchestrator, which upserts the same rows itself.
-- `metadata_versions` rows: this subject writes it two ways, `insert_manual_version` inserts or updates a row for every
-  manual edit (PATCH set or clear, on any field family), and `reject_manifestation` updates a row's `status` to
-  `rejected`. The enrichment orchestrator is a further writer, inserting the proposed rows this subject's
-  `accept_manifestation` reads and promotes without inserting a row of its own.
-- `field_locks` rows: written only by `lock_field`/`unlock_field`, through `field_lock::{lock_tx,unlock_tx}`. The
-  enrichment orchestrator reads this table, via `field_lock::is_locked_tx`, to produce the flag computed in advance that
-  its automatic-apply decision consumes; neither the orchestrator nor the decision itself writes it.
+- `metadata_versions` rows: this subject writes them when `insert_manual_version` inserts or updates a row for a manual
+  edit (PATCH set or clear on any field family), when `reject_manifestation` or `reject_versions` marks pending rows
+  `rejected` with resolver metadata, and when `reopen_versions` returns rejected rows to `pending` and clears
+  `resolved_by` and `resolved_at`. The enrichment orchestrator is a further writer, inserting the proposed rows this
+  subject's `accept_manifestation` and `accept_versions` read and promote without inserting rows of their own.
+- `field_locks` rows: written by `lock_field`/`unlock_field` and `set_field_locks` through
+  `field_lock::{lock_tx,unlock_tx}` and whole-manifestation unlock deletes. The enrichment orchestrator reads this
+  table, via `field_lock::is_locked_tx`, to produce the flag computed in advance that its automatic-apply decision
+  consumes; neither the orchestrator nor the decision itself writes it.
 - `writeback_jobs`: insert-only from this subject, via `enqueue_writeback`, once per pointer-move inside the same
   transaction as the move. The Design "Writeback pipeline" owns every other writer and every reader of this table.
 - The manifestation's `enrichment_status`, `enrichment_rerun_requested`, `enrichment_attempt_count`,
@@ -161,8 +165,23 @@ cursors, with no universal snapshot ceiling.
   response, pairing them with owner identities and revisions. A save compares its baseline under the parent locks
   against `metadata_revision(...).etag()`, which reads the same owner identities and revisions, so
   `MetadataRevision::etag` produces the same validator for GET, the locked comparison and the confirmed response.
-- `lockable_field_scope` accepts the fields `apply_version` can write and returns their scope. Lock and unlock derive
-  the stored scope from it, and `reader::locked_fields` reports only rows whose stored scope matches.
+- `lockable_field_scope` accepts the fields `apply_version` can write and returns their scope. `canonical_field` maps
+  `"subjects"` onto `"tags"` before lock checks (`require_unlocked_fields`), `lockable_field_scope` resolution,
+  `apply_version`, `clear_field`, and comparison, while vocabulary validation errors report the version's own field name
+  (`subjects`). `lock_field` and `unlock_field` derive stored scope from `lockable_field_scope`, `set_field_locks` locks
+  all fixed lockable matrix fields plus present `identifiers.*` fields or deletes all locks for that manifestation, and
+  `reader::locked_fields` reports only rows whose stored scope matches.
+- `comparison::compare` in `backend/src/services/metadata/comparison.rs` compares a source proposal value against the
+  edition's canonical value and returns `Same`, `Different`, or `LessPrecise` under exact field rules: Unicode NFC and
+  whitespace-run collapsing plus end trimming (without stripping markup tags), ordered exact comparison for
+  contributors, calendar-date prefixes that ignore time of day (`Same` when the calendar parts match, `LessPrecise` when
+  strictly coarser and matching, otherwise `Different`), ISBN-13 digit equality, integer page equality, RFC 5646
+  conventional-case language equality, and case-insensitive set equality for `subjects` against `tags`.
+- `accept_versions`, `reject_versions`, `reopen_versions`, `revert_fields`, and `set_field_locks` execute one
+  all-or-nothing transaction per request. Batch operations validate `1..=100` unique entries, acquire sorted per-version
+  advisory locks before locking the `manifestations` and `works` rows once, verify all field locks through
+  `canonical_field` before writing, apply versions in caller order, invoke `work::rematch_on_isbn_change` at most once
+  when any ISBN field changes, and roll back completely if any element fails.
 - The Book page reads its tab from `?tab=`. Overview omits the parameter and Metadata uses `?tab=versions`. Selecting a
   tab replaces the current history entry. The route loader starts `VersionsTabQuery` for a direct Metadata URL.
   Otherwise the tab selection handler starts it with `useQueryLoader`. The loader does not run again when only the
@@ -196,9 +215,20 @@ cursors, with no universal snapshot ceiling.
   count. The HTTP book-detail representation uses `load_pending_versions` and its `MAX_PENDING_VERSIONS` bound of 200.
 - Each field group's section carries the id `field-<field path>`. A group whose id matches the location hash scrolls
   itself into view once it renders, below the sticky application bar.
-- `MetadataVersions.pendingFields` counts the same eligible pending rows by field path, from the same batched query as
-  `pendingCount`. The Library table reads it with `Manifestation.lockedFields` through `LibraryTable_cell`. Both resolve
-  through request DataLoaders, so a page of rows costs one lock query and one pending query, never one per row.
+- `MetadataVersions.pendingFields` counts the same eligible pending rows as `pendingCount`. Both values come from
+  `version_set_from_sources` (through `reader::versions`), which calls `reader::source_values` and counts only each
+  enabled API source's latest `status = 'pending'` row per field whose `comparison` is `Different` or `LessPrecise`. The
+  Library table reads `pendingFields` with `Manifestation.lockedFields` through `LibraryTable_cell` in one batched
+  RequestLoader pass per page.
+- `Manifestation.metadataSources` (`reader::source_values`) loads canonical edition values (scalars, contributors,
+  vocabularies, and external identifiers) in one RLS snapshot transaction alongside the latest `metadata_versions` row
+  per `(manifestation, source, field_name)` across enabled `kind = 'api'` sources (excluding `cover_url` and JSON
+  `null`) at either review status, pairs each row with `comparison::compare`, sets source header `matchType` and
+  `confidenceScore` from the source's most recent returned row, orders sources as `openlibrary`, `googlebooks`,
+  `hardcover`, then alphabetically, and short-circuits to an empty list before querying for child callers.
+- `Manifestation.currentMetadataVersions` (`reader::current_version_ids`) returns each field's current canonical pointer
+  (`*_version_id`, unanimous non-null `source_version_id` across junction rows, or external identifier
+  `source_version_id`), and returns an empty list before querying for child callers.
 
 ## Interfaces and dependencies
 
@@ -210,8 +240,14 @@ cursors, with no universal snapshot ceiling.
   scope, `require_not_child`. `entity_type` must equal the field's scope. The GraphQL `lockMetadataField` and
   `unlockMetadataField` inputs carry only `id` and `fieldName`.
 - `Manifestation.lockedFields` returns the field paths of a visible manifestation's enforced locks.
-  `MetadataVersions.pendingFields` returns `{ fieldName, count }` for each field with eligible pending drafts, in
-  field-path order, and is empty for a child account.
+  `MetadataVersions.pendingFields` returns `{ fieldName, count }` for each field with undecided source proposals
+  (`pending` and not `SAME`), in field-path order, and is empty for a child account. `Manifestation.metadataSources`
+  returns latest API source rows and comparisons (`MetadataComparison`), and `Manifestation.currentMetadataVersions`
+  returns `{ fieldName, versionId }` pointers. Both return empty lists for a child account.
+- Batch and review GraphQL mutations (`acceptMetadataVersions`, `rejectMetadataVersions`, `reopenMetadataVersions`,
+  `revertMetadataFields`, `setMetadataFieldLocks`): `WriteScope` and `require_not_child`, returning `manifestation` with
+  look-ahead `metadata` selection. `setMetadataFieldLocks` locks all lockable matrix fields plus present `identifiers.*`
+  fields (excluding `cover` and `series`) or clears every lock for the manifestation.
 - `GET /api/v1/books/{id}/metadata` (`read` scope) / `PATCH /api/v1/books/{id}/metadata` (`UpdateMetadataFields` in,
   `UpdateMetadataResponse` out, `write` scope): the matched editable-metadata pair; `PATCH` additionally requires an
   `If-Match` header whose grammar and status contract belong to "Conditional requests and optimistic concurrency".
@@ -256,9 +292,12 @@ clear the submission reference without recomputing the insertion key.
 
 Manual edits, acceptance and reversion validate title and language before canonical promotion through the shared
 metadata admission functions. A supplied title empty after stripping ASCII whitespace is refused. Explicit title and
-language clears are refused. Language must be a string accepted by `oxilangtag` 0.1.6 `LanguageTag::parse`, which checks
-RFC 5646 syntax without registry validation. A refusal rolls back canonical values, journal entries and scheduled
-writeback work. Raw file and provider observations can remain in the journal without promotion.
+language clears are refused. Language must be a string accepted by `oxilangtag` 0.1.6
+`LanguageTag::parse_and_normalize`, which checks RFC 5646 syntax without registry validation and places an admitted tag
+in RFC 5646 conventional case via `normalise_language`. Canonical writes in `apply_version`, ingestion
+(`work::upgrade_stub`), and enrichment (`orchestrator::apply_field`) store the normalised tag, while raw file, provider,
+and manual observations stay unchanged in `metadata_versions`. A refusal rolls back canonical values, journal entries
+and scheduled writeback work. Raw file and provider observations can remain in the journal without promotion.
 
 `pub_date` is nullable bibliographic text. PATCH, accept and revert validate through the shared publication-date
 validator before canonical writes. Reads preserve the accepted precision and spelling. An omitted PATCH key retains its
@@ -405,9 +444,17 @@ table's single inline notice through `useCellEdit`.
 
 ## Failure and recovery
 
-- `AppError::FieldLocked` (`409`) reports canonical keys in `locked_fields` when the target edition protects any touched
-  field. The entire request is refused before journal, canonical or writeback mutation. PATCH preconditions are checked
-  first; Accept requires an eligible pending version, and Reject is permitted.
+- `AppError::FieldLocked` (`409` or `FieldsLocked`) reports canonical keys in `locked_fields` when the target edition
+  protects any touched field (including a `tags` lock blocking a `subjects` proposal). The entire singular or batch
+  request is refused before journal, canonical or writeback mutation. PATCH preconditions are checked first; Accept
+  requires an eligible pending version, and Reject and Reopen are permitted on locked fields.
+- Batch mutation bounds and atomic rollback: `accept_versions`, `reject_versions`, `reopen_versions`, and
+  `revert_fields` require `1..=100` unique IDs or distinct canonical fields, returning `AppError::Validation`
+  (`validation` error or `MetadataInvalid`) on bad counts or duplicates. Missing versions, sibling mismatches, or
+  versions in the wrong review state (`rejected` passed to accept or reject; `pending` passed to reopen) fail the entire
+  transaction with `AppError::NotFound`. Any `apply_version` or `clear_field` validation failure mid-batch (such as a
+  `subjects` list exceeding 50 terms after an earlier field succeeded) maps to `MetadataInvalid` keyed by the version's
+  field name and rolls back every canonical, pointer, and writeback change in that transaction.
 - `AppError::IfMatchRequired` (`428`) when `PATCH /api/v1/books/{id}/metadata` carries no `If-Match`; a malformed or
   policy-refused header (wildcard, weak tag, tag list, repeated header) is `AppError::MalformedHeader` (`400`); a
   non-matching tag is `AppError::IfMatchMismatch` (`412`, carrying the current tag). All three are evaluated before

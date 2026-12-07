@@ -159,9 +159,11 @@ cause. A shared failure that retains only stored text publishes `unspecified` un
 
 `work::upgrade_stub` validates title and language before canonical promotion. It refuses ASCII-blank supplied titles;
 the absent-title fallback stores `Unknown` without promoting a blank observation. Language uses the shared metadata
-admission parser, `oxilangtag` 0.1.6 `LanguageTag::parse`, for RFC 5646 syntax without registry validation. A malformed
-observed language remains in the raw journal while the canonical language and its version pointer remain absent. No
-replacement language is invented, and absent file metadata remains a conformance defect.
+admission parser, `oxilangtag` 0.1.6 `LanguageTag::parse_and_normalize`, for RFC 5646 syntax without registry validation
+and stores admitted tags in RFC 5646 conventional case via `normalise_language`, while the `opf` journal observation
+retains the raw value. A malformed observed language remains in the raw journal while the canonical language and its
+version pointer remain absent. No replacement language is invented, and absent file metadata remains a conformance
+defect.
 
 Selected non-empty EPUB publication text reaches the existing `opf` journal observation before conversion. In
 `commit_ingest_outcome`, the shared pure publication-date validator runs locally before the initial manifestation

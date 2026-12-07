@@ -1676,6 +1676,7 @@ CREATE TABLE public.user_preferences (
     view public.library_view,
     sort_stack text,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    highlight_metadata_changes boolean,
     CONSTRAINT user_preferences_hidden_columns_bounded CHECK ((array_length(hidden_columns, 1) <= 64)),
     CONSTRAINT user_preferences_sort_stack_shape CHECK ((sort_stack ~ '^-?[a-z0-9_]+(,-?[a-z0-9_]+){0,2}$'::text)),
     CONSTRAINT user_preferences_updated_at_ts_decode_range CHECK (((updated_at >= '0001-01-01 00:00:00+00'::timestamp with time zone) AND (updated_at < '10000-01-01 00:00:00+00'::timestamp with time zone)))

@@ -1,8 +1,10 @@
 use super::id::Kind as _;
 use super::loaders::{ReaderLoader, RequestLoader, batch_error};
 use crate::error::AppError;
-use crate::services::metadata::editing::lockable_field_scope;
-use crate::services::reader::{self, VersionSet};
+use crate::models::library::MetadataVersionRow;
+use crate::services::metadata::comparison::Comparison;
+use crate::services::metadata::editing::{canonical_field, lockable_field_scope};
+use crate::services::reader::{self, CurrentFieldVersion, MetadataSourceGroup, VersionSet};
 use async_graphql::dataloader::Loader;
 use async_graphql::{ComplexObject, Context, ID, SimpleObject, Union};
 use std::collections::HashMap;
@@ -13,6 +15,10 @@ use uuid::Uuid;
 struct VersionsKey(Uuid);
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 struct CanonicalKey(Uuid);
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+struct SourceValuesKey(Uuid);
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+struct CurrentVersionsKey(Uuid);
 
 impl Loader<VersionsKey> for ReaderLoader {
     type Value = Arc<VersionSet>;
@@ -60,6 +66,44 @@ impl Loader<reader::PendingKey> for ReaderLoader {
     ) -> Result<HashMap<reader::PendingKey, Self::Value>, Self::Error> {
         reader::pending_pages(&self.user, &self.state, keys)
             .await
+            .map_err(Arc::new)
+    }
+}
+
+impl Loader<SourceValuesKey> for ReaderLoader {
+    type Value = Arc<Vec<MetadataSourceGroup>>;
+    type Error = Arc<AppError>;
+    async fn load(
+        &self,
+        keys: &[SourceValuesKey],
+    ) -> Result<HashMap<SourceValuesKey, Self::Value>, Self::Error> {
+        let ids: Vec<_> = keys.iter().map(|key| key.0).collect();
+        reader::source_values(&self.user, &self.state, &ids)
+            .await
+            .map(|rows| {
+                rows.into_iter()
+                    .map(|(id, row)| (SourceValuesKey(id), Arc::new(row)))
+                    .collect()
+            })
+            .map_err(Arc::new)
+    }
+}
+
+impl Loader<CurrentVersionsKey> for ReaderLoader {
+    type Value = Arc<Vec<CurrentFieldVersion>>;
+    type Error = Arc<AppError>;
+    async fn load(
+        &self,
+        keys: &[CurrentVersionsKey],
+    ) -> Result<HashMap<CurrentVersionsKey, Self::Value>, Self::Error> {
+        let ids: Vec<_> = keys.iter().map(|key| key.0).collect();
+        reader::current_version_ids(&self.user, &self.state, &ids)
+            .await
+            .map(|rows| {
+                rows.into_iter()
+                    .map(|(id, row)| (CurrentVersionsKey(id), Arc::new(row)))
+                    .collect()
+            })
             .map_err(Arc::new)
     }
 }
@@ -120,19 +164,7 @@ impl MetadataVersions {
         for (cursor, row) in page.edges {
             connection.edges.push(async_graphql::connection::Edge::new(
                 cursor,
-                MetadataVersion {
-                    id: super::id::MetadataVersion::encode(row.id),
-                    new_value: MetadataProposalValue::from_json(&row.field_name, row.new_value)
-                        .map_err(super::safe_error)?,
-                    field_lockable: lockable_field_scope(&row.field_name).is_ok(),
-                    field_name: row.field_name,
-                    source: row.source,
-                    status: MetadataVersionStatus::try_from(row.status.as_str())
-                        .map_err(super::safe_error)?,
-                    confidence_score: f64::from(row.confidence_score),
-                    match_type: row.match_type,
-                    observation_count: row.observation_count,
-                },
+                MetadataVersion::from_row(row).map_err(super::safe_error)?,
             ));
         }
         Ok(connection)
@@ -144,7 +176,7 @@ struct PendingField {
     count: i32,
 }
 #[derive(SimpleObject)]
-struct MetadataVersion {
+pub(super) struct MetadataVersion {
     id: ID,
     field_name: String,
     /// Whether the proposal's field supports locks.
@@ -155,6 +187,69 @@ struct MetadataVersion {
     confidence_score: f64,
     match_type: String,
     observation_count: i32,
+}
+
+impl MetadataVersion {
+    fn from_row(row: MetadataVersionRow) -> Result<Self, AppError> {
+        Ok(Self {
+            id: super::id::MetadataVersion::encode(row.id),
+            new_value: MetadataProposalValue::from_json(&row.field_name, row.new_value)?,
+            field_lockable: lockable_field_scope(canonical_field(&row.field_name)).is_ok(),
+            field_name: row.field_name,
+            source: row.source,
+            status: MetadataVersionStatus::try_from(row.status.as_str())?,
+            confidence_score: f64::from(row.confidence_score),
+            match_type: row.match_type,
+            observation_count: row.observation_count,
+        })
+    }
+}
+
+output_enum!(MetadataComparison {
+    Same => "SAME",
+    Different => "DIFFERENT",
+    LessPrecise => "LESS_PRECISE",
+});
+
+impl From<Comparison> for MetadataComparison {
+    fn from(value: Comparison) -> Self {
+        match value {
+            Comparison::Same => Self::Same,
+            Comparison::Different => Self::Different,
+            Comparison::LessPrecise => Self::LessPrecise,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub(super) struct MetadataSourceValue {
+    version: MetadataVersion,
+    comparison: MetadataComparison,
+}
+
+#[derive(SimpleObject)]
+#[graphql(complex)]
+pub(super) struct MetadataSource {
+    id: String,
+    name: String,
+    match_type: String,
+    confidence_score: f64,
+    #[graphql(skip)]
+    values: Vec<MetadataSourceValue>,
+}
+
+#[ComplexObject]
+impl MetadataSource {
+    #[graphql(complexity = "super::complexity::metadata_fields(child_complexity)?")]
+    async fn values(&self) -> &[MetadataSourceValue] {
+        &self.values
+    }
+}
+
+#[derive(SimpleObject)]
+pub(super) struct MetadataFieldVersion {
+    field_name: String,
+    version_id: Option<ID>,
 }
 
 output_enum!(MetadataVersionStatus { Pending => "PENDING", Rejected => "REJECTED" });
@@ -291,4 +386,58 @@ pub(super) async fn resolve(
         parent,
         record,
     })
+}
+
+pub(super) async fn resolve_sources(
+    ctx: &Context<'_>,
+    parent: Uuid,
+) -> async_graphql::Result<Vec<MetadataSource>> {
+    let groups = ctx
+        .data::<RequestLoader>()?
+        .load_one(SourceValuesKey(parent))
+        .await
+        .map_err(|error| batch_error(&error))?
+        .ok_or_else(|| super::safe_error(AppError::NotFound))?;
+    groups
+        .iter()
+        .map(|group| {
+            let values = group
+                .values
+                .iter()
+                .map(|entry| {
+                    Ok(MetadataSourceValue {
+                        version: MetadataVersion::from_row(entry.version.clone())
+                            .map_err(super::safe_error)?,
+                        comparison: entry.comparison.into(),
+                    })
+                })
+                .collect::<async_graphql::Result<Vec<_>>>()?;
+            Ok(MetadataSource {
+                id: group.id.clone(),
+                name: group.name.clone(),
+                match_type: group.match_type.clone(),
+                confidence_score: group.confidence_score,
+                values,
+            })
+        })
+        .collect()
+}
+
+pub(super) async fn resolve_current_versions(
+    ctx: &Context<'_>,
+    parent: Uuid,
+) -> async_graphql::Result<Vec<MetadataFieldVersion>> {
+    let fields = ctx
+        .data::<RequestLoader>()?
+        .load_one(CurrentVersionsKey(parent))
+        .await
+        .map_err(|error| batch_error(&error))?
+        .ok_or_else(|| super::safe_error(AppError::NotFound))?;
+    Ok(fields
+        .iter()
+        .map(|entry| MetadataFieldVersion {
+            field_name: entry.field_name.clone(),
+            version_id: entry.version_id.map(super::id::MetadataVersion::encode),
+        })
+        .collect())
 }

@@ -1291,7 +1291,10 @@ async fn apply_field(
             Ok(true)
         }
         "language" => {
-            let Some(v) = json_as_string(&value) else {
+            let Some(v) = json_as_string(&value)
+                .as_deref()
+                .and_then(crate::services::metadata::normalise_language)
+            else {
                 tracing::warn!(field = %field, raw = %value, "non-string canonical value; skipping apply");
                 return Ok(false);
             };
@@ -2267,13 +2270,14 @@ mod tests {
 
     #[sqlx::test(migrations = "./migrations")]
     async fn apply_canonical_batch_required_text_admission(pool: PgPool) {
-        // REV-REQ-0102 criteria 2 and 4; REV-REQ-0052 criterion 1.
+        // REV-REQ-0102 criteria 2, 4 and 5; REV-REQ-0052 criterion 1.
         let ing = ingestion_pool_for(&pool).await;
-        for (index, (field, raw, admitted)) in [
-            ("title", json!(" \t\n\u{000c}\r"), false),
-            ("language", json!("en_US"), false),
-            ("language", json!(17), false),
-            ("language", json!("English"), true),
+        for (index, (field, raw, expected)) in [
+            ("title", json!(" \t\n\u{000c}\r"), None),
+            ("language", json!("en_US"), None),
+            ("language", json!(17), None),
+            ("language", json!("English"), Some("english")),
+            ("language", json!("en-au"), Some("en-AU")),
         ]
         .into_iter()
         .enumerate()
@@ -2310,11 +2314,12 @@ mod tests {
                 .await
                 .unwrap();
             tx.commit().await.unwrap();
+            let admitted = expected.is_some();
             assert_eq!(outcome.applied, usize::from(admitted));
             let canonical = sqlx::query!("SELECT title, title_version_id, language, language_version_id FROM works WHERE id = $1", work_id).fetch_one(&ing).await.unwrap();
             assert_eq!(canonical.title, "");
             assert!(canonical.title_version_id.is_none());
-            assert_eq!(canonical.language.as_deref(), admitted.then_some("English"));
+            assert_eq!(canonical.language.as_deref(), expected);
             assert_eq!(canonical.language_version_id, admitted.then_some(version));
             let recorded = sqlx::query_scalar!(
                 "SELECT new_value FROM metadata_versions WHERE id = $1",

@@ -310,6 +310,22 @@ impl Manifestation {
     ) -> async_graphql::Result<super::versions::MetadataVersions> {
         super::versions::resolve(ctx, self.record.detail.id).await
     }
+    /// Latest API source proposals per field with server-computed comparisons against canonical values.
+    #[graphql(complexity = "super::complexity::metadata_sources(child_complexity)?")]
+    async fn metadata_sources(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<super::versions::MetadataSource>> {
+        super::versions::resolve_sources(ctx, self.record.detail.id).await
+    }
+    /// Current canonical `metadata_versions` pointer for each metadata field on this edition.
+    #[graphql(complexity = "super::complexity::metadata_fields(child_complexity)?")]
+    async fn current_metadata_versions(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<super::versions::MetadataFieldVersion>> {
+        super::versions::resolve_current_versions(ctx, self.record.detail.id).await
+    }
     /// Fields whose lock blocks manual saves and automated enrichment, by metadata field path.
     async fn locked_fields(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<String>> {
         Ok(ctx

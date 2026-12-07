@@ -43,9 +43,10 @@ data every other account relies on.
   `backend/src/routes/metadata.rs`.
 - A child account's request to trigger an enrichment re-run answers 403 and leaves the manifestation's enrichment status
   and attempt count unchanged. Checked by `trigger_admin_resets_enrichment_state` in `backend/src/routes/enrichment.rs`.
-- A child's GraphQL `updateMetadata`, `refreshMetadata`, `acceptMetadataVersion`, `rejectMetadataVersion`,
-  `revertMetadataField`, `lockMetadataField` and `unlockMetadataField` each produce an error with the `forbidden` code.
-  Checked by `graphql_request_boundary` in `backend/src/graphql/mod.rs`.
+- A child's GraphQL `updateMetadata`, `refreshMetadata`, `acceptMetadataVersion`, `acceptMetadataVersions`,
+  `rejectMetadataVersion`, `rejectMetadataVersions`, `reopenMetadataVersions`, `revertMetadataField`,
+  `revertMetadataFields`, `lockMetadataField`, `unlockMetadataField` and `setMetadataFieldLocks` each produce an error
+  with the `forbidden` code. Checked by `graphql_request_boundary` in `backend/src/graphql/mod.rs`.
 - The refusals hold for a credential that carries write scope: every child request in the tests above uses a child
   credential that carries write scope.
 - An adult is not refused by this check. A non-administrator adult succeeds at accept, reject, revert, lock and unlock,

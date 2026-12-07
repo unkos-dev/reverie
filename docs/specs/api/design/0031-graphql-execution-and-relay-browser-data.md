@@ -233,18 +233,23 @@ shelf-list bound. A zero-size connection costs one. Checked arithmetic refuses o
 
 Both policies refuse an operation whose cost exceeds the complexity limit of 200,000 or whose depth exceeds 12.
 async-graphql excludes `__typename` from these counts. Axum's default 2 MiB JSON-body limit applies to the request body.
+`Manifestation.metadataSources` weights by its bound of 10 sources, `MetadataSource.values` weights by 32 fields, and
+`Manifestation.currentMetadataVersions` weights by 32 fields.
 
-`versions.rs` resolves only a selected Manifestation `versions` field. The pending count is exact across all eligible
-rows, and `pendingFields` counts the same rows by field path from the same query. `Manifestation.lockedFields` loads a
-page's enforced locks in one caller-scoped query that joins visible manifestations. The pending connection orders
-`last_seen_at DESC, id DESC`, with a parent-bound cursor, a per-parent SQL window and PageInfo derived from exact count
-and bounded probes. Scalar and junction canonical pointers and JSON-null audit rows are excluded. No overall row cap
-hides the remainder. HTTP detail caps its pending payload at 200 rows. Children return an empty result before any
-proposal count or value query, including typed, Node and nested reads. Accepted counts use canonical state only. Basic
-detail selects the pending count without reading a proposal page. Selecting the count and pending page uses two batched
-operations, each with canonical scalar, junction and pending SQL, independent of parent count. The proposal value union
-represents text, signed integers, lists of strings, imported series with their optional position, and lists of
-contributors with names and optional role codes.
+`versions.rs` resolves `versions`, `metadataSources`, and `currentMetadataVersions` only when selected on
+`Manifestation`. `pendingCount` and `pendingFields` come from `reader::versions` (`version_set_from_sources`), which
+calls `reader::source_values` and counts only each enabled `kind = 'api'` source's latest `status = 'pending'` row per
+field whose `comparison` is `DIFFERENT` or `LESS_PRECISE`. `Manifestation.lockedFields` loads a page's enforced locks in
+one caller-scoped query that joins visible manifestations. `Manifestation.metadataSources` returns latest per-field rows
+across enabled API sources (`cover_url` and JSON `null` excluded) in fixed order (`openlibrary`, `googlebooks`,
+`hardcover`, then alphabetical) paired with `MetadataComparison`, and `Manifestation.currentMetadataVersions` returns
+current canonical version pointers. All review-queue reads return empty results for child callers before running
+proposal or pointer SQL. The `pending` connection orders `last_seen_at DESC, id DESC`, with a parent-bound cursor, a
+per-parent SQL window, and `PageInfo` excluding promoted canonical pointers and JSON-null audit rows. Basic detail and
+Library table reads query `versions { pendingCount pendingFields }` in one batched `source_values` load per page. The
+HTTP book-detail payload continues to read up to 200 pending rows directly. Accepted counts use canonical state only.
+The proposal value union represents text, signed integers, lists of strings, imported series with their optional
+position, and lists of contributors with names and optional role codes.
 
 `mutations.rs` calls the shared metadata editing, reading and shelf operations. Typed patches preserve absent and null
 values. Metadata and reading saves take a non-null baseline in their input. Review and shelf mutations take no baseline.
@@ -265,13 +270,19 @@ carries a success member named for the event and any expected refusals.
 | `removeShelfItem` | `ShelfItemRemoved`: `shelf`, `deletedManifestationId` | `NotFound` |
 | `updateMetadata` | `MetadataSaved`: `manifestation` | `StaleBaseline`, `MetadataInvalid`, `FieldsLocked`, `NotFound` |
 | `acceptMetadataVersion` | `MetadataVersionAccepted`: `manifestation` | `FieldsLocked`, `MetadataInvalid`, `NotFound` |
+| `acceptMetadataVersions` | `MetadataVersionsAccepted`: `manifestation` | `FieldsLocked`, `MetadataInvalid`, `NotFound` |
 | `rejectMetadataVersion` | `MetadataVersionRejected`: `manifestation` | `NotFound` |
+| `rejectMetadataVersions` | `MetadataVersionsRejected`: `manifestation` | `NotFound` |
+| `reopenMetadataVersions` | `MetadataVersionsReopened`: `manifestation` | `NotFound` |
 | `revertMetadataField` | `MetadataFieldReverted`: `manifestation` | `FieldsLocked`, `MetadataInvalid`, `NotFound` |
+| `revertMetadataFields` | `MetadataFieldsReverted`: `manifestation` | `FieldsLocked`, `MetadataInvalid`, `NotFound` |
 | `lockMetadataField` | `MetadataFieldLockAdded`: `manifestation` | `MetadataInvalid`, `NotFound` |
 | `unlockMetadataField` | `MetadataFieldLockRemoved`: `manifestation` | `MetadataInvalid`, `NotFound` |
+| `setMetadataFieldLocks` | `MetadataFieldLocksSet`: `manifestation` | `NotFound` |
 | `updateReadingState` | `ReadingStateUpdated`: `manifestation` | `StaleBaseline`, `MetadataInvalid`, `NotFound` |
 | `refreshMetadata` | `MetadataRefreshQueued`: `manifestationId` | `NotFound` |
 | `updateLibraryPreferences` | `LibraryPreferencesUpdated`: `viewer` | `LibraryPreferencesInvalid` |
+| `updateMetadataReviewPreferences` | `MetadataReviewPreferencesUpdated`: `viewer` | None |
 | `updateThemePreference` | `ThemePreferenceUpdated`: `viewer` | None |
 | `requestEmailVerification` | `EmailVerificationRequested`: `viewer` | `MailUnavailable`, `EmailVerificationRefused` |
 | `changeOwnPassword` | `PasswordChanged`: `changed` | `PasswordChangeRefused`, `AuthBusy` |
@@ -369,6 +380,9 @@ Book form and review operations live beside their components. Success payloads s
 fragments. Saves, Accept and Clear also publish the selected opening revision for the next edit. Library writes keep
 their existing table-editing owner.
 
+`Viewer.metadataReviewPreferences` reads and `updateMetadataReviewPreferences` updates the caller's own
+`user_preferences.highlight_metadata_changes` flag through `services::preferences`, returning `false` when stored as
+`NULL`. Both require only read or write scope and allow child accounts because each caller writes only their own row.
 `Viewer.libraryPreferences` and `updateLibraryPreferences` share the canonical preference service with HTTP. Density,
 view and column names are enums, and each sort stack is a list of `LibrarySortLevel` values. Output omits a stored
 column key outside `LibraryColumn`, and storage keeps it. An input changes only the groups it names, and `null` resets

@@ -14,6 +14,7 @@
 - [REV-REQ-0073](requirements/0073-canonical-isbn-formats-remain-independent.md): Canonical ISBN formats remain independent
 - [REV-REQ-0078](requirements/0078-a-timed-out-enrichment-run-releases-its-claim-safely.md): A timed-out enrichment run releases its claim safely
 - [REV-REQ-0102](requirements/0102-canonical-title-and-language-admission-preserves-epub-requirements.md): Canonical title and language admission preserves EPUB requirements
+- [REV-REQ-0103](requirements/0103-a-source-value-is-never-shown-as-the-same-as-the-current-value-when-it-is-not.md): A source value is never shown as the same as the current value when it is not
 
 ## Designs
 

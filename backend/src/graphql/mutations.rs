@@ -186,6 +186,34 @@ enum UpdateLibraryPreferencesResult {
     LibraryPreferencesInvalid(LibraryPreferencesInvalid),
 }
 
+#[derive(SimpleObject)]
+pub(super) struct MetadataReviewPreferences {
+    highlight_changes: bool,
+}
+
+impl From<crate::services::preferences::MetadataReviewPreferences> for MetadataReviewPreferences {
+    fn from(value: crate::services::preferences::MetadataReviewPreferences) -> Self {
+        Self {
+            highlight_changes: value.highlight_changes,
+        }
+    }
+}
+
+#[derive(InputObject)]
+struct UpdateMetadataReviewPreferencesInput {
+    highlight_changes: bool,
+}
+
+#[derive(SimpleObject)]
+struct MetadataReviewPreferencesUpdated {
+    viewer: Viewer,
+}
+
+#[derive(Union)]
+enum UpdateMetadataReviewPreferencesResult {
+    MetadataReviewPreferencesUpdated(MetadataReviewPreferencesUpdated),
+}
+
 #[derive(InputObject)]
 struct UpdateThemePreferenceInput {
     theme_preference: ThemePreference,
@@ -408,6 +436,26 @@ pub(super) struct MetadataFieldLockAdded {
 pub(super) struct MetadataFieldLockRemoved {
     manifestation: library::Manifestation,
 }
+#[derive(SimpleObject)]
+pub(super) struct MetadataVersionsAccepted {
+    manifestation: library::Manifestation,
+}
+#[derive(SimpleObject)]
+pub(super) struct MetadataVersionsRejected {
+    manifestation: library::Manifestation,
+}
+#[derive(SimpleObject)]
+pub(super) struct MetadataVersionsReopened {
+    manifestation: library::Manifestation,
+}
+#[derive(SimpleObject)]
+pub(super) struct MetadataFieldsReverted {
+    manifestation: library::Manifestation,
+}
+#[derive(SimpleObject)]
+pub(super) struct MetadataFieldLocksSet {
+    manifestation: library::Manifestation,
+}
 
 #[derive(SimpleObject)]
 pub(super) struct StaleBaseline {
@@ -566,6 +614,79 @@ impl From<Refusal> for async_graphql::Result<UnlockMetadataFieldResult> {
         }
     }
 }
+#[derive(Union)]
+pub(super) enum AcceptMetadataVersionsResult {
+    MetadataVersionsAccepted(MetadataVersionsAccepted),
+    FieldsLocked(FieldsLocked),
+    MetadataInvalid(MetadataInvalid),
+    NotFound(NotFound),
+}
+impl From<Refusal> for async_graphql::Result<AcceptMetadataVersionsResult> {
+    fn from(refusal: Refusal) -> Self {
+        Ok(match refusal {
+            Refusal::Locked(value) => value.into(),
+            Refusal::Invalid(value) => value.into(),
+            Refusal::NotFound(value) => value.into(),
+            Refusal::Stale(_) => return Err(Refusal::unexpected()),
+        })
+    }
+}
+#[derive(Union)]
+pub(super) enum RejectMetadataVersionsResult {
+    MetadataVersionsRejected(MetadataVersionsRejected),
+    NotFound(NotFound),
+}
+impl From<Refusal> for async_graphql::Result<RejectMetadataVersionsResult> {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::NotFound(value) => Ok(value.into()),
+            _ => Err(Refusal::unexpected()),
+        }
+    }
+}
+#[derive(Union)]
+pub(super) enum ReopenMetadataVersionsResult {
+    MetadataVersionsReopened(MetadataVersionsReopened),
+    NotFound(NotFound),
+}
+impl From<Refusal> for async_graphql::Result<ReopenMetadataVersionsResult> {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::NotFound(value) => Ok(value.into()),
+            _ => Err(Refusal::unexpected()),
+        }
+    }
+}
+#[derive(Union)]
+pub(super) enum RevertMetadataFieldsResult {
+    MetadataFieldsReverted(MetadataFieldsReverted),
+    FieldsLocked(FieldsLocked),
+    MetadataInvalid(MetadataInvalid),
+    NotFound(NotFound),
+}
+impl From<Refusal> for async_graphql::Result<RevertMetadataFieldsResult> {
+    fn from(refusal: Refusal) -> Self {
+        Ok(match refusal {
+            Refusal::Locked(value) => value.into(),
+            Refusal::Invalid(value) => value.into(),
+            Refusal::NotFound(value) => value.into(),
+            Refusal::Stale(_) => return Err(Refusal::unexpected()),
+        })
+    }
+}
+#[derive(Union)]
+pub(super) enum SetMetadataFieldLocksResult {
+    MetadataFieldLocksSet(MetadataFieldLocksSet),
+    NotFound(NotFound),
+}
+impl From<Refusal> for async_graphql::Result<SetMetadataFieldLocksResult> {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::NotFound(value) => Ok(value.into()),
+            _ => Err(Refusal::unexpected()),
+        }
+    }
+}
 
 fn refused<T>(error: AppError) -> async_graphql::Result<T>
 where
@@ -605,6 +726,36 @@ pub(super) struct LockMetadataFieldInput {
 pub(super) struct UnlockMetadataFieldInput {
     id: ID,
     field_name: String,
+}
+#[derive(InputObject)]
+pub(super) struct AcceptMetadataVersionsInput {
+    id: ID,
+    version_ids: Vec<ID>,
+}
+#[derive(InputObject)]
+pub(super) struct RejectMetadataVersionsInput {
+    id: ID,
+    version_ids: Vec<ID>,
+}
+#[derive(InputObject)]
+pub(super) struct ReopenMetadataVersionsInput {
+    id: ID,
+    version_ids: Vec<ID>,
+}
+#[derive(InputObject)]
+pub(super) struct RevertMetadataFieldTargetInput {
+    field_name: String,
+    version_id: Option<ID>,
+}
+#[derive(InputObject)]
+pub(super) struct RevertMetadataFieldsInput {
+    id: ID,
+    fields: Vec<RevertMetadataFieldTargetInput>,
+}
+#[derive(InputObject)]
+pub(super) struct SetMetadataFieldLocksInput {
+    id: ID,
+    locked: bool,
 }
 
 fn acknowledgement_selection(
@@ -752,6 +903,63 @@ fn adult(ctx: &Context<'_>) -> async_graphql::Result<()> {
         .map_err(safe_error)
 }
 
+fn decode_version_batch(id: &ID, version_ids: &[ID]) -> Option<(uuid::Uuid, Vec<uuid::Uuid>)> {
+    let edition = id::Manifestation::decode(id)?;
+    let decoded = version_ids
+        .iter()
+        .map(id::MetadataVersion::decode)
+        .collect::<Option<Vec<_>>>()?;
+    Some((edition, decoded))
+}
+
+#[derive(Clone, Copy)]
+enum VersionStatusMutation {
+    Reject,
+    Reopen,
+}
+
+async fn apply_version_status_batch(
+    ctx: &Context<'_>,
+    id: &ID,
+    version_ids: &[ID],
+    op: VersionStatusMutation,
+) -> async_graphql::Result<Result<library::Manifestation, Refusal>> {
+    adult(ctx)?;
+    let Some((edition, decoded_ids)) = decode_version_batch(id, version_ids) else {
+        return Ok(Err(Refusal::not_found()));
+    };
+    editing::validate_unique_version_ids(&decoded_ids).map_err(safe_error)?;
+    let selection = acknowledgement_selection(ctx)?;
+    let result = match op {
+        VersionStatusMutation::Reject => {
+            editing::reject_versions(
+                ctx.data()?,
+                ctx.data()?,
+                edition,
+                &decoded_ids,
+                selection.as_ref(),
+            )
+            .await
+        }
+        VersionStatusMutation::Reopen => {
+            editing::reopen_versions(
+                ctx.data()?,
+                ctx.data()?,
+                edition,
+                &decoded_ids,
+                selection.as_ref(),
+            )
+            .await
+        }
+    };
+    let snapshot = match result {
+        Ok(snapshot) => snapshot,
+        Err(error) => return Ok(Err(Refusal::classify(error)?)),
+    };
+    let manifestation = acknowledged(ctx, id, snapshot.as_ref()).await?;
+    Ok(Ok(manifestation))
+}
+
 #[Object]
 impl Mutation {
     #[graphql(guard = "WriteScope")]
@@ -772,6 +980,25 @@ impl Mutation {
         let mut viewer = Viewer::new(user, None);
         viewer.saved_theme = Some(value.into());
         Ok(ThemePreferenceUpdated { viewer }.into())
+    }
+
+    #[graphql(guard = "WriteScope")]
+    async fn update_metadata_review_preferences(
+        &self,
+        ctx: &Context<'_>,
+        input: UpdateMetadataReviewPreferencesInput,
+    ) -> async_graphql::Result<UpdateMetadataReviewPreferencesResult> {
+        let user = ctx.data::<CurrentUser>()?;
+        let saved = crate::services::preferences::update_metadata_review_preferences(
+            ctx.data()?,
+            user,
+            input.highlight_changes,
+        )
+        .await
+        .map_err(safe_error)?;
+        let mut viewer = Viewer::new(user, None);
+        viewer.saved_metadata_review = Some(saved);
+        Ok(MetadataReviewPreferencesUpdated { viewer }.into())
     }
 
     #[graphql(guard = "WriteScope.and(BrowserSession)")]
@@ -1258,6 +1485,143 @@ impl Mutation {
         let manifestation = acknowledged(ctx, &input.id, snapshot.as_ref()).await?;
         Ok(UnlockMetadataFieldResult::MetadataFieldLockRemoved(
             MetadataFieldLockRemoved { manifestation },
+        ))
+    }
+    #[graphql(guard = "WriteScope")]
+    async fn accept_metadata_versions(
+        &self,
+        ctx: &Context<'_>,
+        input: AcceptMetadataVersionsInput,
+    ) -> async_graphql::Result<AcceptMetadataVersionsResult> {
+        adult(ctx)?;
+        let Some((edition, version_ids)) = decode_version_batch(&input.id, &input.version_ids)
+        else {
+            return Refusal::not_found().into();
+        };
+        let selection = acknowledgement_selection(ctx)?;
+        let snapshot = match editing::accept_versions(
+            ctx.data()?,
+            ctx.data()?,
+            edition,
+            &version_ids,
+            selection.as_ref(),
+        )
+        .await
+        {
+            Ok(snapshot) => snapshot,
+            Err(error) => return refused(error),
+        };
+        let manifestation = acknowledged(ctx, &input.id, snapshot.as_ref()).await?;
+        Ok(AcceptMetadataVersionsResult::MetadataVersionsAccepted(
+            MetadataVersionsAccepted { manifestation },
+        ))
+    }
+    #[graphql(guard = "WriteScope")]
+    async fn reject_metadata_versions(
+        &self,
+        ctx: &Context<'_>,
+        input: RejectMetadataVersionsInput,
+    ) -> async_graphql::Result<RejectMetadataVersionsResult> {
+        match apply_version_status_batch(
+            ctx,
+            &input.id,
+            &input.version_ids,
+            VersionStatusMutation::Reject,
+        )
+        .await?
+        {
+            Ok(manifestation) => Ok(RejectMetadataVersionsResult::MetadataVersionsRejected(
+                MetadataVersionsRejected { manifestation },
+            )),
+            Err(refusal) => refusal.into(),
+        }
+    }
+    #[graphql(guard = "WriteScope")]
+    async fn reopen_metadata_versions(
+        &self,
+        ctx: &Context<'_>,
+        input: ReopenMetadataVersionsInput,
+    ) -> async_graphql::Result<ReopenMetadataVersionsResult> {
+        match apply_version_status_batch(
+            ctx,
+            &input.id,
+            &input.version_ids,
+            VersionStatusMutation::Reopen,
+        )
+        .await?
+        {
+            Ok(manifestation) => Ok(ReopenMetadataVersionsResult::MetadataVersionsReopened(
+                MetadataVersionsReopened { manifestation },
+            )),
+            Err(refusal) => refusal.into(),
+        }
+    }
+    #[graphql(guard = "WriteScope")]
+    async fn revert_metadata_fields(
+        &self,
+        ctx: &Context<'_>,
+        input: RevertMetadataFieldsInput,
+    ) -> async_graphql::Result<RevertMetadataFieldsResult> {
+        adult(ctx)?;
+        let Some(edition) = id::Manifestation::decode(&input.id) else {
+            return Refusal::not_found().into();
+        };
+        let mut targets = Vec::with_capacity(input.fields.len());
+        for entry in input.fields {
+            let version_id = match entry.version_id.as_ref().map(id::MetadataVersion::decode) {
+                None => None,
+                Some(Some(version_id)) => Some(version_id),
+                Some(None) => return Refusal::not_found().into(),
+            };
+            targets.push(editing::RevertPayload {
+                field_name: entry.field_name,
+                version_id,
+            });
+        }
+        let selection = acknowledgement_selection(ctx)?;
+        let snapshot = match editing::revert_fields(
+            ctx.data()?,
+            ctx.data()?,
+            edition,
+            &targets,
+            selection.as_ref(),
+        )
+        .await
+        {
+            Ok(snapshot) => snapshot,
+            Err(error) => return refused(error),
+        };
+        let manifestation = acknowledged(ctx, &input.id, snapshot.as_ref()).await?;
+        Ok(RevertMetadataFieldsResult::MetadataFieldsReverted(
+            MetadataFieldsReverted { manifestation },
+        ))
+    }
+    #[graphql(guard = "WriteScope")]
+    async fn set_metadata_field_locks(
+        &self,
+        ctx: &Context<'_>,
+        input: SetMetadataFieldLocksInput,
+    ) -> async_graphql::Result<SetMetadataFieldLocksResult> {
+        adult(ctx)?;
+        let Some(edition) = id::Manifestation::decode(&input.id) else {
+            return Refusal::not_found().into();
+        };
+        let selection = acknowledgement_selection(ctx)?;
+        let snapshot = match editing::set_field_locks(
+            ctx.data()?,
+            ctx.data()?,
+            edition,
+            input.locked,
+            selection.as_ref(),
+        )
+        .await
+        {
+            Ok(snapshot) => snapshot,
+            Err(error) => return refused(error),
+        };
+        let manifestation = acknowledged(ctx, &input.id, snapshot.as_ref()).await?;
+        Ok(SetMetadataFieldLocksResult::MetadataFieldLocksSet(
+            MetadataFieldLocksSet { manifestation },
         ))
     }
 }
