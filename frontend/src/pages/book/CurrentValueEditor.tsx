@@ -606,10 +606,18 @@ function EditorFields({
             ];
           }
         },
-        onCompleted: (response) => {
-          resolve(response.updateMetadata);
+        onCompleted: (response: SaveMutation["response"] | undefined) => {
+          const outcome = response?.updateMetadata;
+          if (outcome === undefined) {
+            reject(new Error("Could not save changes."));
+            return;
+          }
+          resolve(outcome);
         },
         onError: reject,
+        onUnsubscribe: () => {
+          reject(new Error("Could not save changes."));
+        },
       });
     });
   }
