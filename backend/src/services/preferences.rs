@@ -242,11 +242,20 @@ pub async fn update_preferences(
     Ok(PreferencesResponse::new(updated))
 }
 
+/// Caller-owned display preferences for the Book metadata comparison matrix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MetadataReviewPreferences {
+    /// Whether differing source proposals highlight added words against the current value; defaults to `false`.
     pub highlight_changes: bool,
 }
 
+/// Load the caller's metadata review preferences under RLS.
+///
+/// Defaults `highlight_changes` to `false` when the caller has no preference row or column value.
+///
+/// # Errors
+/// - [`AppError::Forbidden`] when the caller lacks [`Scope::Read`].
+/// - [`AppError::Internal`] on database errors.
 pub async fn get_metadata_review_preferences(
     pool: &PgPool,
     current_user: &CurrentUser,
@@ -274,6 +283,14 @@ pub async fn get_metadata_review_preferences(
     Ok(MetadataReviewPreferences { highlight_changes })
 }
 
+/// Upsert the caller's `highlight_changes` metadata review preference under RLS.
+///
+/// Writes only `highlight_metadata_changes` on conflict so library preference
+/// columns on the same `user_preferences` row stay untouched.
+///
+/// # Errors
+/// - [`AppError::Forbidden`] when the caller lacks [`Scope::Write`].
+/// - [`AppError::Internal`] on database errors.
 pub async fn update_metadata_review_preferences(
     pool: &PgPool,
     current_user: &CurrentUser,

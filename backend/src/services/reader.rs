@@ -3573,24 +3573,36 @@ pub async fn canonical_counts(
         .collect())
 }
 
+/// Latest API source proposals for one provider on a manifestation, ordered by provider rank.
 #[derive(Clone)]
 pub struct MetadataSourceGroup {
+    /// Provider key from `metadata_sources.id`.
     pub id: String,
+    /// Human-readable provider display name.
     pub name: String,
+    /// Match basis recorded on the provider's most recently observed proposal.
     pub match_type: String,
+    /// Confidence score recorded on the provider's most recently observed proposal.
     pub confidence_score: f64,
+    /// Latest proposal per field for this provider, sorted by field name.
     pub values: Vec<MetadataSourceValueRow>,
 }
 
+/// One field's latest proposal from a source paired with its comparison against canonical metadata.
 #[derive(Clone)]
 pub struct MetadataSourceValueRow {
+    /// Latest stored proposal row for the field.
     pub version: MetadataVersionRow,
+    /// Server-computed comparison of `version` against the edition's canonical value.
     pub comparison: crate::services::metadata::comparison::Comparison,
 }
 
+/// Canonical `metadata_versions` provenance pointer for one metadata field on an edition.
 #[derive(Clone)]
 pub struct CurrentFieldVersion {
+    /// Canonical field name (or `identifiers.<level>.<scheme>` key).
     pub field_name: String,
+    /// Single backing version row ID, or `None` when the field has no unique provenance pointer.
     pub version_id: Option<Uuid>,
 }
 
@@ -3853,6 +3865,11 @@ async fn open_adult_detail_snapshot<'a>(
 
 /// Latest API source proposals per field for each requested manifestation, paired with
 /// server-computed comparisons against the canonical edition values.
+///
+/// Child accounts receive an empty list for every requested ID without querying proposals.
+///
+/// # Errors
+/// - [`AppError::Internal`] on database or serialisation errors.
 pub async fn source_values(
     user: &CurrentUser,
     state: &AppState,
@@ -4160,6 +4177,11 @@ fn build_current_field_versions(
 }
 
 /// Current canonical `metadata_versions` pointer for each metadata field on the requested editions.
+///
+/// Child accounts receive an empty list for every requested ID without querying version pointers.
+///
+/// # Errors
+/// - [`AppError::Internal`] on database errors.
 pub async fn current_version_ids(
     user: &CurrentUser,
     state: &AppState,
