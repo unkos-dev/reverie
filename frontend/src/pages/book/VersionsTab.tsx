@@ -557,7 +557,7 @@ function VersionsTabContent({
             {book.isbnMismatch ? (
               <p
                 role="status"
-                className="bg-danger-soft text-danger-text mt-3 rounded-md p-3 text-sm"
+                className="bg-danger-soft text-danger-text mt-3 rounded-lg border border-(--danger-7) p-3 text-sm"
               >
                 <strong>ISBN mismatch.</strong> These ISBN-10 and ISBN-13 values do not correspond.
                 Check both values above.
