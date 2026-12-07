@@ -56,12 +56,10 @@ fn compare_text(current: &Value, source: &Value) -> Comparison {
     }
 }
 
-const fn pub_date_precision_rank(normalised: &str) -> u8 {
+fn calendar_date_part(normalised: &str) -> &str {
     match normalised.len() {
-        4 => 1,
-        7 => 2,
-        10 => 3,
-        _ => 4,
+        4 | 7 | 10 => normalised,
+        _ => normalised.get(..10).unwrap_or(normalised),
     }
 }
 
@@ -75,10 +73,12 @@ fn compare_pub_date(current: &Value, source: &Value) -> Comparison {
     let Ok(Some(src)) = super::publication_date::normalise(src_raw) else {
         return Comparison::Different;
     };
-    if cur == src {
+    let cur_cal = calendar_date_part(&cur);
+    let src_cal = calendar_date_part(&src);
+    if cur_cal == src_cal {
         return Comparison::Same;
     }
-    if pub_date_precision_rank(&src) < pub_date_precision_rank(&cur) && cur.starts_with(&src) {
+    if src_cal.len() < cur_cal.len() && cur_cal.starts_with(src_cal) {
         return Comparison::LessPrecise;
     }
     Comparison::Different
@@ -323,6 +323,30 @@ mod tests {
                 "pub_date",
                 Some(json!("1969-03-01")),
                 json!("1970"),
+                Comparison::Different,
+            ),
+            (
+                "pub_date",
+                Some(json!("2024-01-15T12:30:59Z")),
+                json!("2024-01-15"),
+                Comparison::Same,
+            ),
+            (
+                "pub_date",
+                Some(json!("2024-01-15T12:30:59Z")),
+                json!("2024-01-15T12:30Z"),
+                Comparison::Same,
+            ),
+            (
+                "pub_date",
+                Some(json!("2024-01-15T12:30:59Z")),
+                json!("2024-01"),
+                Comparison::LessPrecise,
+            ),
+            (
+                "pub_date",
+                Some(json!("2024-01")),
+                json!("2024-01-15T12:30Z"),
                 Comparison::Different,
             ),
             (

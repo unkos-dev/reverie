@@ -599,19 +599,17 @@ pub async fn set_field_locks(
         for field in source_id_fields {
             fields.insert(field);
         }
-        for field in fields {
-            if let Ok(scope) = lockable_field_scope(&field) {
-                field_lock::lock_tx(
-                    &mut tx,
-                    manifestation_id,
-                    scope,
-                    &field,
-                    current_user.user_id,
-                )
-                .await
-                .map_err(|e| AppError::Internal(e.into()))?;
-            }
-        }
+        let lock_pairs: Vec<(EntityType, &str)> = fields
+            .iter()
+            .filter_map(|field| {
+                lockable_field_scope(field)
+                    .ok()
+                    .map(|scope| (scope, field.as_str()))
+            })
+            .collect();
+        field_lock::lock_many_tx(&mut tx, manifestation_id, &lock_pairs, current_user.user_id)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))?;
     } else {
         sqlx::query!(
             "DELETE FROM field_locks WHERE manifestation_id = $1",

@@ -27,9 +27,10 @@ provider HTML markup.
   whitespace are the only text transformations applied before comparing strings.
 - Markup tags are not stripped during comparison.
 - Letter case, punctuation, and ordered-list element order count for text fields and ordered lists such as authors.
-- A coarser publication date that agrees with every component present against the book's current publication date
-  compares as less precise. Any other date difference, including a more precise source date or a disagreeing component,
-  compares as different.
+- Publication dates compare at calendar precision as `YYYY`, `YYYY-MM`, or `YYYY-MM-DD`, and ignore time of day. A
+  coarser publication date whose present calendar components agree with the book's current publication date compares as
+  less precise, matching calendar components compare as the same, and any other date difference, including a more
+  precise source date or a disagreeing calendar component, compares as different.
 - ISBN-10 and ISBN-13 values compare as normalised 13-digit ISBN-13 digits with a `978` or `979` prefix.
 - Page counts compare as integers.
 - Language tags are placed in RFC 5646 conventional case before an exact comparison.
