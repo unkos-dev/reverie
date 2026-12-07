@@ -111,12 +111,24 @@ function parsePublicationDate(value: string): ParsedPublicationDate | null {
   };
 }
 
-/** Literal calendar prefix (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) when valid, or the stored string. */
+/**
+ * Extract the literal calendar prefix (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) from a stored
+ * publication date without time-zone conversion.
+ *
+ * Returns the original string unchanged when it is not a valid calendar date, keeping years
+ * 1 to 99 literal so the editor edits the same calendar date the server compares.
+ */
 export function publicationCalendarDate(value: string): string {
   return parsePublicationDate(value)?.calendar ?? value;
 }
 
-/** Partial or full ISO publication date formatted at its supplied calendar precision. */
+/**
+ * Format a partial or full ISO publication date in the viewer's locale at its supplied
+ * calendar precision without time-zone conversion.
+ *
+ * Returns the original string unchanged when it is not a valid calendar date, keeping years
+ * 1 to 99 literal and formatting months and days in UTC so the screen matches stored dates.
+ */
 export function formatPublicationDate(value: string): string {
   const parsed = parsePublicationDate(value);
   if (parsed === null) return value;

@@ -1,3 +1,10 @@
+/**
+ * In-place Current-cell metadata editor for the Book comparison matrix.
+ *
+ * Captures one opening revision and ETag per edit session across retries until Reload,
+ * skips mutations when submitted values are unchanged, and stops awaiting the form action
+ * on unmount while leaving an in-flight Relay save undisposed.
+ */
 import {
   Suspense,
   useActionState,
@@ -157,6 +164,7 @@ const saveMutation = graphql`
 
 type MetadataPatchInput = SaveMutation["variables"]["input"]["patch"];
 
+/** Revert pointer captured at save time so Undo can restore the previous version or clear an empty field. */
 export type EditorRevertTarget = {
   fieldName: string;
   versionId: string | null;
@@ -386,6 +394,12 @@ type CurrentValueEditorProps = {
   onCancel: () => void;
 };
 
+/**
+ * Render the in-place React Aria form editor for one unlocked metadata field.
+ *
+ * Calls `onSaved` with the save-time revert target (`null` when an already-populated field
+ * has no unique backing version pointer) and `onCancel` on escape, cancel, or an unchanged save.
+ */
 export function CurrentValueEditor({
   manifestationId,
   field,

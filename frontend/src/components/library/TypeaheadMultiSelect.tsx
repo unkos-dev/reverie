@@ -1,6 +1,6 @@
 /**
  * Controlled vocabulary selection over server-ranked suggestions without local text filtering.
- * Callers own persisted selections; author and series identity use GraphQL IDs while other vocabularies use labels.
+ * Callers own persisted selections; author and series default to GraphQL IDs unless `valueKey="label"` is passed, and `allowCreate` opts into creating unseen entries.
  */
 import { fetchQuery, graphql, useRefetchableFragment, useRelayEnvironment } from "react-relay";
 import type { Subscription } from "relay-runtime";

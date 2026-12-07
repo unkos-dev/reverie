@@ -1,3 +1,10 @@
+/**
+ * Side-by-side metadata comparison matrix for one edition on the Book Metadata tab.
+ *
+ * Keeps Field and Current columns pinned, holds other revision-raising writes while one
+ * Current cell editor is open, tracks pending state through each Relay mutation's `isInFlight`,
+ * and scopes single and batch Undo to local session outcomes.
+ */
 import { diffWords } from "diff";
 import { Check, ChevronLeft, ChevronRight, Ellipsis, Lock, TriangleAlert } from "lucide-react";
 import {
@@ -748,6 +755,12 @@ type MetadataMatrixProps = {
   onEditingFieldChange: (field: string | null) => void;
 };
 
+/**
+ * Render the comparison matrix table with source proposals, field locks, and in-place editing.
+ *
+ * `editingField` and `onEditingFieldChange` coordinate the single-open-editor write hold with
+ * parent header actions; `highlightChanges` marks added word spans on differing text proposals.
+ */
 export function MetadataMatrix({
   manifestationKey,
   highlightChanges,

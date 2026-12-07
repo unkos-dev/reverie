@@ -1,3 +1,4 @@
+/** Metadata tab header, section rail, comparison matrix, file record and other editions. */
 import { useState, type ReactElement } from "react";
 import {
   graphql,
