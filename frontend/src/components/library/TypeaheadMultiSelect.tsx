@@ -268,11 +268,11 @@ export function TypeaheadMultiSelect({
       className="flex flex-col gap-2"
     >
       <Label className="sr-only">Add {label}</Label>
-      <div className="flex items-center gap-2 rounded-lg border border-input px-2.5 dark:bg-input/30">
+      <div className="flex items-center gap-2 rounded-lg border border-input px-2.5 dark:bg-input/30 has-[>input[data-focus-visible]]:[outline:1.5px_solid_var(--focus-ring)] has-[>input[data-focus-visible]]:[box-shadow:0_0_0_5px_var(--focus-halo)]">
         <Input
           autoFocus={autoFocus}
           placeholder={`Add ${label}…`}
-          className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none disabled:opacity-50"
+          className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none! focus-visible:shadow-none! disabled:opacity-50"
         />
         <Button
           aria-label={`Show ${label} suggestions`}
@@ -295,7 +295,7 @@ export function TypeaheadMultiSelect({
               <Tag
                 id={keyFor(item)}
                 textValue={item.value}
-                className="border-border bg-accent-soft text-fg inline-flex min-h-6 items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-xs outline-none data-focus-visible:ring-2 data-focus-visible:ring-ring"
+                className="border-hairline text-fg-muted inline-flex min-h-6 items-center gap-1 rounded-full border bg-transparent ps-2.5 pe-1 text-xs outline-none data-focus-visible:ring-2 data-focus-visible:ring-ring"
               >
                 {item.value}
                 <Button
