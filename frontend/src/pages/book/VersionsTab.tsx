@@ -31,19 +31,25 @@ import type {
 } from "@/lib/relay/__generated__/VersionsTab_counts.graphql";
 import type { VersionsTab_editions$key } from "@/lib/relay/__generated__/VersionsTab_editions.graphql";
 import type { VersionsTab_fileRecord$key } from "@/lib/relay/__generated__/VersionsTab_fileRecord.graphql";
+import type { VersionsTab_viewer$key } from "@/lib/relay/__generated__/VersionsTab_viewer.graphql";
 import type { VersionsTabEditionsPaginationQuery } from "@/lib/relay/__generated__/VersionsTabEditionsPaginationQuery.graphql";
 import type { VersionsTabHighlightPreferencesMutation } from "@/lib/relay/__generated__/VersionsTabHighlightPreferencesMutation.graphql";
 import type { VersionsTabQuery } from "@/lib/relay/__generated__/VersionsTabQuery.graphql";
 import type { VersionsTabSetFieldLocksMutation } from "@/lib/relay/__generated__/VersionsTabSetFieldLocksMutation.graphql";
 import { MetadataMatrix } from "./MetadataMatrix";
 
+const reviewPreferencesFragment = graphql`
+  fragment VersionsTab_viewer on Viewer @throwOnFieldError {
+    metadataReviewPreferences {
+      highlightChanges
+    }
+  }
+`;
+
 const versionsTabQuery = graphql`
   query VersionsTabQuery($id: ID!) @throwOnFieldError {
     viewer {
-      id
-      metadataReviewPreferences {
-        highlightChanges
-      }
+      ...VersionsTab_viewer
     }
     manifestation(id: $id) {
       ...VersionsTab_book
@@ -143,10 +149,7 @@ const highlightPreferencesMutation = graphql`
       __typename
       ... on MetadataReviewPreferencesUpdated {
         viewer {
-          id
-          metadataReviewPreferences {
-            highlightChanges
-          }
+          ...VersionsTab_viewer
         }
       }
     }
@@ -320,17 +323,14 @@ function VersionsTabContent({
   manifestation,
 }: Readonly<{
   book: VersionsTab_book$data;
-  viewer: {
-    readonly metadataReviewPreferences: {
-      readonly highlightChanges: boolean;
-    };
-  };
+  viewer: VersionsTab_viewer$key;
   manifestation: VersionsTab_fileRecord$key &
     VersionsTab_counts$key &
     React.ComponentProps<typeof MetadataMatrix>["manifestationKey"] & {
       readonly work?: VersionsTab_editions$key | null;
     };
 }>): ReactElement {
+  const reviewPreferences = useFragment<VersionsTab_viewer$key>(reviewPreferencesFragment, viewer);
   const fileRecord = useFragment<VersionsTab_fileRecord$key>(fileRecordFragment, manifestation);
   const matrixCounts = useFragment<VersionsTab_counts$key>(countsFragment, manifestation);
 
@@ -345,7 +345,7 @@ function VersionsTabContent({
     useMutation<VersionsTabSetFieldLocksMutation>(setFieldLocksMutation);
   const [lockDirection, setLockDirection] = useState<boolean | null>(null);
 
-  const highlightChanges = viewer.metadataReviewPreferences.highlightChanges;
+  const highlightChanges = reviewPreferences.metadataReviewPreferences.highlightChanges;
   const coverPath = book.coverUrl.replace(/\/thumb$/, "");
   const title = book.work?.title ?? "Untitled";
 
@@ -483,17 +483,18 @@ function VersionsTabContent({
             return (
               <div key={section.id}>
                 {index === 6 ? <hr /> : null}
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   data-active={activeSection === section.id ? "true" : "false"}
                   className="metadata-nav-item"
-                  onClick={() => {
+                  onPress={() => {
                     jumpToSection(section.id);
                   }}
                 >
                   <span>{section.label}</span>
                   {count > 0 ? <i className="metadata-nav-count">{count}</i> : null}
-                </button>
+                </Button>
               </div>
             );
           })}
