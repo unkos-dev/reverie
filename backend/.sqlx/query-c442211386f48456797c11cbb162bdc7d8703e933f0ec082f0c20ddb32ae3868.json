@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO field_locks (manifestation_id, entity_type, field_name, locked_by) SELECT $1, u.entity_type, u.field_name, $4 FROM UNNEST($2::text[], $3::text[]) AS u(entity_type, field_name) ON CONFLICT (manifestation_id, entity_type, field_name) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c442211386f48456797c11cbb162bdc7d8703e933f0ec082f0c20ddb32ae3868"
+}
