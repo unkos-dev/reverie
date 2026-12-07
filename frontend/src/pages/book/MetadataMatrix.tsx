@@ -31,7 +31,6 @@ import { invalidateAfterMetadataEdit, invalidateLibraryVisits } from "@/lib/rela
 import type { MetadataMatrixAcceptBatchMutation } from "@/lib/relay/__generated__/MetadataMatrixAcceptBatchMutation.graphql";
 import type { MetadataMatrixAcceptOneMutation } from "@/lib/relay/__generated__/MetadataMatrixAcceptOneMutation.graphql";
 import type { MetadataMatrixLockOneMutation } from "@/lib/relay/__generated__/MetadataMatrixLockOneMutation.graphql";
-import type { MetadataMatrixPartialSaveMutation } from "@/lib/relay/__generated__/MetadataMatrixPartialSaveMutation.graphql";
 import type { MetadataMatrixRejectBatchMutation } from "@/lib/relay/__generated__/MetadataMatrixRejectBatchMutation.graphql";
 import type { MetadataMatrixRejectOneMutation } from "@/lib/relay/__generated__/MetadataMatrixRejectOneMutation.graphql";
 import type { MetadataMatrixReopenBatchMutation } from "@/lib/relay/__generated__/MetadataMatrixReopenBatchMutation.graphql";
@@ -139,9 +138,6 @@ const manifestationFragment = graphql`
         }
       }
     }
-    metadata {
-      etag
-    }
   }
 `;
 
@@ -201,41 +197,6 @@ const acceptBatchMutation = graphql`
           field
           message
         }
-      }
-      ... on NotFound {
-        message
-      }
-    }
-  }
-`;
-
-const partialSaveMutation = graphql`
-  mutation MetadataMatrixPartialSaveMutation($input: UpdateMetadataInput!) {
-    updateMetadata(input: $input) {
-      __typename
-      ... on MetadataSaved {
-        manifestation {
-          metadata {
-            ...CurrentValueEditor_opening
-          }
-          ...MetadataMatrix_manifestation
-          ...BookPage_book
-          ...LibraryTable_cell
-        }
-      }
-      ... on StaleBaseline {
-        message
-      }
-      ... on MetadataInvalid {
-        message
-        fieldErrors {
-          field
-          message
-        }
-      }
-      ... on FieldsLocked {
-        message
-        fields
       }
       ... on NotFound {
         message
@@ -628,7 +589,6 @@ function scalarTextFromProposal(kind: MatrixRowKind, value: ProposalValue): stri
 type RevertTarget = EditorRevertTarget;
 type InitiatorSlot =
   | "acceptOne"
-  | "partialSave"
   | "acceptBatch"
   | "rejectOne"
   | "rejectBatch"
@@ -640,7 +600,6 @@ type InitiatorSlot =
 type ActiveTargets = Readonly<Record<InitiatorSlot, readonly string[]>>;
 const EMPTY_ACTIVE_TARGETS: ActiveTargets = {
   acceptOne: [],
-  partialSave: [],
   acceptBatch: [],
   rejectOne: [],
   rejectBatch: [],
@@ -787,9 +746,6 @@ export function MetadataMatrix({
     () => new Map(),
   );
   const [rejectedUndoIds, setRejectedUndoIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [chipKeepMap, setChipKeepMap] = useState<ReadonlyMap<string, readonly number[]>>(
-    () => new Map(),
-  );
   const [cellErrors, setCellErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [columnErrors, setColumnErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [lockError, setLockError] = useState<string | null>(null);
@@ -799,8 +755,6 @@ export function MetadataMatrix({
     useMutation<MetadataMatrixAcceptOneMutation>(acceptOneMutation);
   const [commitAcceptBatch, isAcceptingBatch] =
     useMutation<MetadataMatrixAcceptBatchMutation>(acceptBatchMutation);
-  const [commitPartialSave, isPartialSaving] =
-    useMutation<MetadataMatrixPartialSaveMutation>(partialSaveMutation);
   const [commitRejectOne, isRejectingOne] =
     useMutation<MetadataMatrixRejectOneMutation>(rejectOneMutation);
   const [commitRejectBatch, isRejectingBatch] =
@@ -1079,80 +1033,12 @@ export function MetadataMatrix({
     if (editingField !== null || lockedSet.has(row.field)) return;
     const undo = buildUndoTarget(row.field);
     const cellKey = `${sourceId}:${row.field}`;
-    const listAll = listStringsFromProposal(proposal.version.newValue);
-    const keptIndices = chipKeepMap.get(proposal.version.id);
-    const keptItems =
-      listAll !== null && keptIndices !== undefined
-        ? keptIndices.flatMap((i) => {
-            const value = listAll.at(i);
-            return value === undefined ? [] : [value];
-          })
-        : listAll;
 
     setCellErrors((prev) => {
       const next = new Map(prev);
       next.delete(cellKey);
       return next;
     });
-
-    if (keptItems !== null && listAll !== null && keptItems.length < listAll.length) {
-      if (keptItems.length === 0) return;
-      const targetId = proposal.version.id;
-      addActiveTarget("partialSave", targetId);
-      const patch =
-        row.field === "contributors.author"
-          ? { contributors: { author: keptItems } }
-          : { tags: keptItems };
-      commitPartialSave({
-        variables: {
-          input: {
-            id: data.id,
-            baseline: data.metadata.etag,
-            patch,
-          },
-        },
-        onCompleted: (response) => {
-          removeActiveTarget("partialSave", targetId);
-          const result = response.updateMetadata;
-          if (result.__typename === "MetadataSaved") {
-            invalidateAfterMetadataEdit(environment, [row.field], data.id, workId);
-            clearFieldLocalState([row.field]);
-            setChipKeepMap((prev) => {
-              const next = new Map(prev);
-              next.delete(proposal.version.id);
-              return next;
-            });
-            setCurrentOutcomes((prev) => {
-              const next = new Map(prev);
-              next.set(row.field, { text: `Used ${sourceName}`, undo });
-              return next;
-            });
-            return;
-          }
-          invalidateManifestationRecord();
-          const message =
-            result.__typename === "MetadataInvalid"
-              ? (result.fieldErrors.find((e) => canonicalField(e.field) === row.field)?.message ??
-                result.message)
-              : refusalMessage(result, "Could not use value.");
-          setCellErrors((prev) => {
-            const next = new Map(prev);
-            next.set(cellKey, message);
-            return next;
-          });
-        },
-        onError: (error) => {
-          removeActiveTarget("partialSave", targetId);
-          invalidateManifestationRecord();
-          setCellErrors((prev) => {
-            const next = new Map(prev);
-            next.set(cellKey, error.message || "Could not use value.");
-            return next;
-          });
-        },
-      });
-      return;
-    }
 
     const targetId = proposal.version.id;
     addActiveTarget("acceptOne", targetId);
@@ -1164,11 +1050,6 @@ export function MetadataMatrix({
         if (result.__typename === "MetadataVersionAccepted") {
           invalidateAfterMetadataEdit(environment, [row.field], data.id, workId);
           clearFieldLocalState([row.field]);
-          setChipKeepMap((prev) => {
-            const next = new Map(prev);
-            next.delete(proposal.version.id);
-            return next;
-          });
           setCurrentOutcomes((prev) => {
             const next = new Map(prev);
             next.set(row.field, { text: `Used ${sourceName}`, undo });
@@ -1929,7 +1810,6 @@ export function MetadataMatrix({
                       }
 
                       const sourceLabel = PROPOSAL_SOURCES[source.sourceKey] ?? source.name;
-                      const listAll = listStringsFromProposal(proposal.version.newValue);
                       const cellError = cellErrors.get(`${source.sourceKey}:${row.field}`);
 
                       if (proposal.version.status === "REJECTED") {
@@ -1991,94 +1871,26 @@ export function MetadataMatrix({
                         );
                       }
 
-                      const keptIndices =
-                        listAll === null
-                          ? null
-                          : (chipKeepMap.get(proposal.version.id) ??
-                            listAll.map((_, index) => index));
-                      const keptChips =
-                        listAll !== null && keptIndices !== null
-                          ? keptIndices.flatMap((index) => {
-                              const text = listAll.at(index);
-                              return text === undefined ? [] : [{ index, text }];
-                            })
-                          : null;
-
-                      const isList = keptChips !== null;
                       const isUsing =
-                        (isAcceptingOne && activeTargets.acceptOne.includes(proposal.version.id)) ||
-                        (isPartialSaving &&
-                          activeTargets.partialSave.includes(proposal.version.id));
+                        isAcceptingOne && activeTargets.acceptOne.includes(proposal.version.id);
                       const isRejecting =
                         isRejectingOne && activeTargets.rejectOne.includes(proposal.version.id);
-                      const useDisabled =
-                        !isUsing &&
-                        (editingField !== null || isLocked || (isList && keptChips.length === 0));
+                      const useDisabled = !isUsing && (editingField !== null || isLocked);
 
                       return (
                         <td key={source.sourceKey}>
                           <div>
-                            {keptChips !== null ? (
-                              <div className="metadata-chips">
-                                {keptChips.map((chip) => (
-                                  <span
-                                    key={`${String(chip.index)}:${chip.text}`}
-                                    className="metadata-chip"
-                                    data-removable="true"
-                                  >
-                                    <span>{chip.text}</span>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      className="h-4 w-4 rounded-full p-0 text-xs"
-                                      aria-label={`Remove ${chip.text}`}
-                                      onPress={() => {
-                                        setChipKeepMap((prev) => {
-                                          const next = new Map(prev);
-                                          const filtered = keptChips
-                                            .filter((item) => item.index !== chip.index)
-                                            .map((item) => item.index);
-                                          next.set(proposal.version.id, filtered);
-                                          return next;
-                                        });
-                                      }}
-                                    >
-                                      ×
-                                    </Button>
-                                  </span>
-                                ))}
-                                {keptChips.length === 0 ? (
-                                  <Button
-                                    type="button"
-                                    variant="link"
-                                    size="xs"
-                                    className="h-auto border-0 p-0 text-xs underline"
-                                    onPress={() => {
-                                      setChipKeepMap((prev) => {
-                                        const next = new Map(prev);
-                                        next.delete(proposal.version.id);
-                                        return next;
-                                      });
-                                    }}
-                                  >
-                                    Restore chips
-                                  </Button>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <div className="flex flex-wrap items-baseline">
-                                {renderProposalBody(
-                                  row,
-                                  proposal.version.newValue,
-                                  currentComparableString(row),
-                                  highlightChanges && proposal.comparison === "DIFFERENT",
-                                )}
-                                {proposal.comparison === "LESS_PRECISE" ? (
-                                  <span className="metadata-flag">Less precise</span>
-                                ) : null}
-                              </div>
-                            )}
+                            <div className="flex flex-wrap items-baseline">
+                              {renderProposalBody(
+                                row,
+                                proposal.version.newValue,
+                                currentComparableString(row),
+                                highlightChanges && proposal.comparison === "DIFFERENT",
+                              )}
+                              {proposal.comparison === "LESS_PRECISE" ? (
+                                <span className="metadata-flag">Less precise</span>
+                              ) : null}
+                            </div>
                           </div>
 
                           <div className="metadata-ctl">
@@ -2086,18 +1898,14 @@ export function MetadataMatrix({
                               type="button"
                               variant="outline"
                               size="sm"
-                              aria-label={
-                                isList
-                                  ? `Use ${String(keptChips.length)} ${row.label} from ${sourceLabel}`
-                                  : `Use ${row.label} from ${sourceLabel}`
-                              }
+                              aria-label={`Use ${row.label} from ${sourceLabel}`}
                               isPending={isUsing}
                               isDisabled={useDisabled}
                               onPress={() => {
                                 handleUseCell(source.sourceKey, sourceLabel, row, proposal);
                               }}
                             >
-                              {isList ? `Use ${String(keptChips.length)}` : "Use"}
+                              Use
                             </Button>
                             <Button
                               type="button"
@@ -2123,10 +1931,7 @@ export function MetadataMatrix({
                                 className="mt-0.5 size-3.5 shrink-0"
                                 aria-hidden="true"
                               />
-                              <span>
-                                {cellError}
-                                {row.field === "tags" ? " Remove subjects to use the rest." : ""}
-                              </span>
+                              <span>{cellError}</span>
                             </p>
                           ) : null}
                         </td>

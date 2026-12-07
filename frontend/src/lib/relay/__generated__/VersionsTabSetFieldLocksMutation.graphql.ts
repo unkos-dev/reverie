@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<6989350337f800af2625de0aa1e9c660>>
- * @relayHash 96ec18a8728f2df2792a9e81b195baf3
+ * @generated SignedSource<<2e7c72a4c1c7a6506eacff3404c2a0b8>>
+ * @relayHash ed14b8b890f1f753dae23da0910bd752
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID b69c1e6bc44fe93607a49baebbee1d8f0e508dfd7f628e88c0ac3c4d88503b8a
+// @relayRequestID b70cff0f67dcd5058a391934d5c3bd49b89a0f684f5721cc93175a856fbffefb
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -763,23 +763,6 @@ const node: ConcreteRequest = (function () {
                     },
                     {
                       alias: null,
-                      args: null,
-                      concreteType: "MetadataRevision",
-                      kind: "LinkedField",
-                      name: "metadata",
-                      plural: false,
-                      selections: [
-                        v20 /*:: as any*/,
-                        v4 /*:: as any*/,
-                        v5 /*:: as any*/,
-                        v6 /*:: as any*/,
-                        v17 /*:: as any*/,
-                        v16 /*:: as any*/,
-                      ],
-                      storageKey: null,
-                    },
-                    {
-                      alias: null,
                       args: v10 /*:: as any*/,
                       concreteType: "TagConnection",
                       kind: "LinkedField",
@@ -927,6 +910,23 @@ const node: ConcreteRequest = (function () {
                       name: "createdAt",
                       storageKey: null,
                     },
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "MetadataRevision",
+                      kind: "LinkedField",
+                      name: "metadata",
+                      plural: false,
+                      selections: [
+                        v20 /*:: as any*/,
+                        v5 /*:: as any*/,
+                        v6 /*:: as any*/,
+                        v17 /*:: as any*/,
+                        v16 /*:: as any*/,
+                        v4 /*:: as any*/,
+                      ],
+                      storageKey: null,
+                    },
                   ],
                   storageKey: null,
                 },
@@ -941,7 +941,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "b69c1e6bc44fe93607a49baebbee1d8f0e508dfd7f628e88c0ac3c4d88503b8a",
+      id: "b70cff0f67dcd5058a391934d5c3bd49b89a0f684f5721cc93175a856fbffefb",
       metadata: {},
       name: "VersionsTabSetFieldLocksMutation",
       operationKind: "mutation",

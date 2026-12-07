@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<42c0ec880891b47bf1fe1c10b96d34db>>
- * @relayHash 2014a4eb1775b0ecbbf1305c3d1231f8
+ * @generated SignedSource<<6e025f922dc7c26b88b5c3cf9d9dc318>>
+ * @relayHash 27ed8cfd2472ee0147ffbfb89302f8fd
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 449ab1ba8e918d199e5c9d950f61c1896ac468ac8fcad04543a17dfe687f51dc
+// @relayRequestID f60e6104a08bf88d0c8c9056cccb341d7e1e09eb012ebe43a58ef05c4e362985
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -733,23 +733,6 @@ const node: ConcreteRequest = (function () {
                     {
                       alias: null,
                       args: null,
-                      concreteType: "MetadataRevision",
-                      kind: "LinkedField",
-                      name: "metadata",
-                      plural: false,
-                      selections: [
-                        v22 /*:: as any*/,
-                        v6 /*:: as any*/,
-                        v9 /*:: as any*/,
-                        v10 /*:: as any*/,
-                        v8 /*:: as any*/,
-                        v7 /*:: as any*/,
-                      ],
-                      storageKey: null,
-                    },
-                    {
-                      alias: null,
-                      args: null,
                       kind: "ScalarField",
                       name: "fileFormat",
                       storageKey: null,
@@ -931,6 +914,23 @@ const node: ConcreteRequest = (function () {
                       name: "createdAt",
                       storageKey: null,
                     },
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "MetadataRevision",
+                      kind: "LinkedField",
+                      name: "metadata",
+                      plural: false,
+                      selections: [
+                        v22 /*:: as any*/,
+                        v9 /*:: as any*/,
+                        v10 /*:: as any*/,
+                        v8 /*:: as any*/,
+                        v7 /*:: as any*/,
+                        v6 /*:: as any*/,
+                      ],
+                      storageKey: null,
+                    },
                   ],
                   storageKey: null,
                 },
@@ -946,7 +946,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "449ab1ba8e918d199e5c9d950f61c1896ac468ac8fcad04543a17dfe687f51dc",
+      id: "f60e6104a08bf88d0c8c9056cccb341d7e1e09eb012ebe43a58ef05c4e362985",
       metadata: {},
       name: "MetadataMatrixUnlockOneMutation",
       operationKind: "mutation",

@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<f3ed6a8eddaa82a7463d8e087c9a9283>>
- * @relayHash 0187df0cad1767a80f207d2fd4f116c8
+ * @generated SignedSource<<6333f99604e0d52e4671bb3a0562ccd3>>
+ * @relayHash cf6c060fcf2cce0121a8f743932c39bb
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 04abed49e0107456c33aafc9d7bca63996d14c52c16c70ae863defd37f58156d
+// @relayRequestID b0abba7b6d3eb16696571f81bf819cdd5cf82c6aab064a2c4952adb79358e023
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -834,32 +834,13 @@ const node: ConcreteRequest = (function () {
               ],
               storageKey: null,
             },
-            {
-              alias: null,
-              args: null,
-              concreteType: "MetadataRevision",
-              kind: "LinkedField",
-              name: "metadata",
-              plural: false,
-              selections: [
-                {
-                  alias: null,
-                  args: null,
-                  kind: "ScalarField",
-                  name: "etag",
-                  storageKey: null,
-                },
-                v2 /*:: as any*/,
-              ],
-              storageKey: null,
-            },
           ],
           storageKey: null,
         },
       ],
     },
     params: {
-      id: "04abed49e0107456c33aafc9d7bca63996d14c52c16c70ae863defd37f58156d",
+      id: "b0abba7b6d3eb16696571f81bf819cdd5cf82c6aab064a2c4952adb79358e023",
       metadata: {},
       name: "VersionsTabQuery",
       operationKind: "query",

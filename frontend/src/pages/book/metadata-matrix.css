@@ -431,10 +431,6 @@
   color: var(--fg);
 }
 
-.metadata-chip[data-removable="true"] {
-  padding-right: 4px;
-}
-
 .metadata-match .metadata-chip,
 .metadata-rejected .metadata-chip {
   color: inherit;

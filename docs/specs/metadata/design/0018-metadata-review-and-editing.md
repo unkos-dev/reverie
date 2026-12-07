@@ -195,9 +195,9 @@ cursors, with no universal snapshot ceiling.
   `DIFFERENT`, a `Less precise` badge when coarser date prefixes match, lock notices when locked, faint `Rejected`
   labels when rejected, and `No proposal` when absent. `Highlight changes` persists
   `Viewer.metadataReviewPreferences.highlightChanges` (`updateMetadataReviewPreferences`) and highlights added text in
-  `DIFFERENT` cells with `diffWords`. Removable chips let curators drop unwanted contributors or subjects before `Use`
-  (`acceptMetadataVersion` when untouched, `MetadataMatrixPartialSaveMutation` when trimmed). Each `Use`, `Use all`,
-  `Reject`, `Reject all`, or inline edit displays its outcome and a session-local `Undo` (`revertMetadataField`,
+  `DIFFERENT` cells with `diffWords`. Source chips show list values read-only, and `Use` applies them whole through
+  `acceptMetadataVersion`. Each `Use`, `Use all`, `Reject`, `Reject all`, or inline edit displays its outcome and a
+  session-local `Undo` (`revertMetadataField`, `revertMetadataFields`, or `reopenMetadataVersions`). `Lock all` and
   `revertMetadataFields`, or `reopenMetadataVersions`). `Lock all` and `Unlock all` drive `setMetadataFieldLocks`. Below
   the matrix sit the File record (`format`, size, managed path, ingestion, enrichment, and validation status) and links
   to other visible editions.

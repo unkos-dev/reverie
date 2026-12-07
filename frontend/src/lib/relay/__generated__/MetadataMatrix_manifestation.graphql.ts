@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<fafb1d3b4d2a6052ff9b49f1e790ef16>>
+ * @generated SignedSource<<d97b3f77540fd5d99a0d1811316313ab>>
  * @lightSyntaxTransform
  */
 
@@ -37,9 +37,6 @@ export type MetadataMatrix_manifestation$data = {
         readonly name: string;
       };
     }>;
-  };
-  readonly metadata: {
-    readonly etag: string;
   };
   readonly metadataSources: ReadonlyArray<{
     readonly confidenceScore: number;
@@ -594,30 +591,12 @@ const node: ReaderFragment = (function () {
         ],
         storageKey: null,
       },
-      {
-        alias: null,
-        args: null,
-        concreteType: "MetadataRevision",
-        kind: "LinkedField",
-        name: "metadata",
-        plural: false,
-        selections: [
-          {
-            alias: null,
-            args: null,
-            kind: "ScalarField",
-            name: "etag",
-            storageKey: null,
-          },
-        ],
-        storageKey: null,
-      },
     ],
     type: "Manifestation",
     abstractKey: null,
   };
 })();
 
-(node as any).hash = "798b13def44324c7e737a2dd2c1ed490";
+(node as any).hash = "10c117fbb23e2fca94b14a70fc316685";
 
 export default node;
