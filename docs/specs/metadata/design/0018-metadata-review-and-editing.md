@@ -198,9 +198,8 @@ cursors, with no universal snapshot ceiling.
   `DIFFERENT` cells with `diffWords`. Source chips show list values read-only, and `Use` applies them whole through
   `acceptMetadataVersion`. Each `Use`, `Use all`, `Reject`, `Reject all`, or inline edit displays its outcome and a
   session-local `Undo` (`revertMetadataField`, `revertMetadataFields`, or `reopenMetadataVersions`). `Lock all` and
-  `revertMetadataFields`, or `reopenMetadataVersions`). `Lock all` and `Unlock all` drive `setMetadataFieldLocks`. Below
-  the matrix sit the File record (`format`, size, managed path, ingestion, enrichment, and validation status) and links
-  to other visible editions.
+  `Unlock all` drive `setMetadataFieldLocks`. Below the matrix sit the File record (`format`, size, managed path,
+  ingestion, enrichment, and validation status) and links to other visible editions.
 - Selecting any editable `Current` value opens `CurrentValueEditor.tsx` in place, loading `CurrentValueEditorQuery` and
   tracking one shared `editingField` hold across the matrix. While that editor is open, `Use`, `Use all`, `Lock all`,
   the edited row's lock toggle, other `Current` edit triggers, and `Undo` after `Use` or editing stay disabled beside
