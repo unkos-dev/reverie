@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<a04c69c409998f3524b8aa250404fbdc>>
+ * @generated SignedSource<<111a008fca28463b4b779170d16fb67c>>
  * @lightSyntaxTransform
  */
 
@@ -8,20 +8,13 @@
 // @ts-nocheck
 
 import { ReaderFragment } from "relay-runtime";
-export type ContributorRole =
-  | "AUTHOR"
-  | "EDITOR"
-  | "NARRATOR"
-  | "TRANSLATOR"
-  | "%future added value";
 import { FragmentRefs } from "relay-runtime";
 export type CurrentValueEditor_opening$data = {
-  readonly contributors: {
+  readonly authors: {
     readonly edges: ReadonlyArray<{
       readonly node: {
         readonly name: string;
       };
-      readonly role: ContributorRole;
     }>;
   };
   readonly description: string | null | undefined;
@@ -210,7 +203,7 @@ const node: ReaderFragment = (function () {
         args: v0 /*:: as any*/,
         concreteType: "RevisionContributorConnection",
         kind: "LinkedField",
-        name: "contributors",
+        name: "authors",
         plural: false,
         selections: [
           {
@@ -221,13 +214,6 @@ const node: ReaderFragment = (function () {
             name: "edges",
             plural: true,
             selections: [
-              {
-                alias: null,
-                args: null,
-                kind: "ScalarField",
-                name: "role",
-                storageKey: null,
-              },
               {
                 alias: null,
                 args: null,
@@ -242,7 +228,7 @@ const node: ReaderFragment = (function () {
             storageKey: null,
           },
         ],
-        storageKey: "contributors(first:20)",
+        storageKey: "authors(first:20)",
       },
       {
         alias: null,
@@ -308,6 +294,6 @@ const node: ReaderFragment = (function () {
   };
 })();
 
-(node as any).hash = "f6245abece486acd211f8641ef3a8c1a";
+(node as any).hash = "8c35f980d4c6f591ab71d54d04795114";
 
 export default node;

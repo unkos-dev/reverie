@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<1d58adaf17244dffc8f31d62688a54a9>>
+ * @generated SignedSource<<90f4d1c7c0b3d90f385bf771146492c3>>
  * @lightSyntaxTransform
  */
 
@@ -44,6 +44,7 @@ export type VersionsTab_book$data = {
   readonly fileFormat: ManifestationFormat;
   readonly id: string;
   readonly ingestionStatus: IngestionStatus;
+  readonly isbnMismatch: boolean;
   readonly lockedFields: ReadonlyArray<string>;
   readonly validationStatus: ValidationStatus;
   readonly work:
@@ -86,6 +87,13 @@ const node: ReaderFragment = {
       args: null,
       kind: "ScalarField",
       name: "lockedFields",
+      storageKey: null,
+    },
+    {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "isbnMismatch",
       storageKey: null,
     },
     {
@@ -139,6 +147,6 @@ const node: ReaderFragment = {
   abstractKey: null,
 };
 
-(node as any).hash = "ad6c4c8a25054d64e9b06f364793f58b";
+(node as any).hash = "10bbee5e42a9e3eeab8e8abace05fc70";
 
 export default node;

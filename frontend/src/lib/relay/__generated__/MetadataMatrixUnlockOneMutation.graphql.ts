@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<f41cd7aba3b476249576fc9ea03abac0>>
- * @relayHash 660289e290885538d61d292d54c641d9
+ * @generated SignedSource<<42c0ec880891b47bf1fe1c10b96d34db>>
+ * @relayHash 2014a4eb1775b0ecbbf1305c3d1231f8
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 980f1e961b5b5044a48249912eb130c49a9b8aaa9d832850db4fa93b79f18eda
+// @relayRequestID 449ab1ba8e918d199e5c9d950f61c1896ac468ac8fcad04543a17dfe687f51dc
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -596,7 +596,13 @@ const node: ConcreteRequest = (function () {
                       name: "metadataSources",
                       plural: true,
                       selections: [
-                        v6 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "sourceKey",
+                          storageKey: null,
+                        },
                         v12 /*:: as any*/,
                         {
                           alias: null,
@@ -845,6 +851,13 @@ const node: ConcreteRequest = (function () {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
+                      name: "isbnMismatch",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
                       name: "ingestionStatus",
                       storageKey: null,
                     },
@@ -933,7 +946,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "980f1e961b5b5044a48249912eb130c49a9b8aaa9d832850db4fa93b79f18eda",
+      id: "449ab1ba8e918d199e5c9d950f61c1896ac468ac8fcad04543a17dfe687f51dc",
       metadata: {},
       name: "MetadataMatrixUnlockOneMutation",
       operationKind: "mutation",

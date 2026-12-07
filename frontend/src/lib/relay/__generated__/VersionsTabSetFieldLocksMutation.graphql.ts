@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<0b1bdce6d379d02c194248a52336099c>>
- * @relayHash 48410e002dfdf2f98b8a17450ad85bb3
+ * @generated SignedSource<<6989350337f800af2625de0aa1e9c660>>
+ * @relayHash 96ec18a8728f2df2792a9e81b195baf3
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 221b63b91e0d744faa6697ec31914f6e7da2cd9ba3b222d5ec6bd94f83a5197a
+// @relayRequestID b69c1e6bc44fe93607a49baebbee1d8f0e508dfd7f628e88c0ac3c4d88503b8a
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -369,6 +369,13 @@ const node: ConcreteRequest = (function () {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
+                      name: "isbnMismatch",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
                       name: "fileFormat",
                       storageKey: null,
                     },
@@ -620,7 +627,13 @@ const node: ConcreteRequest = (function () {
                       name: "metadataSources",
                       plural: true,
                       selections: [
-                        v4 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "sourceKey",
+                          storageKey: null,
+                        },
                         v8 /*:: as any*/,
                         {
                           alias: null,
@@ -928,7 +941,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "221b63b91e0d744faa6697ec31914f6e7da2cd9ba3b222d5ec6bd94f83a5197a",
+      id: "b69c1e6bc44fe93607a49baebbee1d8f0e508dfd7f628e88c0ac3c4d88503b8a",
       metadata: {},
       name: "VersionsTabSetFieldLocksMutation",
       operationKind: "mutation",

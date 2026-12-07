@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<b6cd4b161b122c72844b0fa239bbe5dd>>
- * @relayHash cb1bede5992b19f318d48aec5478d5a3
+ * @generated SignedSource<<0dfab122e7a542815c3c4b3738b1c3d3>>
+ * @relayHash 596fbe8f3f576e846eddd6e4568e3e06
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID cd41560c2f976b8786f7b5cd8ce942a8c434271f470825969af2eb66b39ed2c5
+// @relayRequestID 41d5935803b83b9f01b41c4a811a0dc42ae315989860c667aee71576996bc9b6
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -327,6 +327,13 @@ const node: ConcreteRequest = (function () {
               args: null,
               kind: "ScalarField",
               name: "lockedFields",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "isbnMismatch",
               storageKey: null,
             },
             v4 /*:: as any*/,
@@ -707,7 +714,13 @@ const node: ConcreteRequest = (function () {
                   ],
                   storageKey: null,
                 },
-                v1 /*:: as any*/,
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "sourceKey",
+                  storageKey: null,
+                },
                 v10 /*:: as any*/,
                 {
                   alias: null,
@@ -835,7 +848,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "cd41560c2f976b8786f7b5cd8ce942a8c434271f470825969af2eb66b39ed2c5",
+      id: "41d5935803b83b9f01b41c4a811a0dc42ae315989860c667aee71576996bc9b6",
       metadata: {},
       name: "VersionsTabQuery",
       operationKind: "query",

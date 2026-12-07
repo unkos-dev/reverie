@@ -70,6 +70,7 @@ const versionsTabBookFragment = graphql`
     id
     coverUrl
     lockedFields
+    isbnMismatch
     fileFormat
     ingestionStatus
     validationStatus
@@ -553,6 +554,15 @@ function VersionsTabContent({
             >
               File record
             </h2>
+            {book.isbnMismatch ? (
+              <p
+                role="status"
+                className="bg-danger-soft text-danger-text mt-3 rounded-md p-3 text-sm"
+              >
+                <strong>ISBN mismatch.</strong> These ISBN-10 and ISBN-13 values do not correspond.
+                Check both values above.
+              </p>
+            ) : null}
             <dl className="mt-3 grid grid-cols-[minmax(120px,auto)_1fr] gap-x-6 gap-y-2 text-sm">
               <dt className="text-fg-muted">Format</dt>
               <dd className="font-mono text-xs">{book.fileFormat.toUpperCase()}</dd>

@@ -20,7 +20,7 @@ import { CoverArtwork } from "@/components/CoverArtwork";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { formatPublicationDate } from "@/lib/format/datetime";
-import { invalidateAfterMetadataEdit } from "@/lib/relay/library-visit";
+import { invalidateAfterMetadataEdit, invalidateLibraryVisits } from "@/lib/relay/library-visit";
 import type { MetadataMatrixAcceptBatchMutation } from "@/lib/relay/__generated__/MetadataMatrixAcceptBatchMutation.graphql";
 import type { MetadataMatrixAcceptOneMutation } from "@/lib/relay/__generated__/MetadataMatrixAcceptOneMutation.graphql";
 import type { MetadataMatrixLockOneMutation } from "@/lib/relay/__generated__/MetadataMatrixLockOneMutation.graphql";
@@ -35,7 +35,7 @@ import type {
   MetadataMatrix_manifestation$data,
   MetadataMatrix_manifestation$key,
 } from "@/lib/relay/__generated__/MetadataMatrix_manifestation.graphql";
-import { CurrentValueEditor } from "./CurrentValueEditor";
+import { CurrentValueEditor, type EditorRevertTarget } from "./CurrentValueEditor";
 import "./metadata-matrix.css";
 
 const manifestationFragment = graphql`
@@ -98,7 +98,7 @@ const manifestationFragment = graphql`
       versionId
     }
     metadataSources {
-      id
+      sourceKey
       name
       matchType
       confidenceScore
@@ -618,7 +618,31 @@ function scalarTextFromProposal(kind: MatrixRowKind, value: ProposalValue): stri
   }
 }
 
-type RevertTarget = { fieldName: string; versionId: string | null };
+type RevertTarget = EditorRevertTarget;
+type InitiatorSlot =
+  | "acceptOne"
+  | "partialSave"
+  | "acceptBatch"
+  | "rejectOne"
+  | "rejectBatch"
+  | "reopenBatch"
+  | "revertOne"
+  | "revertBatch"
+  | "lockOne"
+  | "unlockOne";
+type ActiveTargets = Readonly<Record<InitiatorSlot, readonly string[]>>;
+const EMPTY_ACTIVE_TARGETS: ActiveTargets = {
+  acceptOne: [],
+  partialSave: [],
+  acceptBatch: [],
+  rejectOne: [],
+  rejectBatch: [],
+  reopenBatch: [],
+  revertOne: [],
+  revertBatch: [],
+  lockOne: [],
+  unlockOne: [],
+};
 type CurrentOutcome = {
   text: string;
   undo: RevertTarget | null;
@@ -743,8 +767,6 @@ export function MetadataMatrix({
   const [headHeight, setHeadHeight] = useState<number | null>(null);
   const [coverDims, setCoverDims] = useState<{ src: string; w: number; h: number } | null>(null);
 
-  const pendingEditorUndoRef = useRef<RevertTarget | null>(null);
-
   const [currentOutcomes, setCurrentOutcomes] = useState<ReadonlyMap<string, CurrentOutcome>>(
     () => new Map(),
   );
@@ -758,18 +780,41 @@ export function MetadataMatrix({
   const [cellErrors, setCellErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [columnErrors, setColumnErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [lockError, setLockError] = useState<string | null>(null);
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [activeTargets, setActiveTargets] = useState<ActiveTargets>(EMPTY_ACTIVE_TARGETS);
 
-  const [commitAcceptOne] = useMutation<MetadataMatrixAcceptOneMutation>(acceptOneMutation);
-  const [commitAcceptBatch] = useMutation<MetadataMatrixAcceptBatchMutation>(acceptBatchMutation);
-  const [commitPartialSave] = useMutation<MetadataMatrixPartialSaveMutation>(partialSaveMutation);
-  const [commitRejectOne] = useMutation<MetadataMatrixRejectOneMutation>(rejectOneMutation);
-  const [commitRejectBatch] = useMutation<MetadataMatrixRejectBatchMutation>(rejectBatchMutation);
-  const [commitReopenBatch] = useMutation<MetadataMatrixReopenBatchMutation>(reopenBatchMutation);
-  const [commitRevertOne] = useMutation<MetadataMatrixRevertOneMutation>(revertOneMutation);
-  const [commitRevertBatch] = useMutation<MetadataMatrixRevertBatchMutation>(revertBatchMutation);
-  const [commitLockOne] = useMutation<MetadataMatrixLockOneMutation>(lockOneMutation);
-  const [commitUnlockOne] = useMutation<MetadataMatrixUnlockOneMutation>(unlockOneMutation);
+  const [commitAcceptOne, isAcceptingOne] =
+    useMutation<MetadataMatrixAcceptOneMutation>(acceptOneMutation);
+  const [commitAcceptBatch, isAcceptingBatch] =
+    useMutation<MetadataMatrixAcceptBatchMutation>(acceptBatchMutation);
+  const [commitPartialSave, isPartialSaving] =
+    useMutation<MetadataMatrixPartialSaveMutation>(partialSaveMutation);
+  const [commitRejectOne, isRejectingOne] =
+    useMutation<MetadataMatrixRejectOneMutation>(rejectOneMutation);
+  const [commitRejectBatch, isRejectingBatch] =
+    useMutation<MetadataMatrixRejectBatchMutation>(rejectBatchMutation);
+  const [commitReopenBatch, isReopeningBatch] =
+    useMutation<MetadataMatrixReopenBatchMutation>(reopenBatchMutation);
+  const [commitRevertOne, isRevertingOne] =
+    useMutation<MetadataMatrixRevertOneMutation>(revertOneMutation);
+  const [commitRevertBatch, isRevertingBatch] =
+    useMutation<MetadataMatrixRevertBatchMutation>(revertBatchMutation);
+  const [commitLockOne, isLockingOne] = useMutation<MetadataMatrixLockOneMutation>(lockOneMutation);
+  const [commitUnlockOne, isUnlockingOne] =
+    useMutation<MetadataMatrixUnlockOneMutation>(unlockOneMutation);
+
+  function addActiveTarget(slot: InitiatorSlot, key: string): void {
+    setActiveTargets((prev) => ({
+      ...prev,
+      [slot]: prev[slot].includes(key) ? prev[slot] : [...prev[slot], key],
+    }));
+  }
+
+  function removeActiveTarget(slot: InitiatorSlot, key: string): void {
+    setActiveTargets((prev) => ({
+      ...prev,
+      [slot]: prev[slot].filter((item) => item !== key),
+    }));
+  }
 
   const lockedSet = useMemo(() => new Set(data.lockedFields), [data.lockedFields]);
 
@@ -947,7 +992,6 @@ export function MetadataMatrix({
 
   function openEditor(field: string): void {
     if (lockedSet.has(field) || (editingField !== null && editingField !== field)) return;
-    pendingEditorUndoRef.current = buildUndoTarget(field);
     onEditingFieldChange(field);
   }
 
@@ -955,9 +999,7 @@ export function MetadataMatrix({
     onEditingFieldChange(null);
   }
 
-  function handleEditorSaved(field: string): void {
-    const undo = pendingEditorUndoRef.current;
-    pendingEditorUndoRef.current = null;
+  function handleEditorSaved(field: string, undo: RevertTarget | null): void {
     clearFieldLocalState([field]);
     setCurrentOutcomes((prev) => {
       const next = new Map(prev);
@@ -969,39 +1011,49 @@ export function MetadataMatrix({
 
   function handleToggleLock(field: string, label: string, lock: boolean): void {
     if (lock && editingField === field) return;
+    const lockBusy =
+      (isLockingOne && activeTargets.lockOne.includes(field)) ||
+      (isUnlockingOne && activeTargets.unlockOne.includes(field));
+    if (lockBusy) return;
     setLockError(null);
-    const key = `lock:${field}`;
-    setPendingKey(key);
     if (lock) {
+      addActiveTarget("lockOne", field);
       commitLockOne({
         variables: { input: { id: data.id, fieldName: field } },
         onCompleted: (response) => {
-          setPendingKey((cur) => (cur === key ? null : cur));
+          removeActiveTarget("lockOne", field);
           const result = response.lockMetadataField;
           if (result.__typename !== "MetadataFieldLockAdded") {
             setLockError(refusalMessage(result, `Could not lock ${label}.`));
           }
         },
         onError: (error) => {
-          setPendingKey((cur) => (cur === key ? null : cur));
+          removeActiveTarget("lockOne", field);
           setLockError(error.message || `Could not lock ${label}.`);
         },
       });
       return;
     }
+    addActiveTarget("unlockOne", field);
     commitUnlockOne({
       variables: { input: { id: data.id, fieldName: field } },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === key ? null : cur));
+        removeActiveTarget("unlockOne", field);
         const result = response.unlockMetadataField;
         if (result.__typename !== "MetadataFieldLockRemoved") {
           setLockError(refusalMessage(result, `Could not unlock ${label}.`));
         }
       },
       onError: (error) => {
-        setPendingKey((cur) => (cur === key ? null : cur));
+        removeActiveTarget("unlockOne", field);
         setLockError(error.message || `Could not unlock ${label}.`);
       },
+    });
+  }
+
+  function invalidateManifestationRecord(): void {
+    environment.commitUpdate((store) => {
+      store.get(data.id)?.invalidateRecord();
     });
   }
 
@@ -1032,8 +1084,8 @@ export function MetadataMatrix({
 
     if (keptItems !== null && listAll !== null && keptItems.length < listAll.length) {
       if (keptItems.length === 0) return;
-      const actionKey = `use:${proposal.version.id}`;
-      setPendingKey(actionKey);
+      const targetId = proposal.version.id;
+      addActiveTarget("partialSave", targetId);
       const patch =
         row.field === "contributors.author"
           ? { contributors: { author: keptItems } }
@@ -1047,7 +1099,7 @@ export function MetadataMatrix({
           },
         },
         onCompleted: (response) => {
-          setPendingKey((cur) => (cur === actionKey ? null : cur));
+          removeActiveTarget("partialSave", targetId);
           const result = response.updateMetadata;
           if (result.__typename === "MetadataSaved") {
             invalidateAfterMetadataEdit(environment, [row.field], data.id, workId);
@@ -1064,6 +1116,7 @@ export function MetadataMatrix({
             });
             return;
           }
+          invalidateManifestationRecord();
           const message =
             result.__typename === "MetadataInvalid"
               ? (result.fieldErrors.find((e) => canonicalField(e.field) === row.field)?.message ??
@@ -1076,7 +1129,8 @@ export function MetadataMatrix({
           });
         },
         onError: (error) => {
-          setPendingKey((cur) => (cur === actionKey ? null : cur));
+          removeActiveTarget("partialSave", targetId);
+          invalidateManifestationRecord();
           setCellErrors((prev) => {
             const next = new Map(prev);
             next.set(cellKey, error.message || "Could not use value.");
@@ -1087,12 +1141,12 @@ export function MetadataMatrix({
       return;
     }
 
-    const actionKey = `use:${proposal.version.id}`;
-    setPendingKey(actionKey);
+    const targetId = proposal.version.id;
+    addActiveTarget("acceptOne", targetId);
     commitAcceptOne({
       variables: { input: { id: data.id, versionId: proposal.version.id } },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("acceptOne", targetId);
         const result = response.acceptMetadataVersion;
         if (result.__typename === "MetadataVersionAccepted") {
           invalidateAfterMetadataEdit(environment, [row.field], data.id, workId);
@@ -1109,6 +1163,7 @@ export function MetadataMatrix({
           });
           return;
         }
+        invalidateManifestationRecord();
         const message =
           result.__typename === "MetadataInvalid"
             ? (result.fieldErrors.find((e) => canonicalField(e.field) === row.field)?.message ??
@@ -1121,7 +1176,8 @@ export function MetadataMatrix({
         });
       },
       onError: (error) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("acceptOne", targetId);
+        invalidateManifestationRecord();
         setCellErrors((prev) => {
           const next = new Map(prev);
           next.set(cellKey, error.message || "Could not use value.");
@@ -1132,8 +1188,8 @@ export function MetadataMatrix({
   }
 
   function handleRejectCell(sourceId: string, row: MatrixRowDef, proposal: SourceProposal): void {
-    const actionKey = `reject:${proposal.version.id}`;
-    setPendingKey(actionKey);
+    const targetId = proposal.version.id;
+    addActiveTarget("rejectOne", targetId);
     setCellErrors((prev) => {
       const next = new Map(prev);
       next.delete(`${sourceId}:${row.field}`);
@@ -1142,8 +1198,9 @@ export function MetadataMatrix({
     commitRejectOne({
       variables: { input: { id: data.id, versionId: proposal.version.id } },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("rejectOne", targetId);
         if (response.rejectMetadataVersion.__typename === "MetadataVersionRejected") {
+          invalidateLibraryVisits(environment, ["needsReview"]);
           setRejectedUndoIds((prev) => {
             const next = new Set(prev);
             next.add(proposal.version.id);
@@ -1151,6 +1208,7 @@ export function MetadataMatrix({
           });
           return;
         }
+        invalidateManifestationRecord();
         setCellErrors((prev) => {
           const next = new Map(prev);
           next.set(
@@ -1161,7 +1219,8 @@ export function MetadataMatrix({
         });
       },
       onError: (error) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("rejectOne", targetId);
+        invalidateManifestationRecord();
         setCellErrors((prev) => {
           const next = new Map(prev);
           next.set(`${sourceId}:${row.field}`, error.message || "Could not reject value.");
@@ -1173,13 +1232,14 @@ export function MetadataMatrix({
 
   function handleReopenVersions(versionIds: readonly string[], sourceId?: string): void {
     if (versionIds.length === 0) return;
-    const actionKey = sourceId ? `reopen-col:${sourceId}` : `reopen:${versionIds[0]}`;
-    setPendingKey(actionKey);
+    const targetKey = sourceId ?? versionIds[0];
+    addActiveTarget("reopenBatch", targetKey);
     commitReopenBatch({
       variables: { input: { id: data.id, versionIds: [...versionIds] } },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("reopenBatch", targetKey);
         if (response.reopenMetadataVersions.__typename === "MetadataVersionsReopened") {
+          invalidateLibraryVisits(environment, ["needsReview"]);
           setRejectedUndoIds((prev) => {
             const next = new Set(prev);
             for (const vid of versionIds) next.delete(vid);
@@ -1192,18 +1252,20 @@ export function MetadataMatrix({
               return next;
             });
           }
+          return;
         }
+        invalidateManifestationRecord();
       },
       onError: () => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("reopenBatch", targetKey);
+        invalidateManifestationRecord();
       },
     });
   }
 
   function handleRevertSingle(field: string, undo: RevertTarget): void {
     if (editingField !== null) return;
-    const actionKey = `undo:${field}`;
-    setPendingKey(actionKey);
+    addActiveTarget("revertOne", field);
     commitRevertOne({
       variables: {
         input: {
@@ -1213,16 +1275,18 @@ export function MetadataMatrix({
         },
       },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("revertOne", field);
         if (response.revertMetadataField.__typename === "MetadataFieldReverted") {
           invalidateAfterMetadataEdit(environment, [field], data.id, workId);
           clearFieldLocalState([field]);
         } else {
+          invalidateManifestationRecord();
           setLockError(refusalMessage(response.revertMetadataField, "Could not undo change."));
         }
       },
       onError: (error) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("revertOne", field);
+        invalidateManifestationRecord();
         setLockError(error.message || "Could not undo change.");
       },
     });
@@ -1230,8 +1294,7 @@ export function MetadataMatrix({
 
   function handleRevertBatch(sourceId: string, targets: readonly RevertTarget[]): void {
     if (editingField !== null || targets.length === 0) return;
-    const actionKey = `undo-col:${sourceId}`;
-    setPendingKey(actionKey);
+    addActiveTarget("revertBatch", sourceId);
     commitRevertBatch({
       variables: {
         input: {
@@ -1243,7 +1306,7 @@ export function MetadataMatrix({
         },
       },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("revertBatch", sourceId);
         if (response.revertMetadataFields.__typename === "MetadataFieldsReverted") {
           invalidateAfterMetadataEdit(
             environment,
@@ -1253,6 +1316,7 @@ export function MetadataMatrix({
           );
           clearFieldLocalState(targets.map((t) => t.fieldName));
         } else {
+          invalidateManifestationRecord();
           setColumnErrors((prev) => {
             const next = new Map(prev);
             next.set(
@@ -1264,7 +1328,8 @@ export function MetadataMatrix({
         }
       },
       onError: (error) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("revertBatch", sourceId);
+        invalidateManifestationRecord();
         setColumnErrors((prev) => {
           const next = new Map(prev);
           next.set(sourceId, error.message || "Could not undo batch.");
@@ -1276,7 +1341,6 @@ export function MetadataMatrix({
 
   function handleUseAll(sourceId: string, items: readonly SourceProposal[]): void {
     if (editingField !== null || items.length === 0) return;
-    const actionKey = `use-all:${sourceId}`;
     const fields = items.map((item) => canonicalField(item.version.fieldName));
     const revertTargets: RevertTarget[] = [];
     let canUndoAll = true;
@@ -1299,7 +1363,7 @@ export function MetadataMatrix({
       for (const field of fields) next.delete(`${sourceId}:${field}`);
       return next;
     });
-    setPendingKey(actionKey);
+    addActiveTarget("acceptBatch", sourceId);
 
     commitAcceptBatch({
       variables: {
@@ -1309,7 +1373,7 @@ export function MetadataMatrix({
         },
       },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("acceptBatch", sourceId);
         const result = response.acceptMetadataVersions;
         if (result.__typename === "MetadataVersionsAccepted") {
           invalidateAfterMetadataEdit(environment, fields, data.id, workId);
@@ -1325,6 +1389,7 @@ export function MetadataMatrix({
           });
           return;
         }
+        invalidateManifestationRecord();
         setColumnErrors((prev) => {
           const next = new Map(prev);
           next.set(sourceId, "Nothing was used.");
@@ -1349,7 +1414,8 @@ export function MetadataMatrix({
         }
       },
       onError: () => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("acceptBatch", sourceId);
+        invalidateManifestationRecord();
         setColumnErrors((prev) => {
           const next = new Map(prev);
           next.set(sourceId, "Nothing was used.");
@@ -1361,19 +1427,19 @@ export function MetadataMatrix({
 
   function handleRejectAll(sourceId: string, items: readonly SourceProposal[]): void {
     if (items.length === 0) return;
-    const actionKey = `reject-all:${sourceId}`;
     const versionIds = items.map((item) => item.version.id);
     setColumnErrors((prev) => {
       const next = new Map(prev);
       next.delete(sourceId);
       return next;
     });
-    setPendingKey(actionKey);
+    addActiveTarget("rejectBatch", sourceId);
     commitRejectBatch({
       variables: { input: { id: data.id, versionIds } },
       onCompleted: (response) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("rejectBatch", sourceId);
         if (response.rejectMetadataVersions.__typename === "MetadataVersionsRejected") {
+          invalidateLibraryVisits(environment, ["needsReview"]);
           setColumnOutcomes((prev) => {
             const next = new Map(prev);
             next.set(sourceId, {
@@ -1385,6 +1451,7 @@ export function MetadataMatrix({
           });
           return;
         }
+        invalidateManifestationRecord();
         setColumnErrors((prev) => {
           const next = new Map(prev);
           next.set(
@@ -1395,7 +1462,8 @@ export function MetadataMatrix({
         });
       },
       onError: (error) => {
-        setPendingKey((cur) => (cur === actionKey ? null : cur));
+        removeActiveTarget("rejectBatch", sourceId);
+        invalidateManifestationRecord();
         setColumnErrors((prev) => {
           const next = new Map(prev);
           next.set(sourceId, error.message || "Could not reject proposals.");
@@ -1490,8 +1558,8 @@ export function MetadataMatrix({
             field={row.field}
             label={row.label}
             multiline={row.kind === "longtext"}
-            onSaved={() => {
-              handleEditorSaved(row.field);
+            onSaved={(undo) => {
+              handleEditorSaved(row.field, undo);
             }}
             onCancel={closeEditor}
           />
@@ -1500,7 +1568,7 @@ export function MetadataMatrix({
     }
 
     const currentOutcome = currentOutcomes.get(row.field);
-    const undoPending = pendingKey === `undo:${row.field}`;
+    const undoPending = isRevertingOne && activeTargets.revertOne.includes(row.field);
     return (
       <div>
         {row.editable && !isLocked ? (
@@ -1580,7 +1648,7 @@ export function MetadataMatrix({
               <col className="metadata-col-field" />
               <col className="metadata-col-value" />
               {data.metadataSources.map((source) => (
-                <col key={source.id} className="metadata-col-value" />
+                <col key={source.sourceKey} className="metadata-col-value" />
               ))}
             </colgroup>
             <thead ref={theadRef}>
@@ -1593,7 +1661,7 @@ export function MetadataMatrix({
                   <span className="metadata-cur-sub">Select a value to edit it</span>
                 </th>
                 {sourceMaps.map(({ source }, sourceIndex) => {
-                  const sourceLabel = PROPOSAL_SOURCES[source.id] ?? source.name;
+                  const sourceLabel = PROPOSAL_SOURCES[source.sourceKey] ?? source.name;
                   const useAllItems = source.values.filter((v) => {
                     const canonical = canonicalField(v.version.fieldName);
                     return (
@@ -1611,120 +1679,141 @@ export function MetadataMatrix({
                       (v.comparison === "DIFFERENT" || v.comparison === "LESS_PRECISE")
                     );
                   });
-                  const colOutcome = columnOutcomes.get(source.id);
-                  const colError = columnErrors.get(source.id);
-                  const useAllPending = pendingKey === `use-all:${source.id}`;
-                  const rejectAllPending = pendingKey === `reject-all:${source.id}`;
+                  const colOutcome = columnOutcomes.get(source.sourceKey);
+                  const colError = columnErrors.get(source.sourceKey);
+                  const useAllPending =
+                    isAcceptingBatch && activeTargets.acceptBatch.includes(source.sourceKey);
+                  const rejectAllPending =
+                    isRejectingBatch && activeTargets.rejectBatch.includes(source.sourceKey);
+                  const undoColPending =
+                    isRevertingBatch && activeTargets.revertBatch.includes(source.sourceKey);
+                  const reopenColPending =
+                    isReopeningBatch && activeTargets.reopenBatch.includes(source.sourceKey);
+                  const hasHeaderActions =
+                    colOutcome !== undefined ||
+                    useAllItems.length > 0 ||
+                    rejectAllItems.length > 0 ||
+                    data.metadataSources.length > 1;
 
                   return (
-                    <th key={source.id} scope="col" className="metadata-src-col">
+                    <th key={source.sourceKey} scope="col" className="metadata-src-col">
                       <b>{sourceLabel}</b>
                       <span>{formatMatchHeader(source.matchType, source.confidenceScore)}</span>
-                      {colOutcome !== undefined ? (
-                        <div className="metadata-out">
-                          <span>
-                            {colOutcome.kind === "used"
-                              ? `Used ${String(colOutcome.count)}`
-                              : `Rejected ${String(colOutcome.count)}`}
-                          </span>
-                          {colOutcome.kind === "used" && colOutcome.revertTargets !== undefined ? (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <Button
-                                type="button"
-                                variant="link"
-                                size="xs"
-                                className="text-fg h-auto border-0 p-0 text-xs underline underline-offset-3"
-                                isPending={pendingKey === `undo-col:${source.id}`}
-                                isDisabled={
-                                  pendingKey !== `undo-col:${source.id}` && editingField !== null
-                                }
-                                onPress={() => {
-                                  if (colOutcome.revertTargets !== undefined) {
-                                    handleRevertBatch(source.id, colOutcome.revertTargets);
-                                  }
-                                }}
-                              >
-                                Undo
-                              </Button>
-                            </>
-                          ) : null}
-                          {colOutcome.kind === "rejected" && colOutcome.reopenIds !== undefined ? (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <Button
-                                type="button"
-                                variant="link"
-                                size="xs"
-                                className="text-fg h-auto border-0 p-0 text-xs underline underline-offset-3"
-                                isPending={pendingKey === `reopen-col:${source.id}`}
-                                onPress={() => {
-                                  if (colOutcome.reopenIds !== undefined) {
-                                    handleReopenVersions(colOutcome.reopenIds, source.id);
-                                  }
-                                }}
-                              >
-                                Undo
-                              </Button>
-                            </>
-                          ) : null}
-                        </div>
-                      ) : (
+                      {hasHeaderActions ? (
                         <div className="metadata-head-acts">
-                          {useAllItems.length > 0 ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              aria-label={`Use all ${String(useAllItems.length)} from ${sourceLabel}`}
-                              isPending={useAllPending}
-                              isDisabled={!useAllPending && editingField !== null}
-                              onPress={() => {
-                                handleUseAll(source.id, useAllItems);
-                              }}
-                            >
-                              Use all {useAllItems.length}
-                            </Button>
-                          ) : null}
-                          {rejectAllItems.length > 0 ? (
+                          {colOutcome !== undefined ? (
+                            <div className="metadata-out">
+                              <span>
+                                {colOutcome.kind === "used"
+                                  ? `Used ${String(colOutcome.count)}`
+                                  : `Rejected ${String(colOutcome.count)}`}
+                              </span>
+                              {colOutcome.kind === "used" &&
+                              colOutcome.revertTargets !== undefined ? (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    size="xs"
+                                    className="text-fg h-auto border-0 p-0 text-xs underline underline-offset-3"
+                                    isPending={undoColPending}
+                                    isDisabled={!undoColPending && editingField !== null}
+                                    onPress={() => {
+                                      if (colOutcome.revertTargets !== undefined) {
+                                        handleRevertBatch(
+                                          source.sourceKey,
+                                          colOutcome.revertTargets,
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    Undo
+                                  </Button>
+                                </>
+                              ) : null}
+                              {colOutcome.kind === "rejected" &&
+                              colOutcome.reopenIds !== undefined ? (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    size="xs"
+                                    className="text-fg h-auto border-0 p-0 text-xs underline underline-offset-3"
+                                    isPending={reopenColPending}
+                                    onPress={() => {
+                                      if (colOutcome.reopenIds !== undefined) {
+                                        handleReopenVersions(
+                                          colOutcome.reopenIds,
+                                          source.sourceKey,
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    Undo
+                                  </Button>
+                                </>
+                              ) : null}
+                            </div>
+                          ) : (
                             <>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="metadata-full-reject"
-                                aria-label={`Reject all from ${sourceLabel}`}
-                                isPending={rejectAllPending}
-                                onPress={() => {
-                                  handleRejectAll(source.id, rejectAllItems);
-                                }}
-                              >
-                                Reject all
-                              </Button>
-                              <div className="metadata-narrow-more">
-                                <DropdownMenu>
+                              {useAllItems.length > 0 ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Use all ${String(useAllItems.length)} from ${sourceLabel}`}
+                                  isPending={useAllPending}
+                                  isDisabled={!useAllPending && editingField !== null}
+                                  onPress={() => {
+                                    handleUseAll(source.sourceKey, useAllItems);
+                                  }}
+                                >
+                                  Use all {useAllItems.length}
+                                </Button>
+                              ) : null}
+                              {rejectAllItems.length > 0 ? (
+                                <>
                                   <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    aria-label={`More actions for ${sourceLabel}`}
+                                    className="metadata-full-reject"
+                                    aria-label={`Reject all from ${sourceLabel}`}
                                     isPending={rejectAllPending}
+                                    onPress={() => {
+                                      handleRejectAll(source.sourceKey, rejectAllItems);
+                                    }}
                                   >
-                                    <Ellipsis className="size-3.5" aria-hidden="true" />
+                                    Reject all
                                   </Button>
-                                  <DropdownMenuContent placement="bottom end">
-                                    <DropdownMenuItem
-                                      onAction={() => {
-                                        handleRejectAll(source.id, rejectAllItems);
-                                      }}
-                                    >
-                                      Reject all
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              </div>
+                                  <div className="metadata-narrow-more">
+                                    <DropdownMenu>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        aria-label={`More actions for ${sourceLabel}`}
+                                        isPending={rejectAllPending}
+                                      >
+                                        <Ellipsis className="size-3.5" aria-hidden="true" />
+                                      </Button>
+                                      <DropdownMenuContent placement="bottom end">
+                                        <DropdownMenuItem
+                                          onAction={() => {
+                                            handleRejectAll(source.sourceKey, rejectAllItems);
+                                          }}
+                                        >
+                                          Reject all
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                  </div>
+                                </>
+                              ) : null}
                             </>
-                          ) : null}
+                          )}
                           {data.metadataSources.length > 1 ? (
                             <div className="metadata-colnav">
                               <Button
@@ -1754,7 +1843,7 @@ export function MetadataMatrix({
                             </div>
                           ) : null}
                         </div>
-                      )}
+                      ) : null}
                       {colError !== undefined ? (
                         <p role="alert" className="metadata-err">
                           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -1772,7 +1861,9 @@ export function MetadataMatrix({
                 if (sectionShow !== undefined) currentSection = sectionShow;
 
                 const isLocked = row.lockable && lockedSet.has(row.field);
-                const lockBusy = pendingKey === `lock:${row.field}`;
+                const lockBusy =
+                  (isLockingOne && activeTargets.lockOne.includes(row.field)) ||
+                  (isUnlockingOne && activeTargets.unlockOne.includes(row.field));
                 const lockDisabled = !lockBusy && !isLocked && editingField === row.field;
                 const isTarget = targetField === row.field;
 
@@ -1810,7 +1901,7 @@ export function MetadataMatrix({
                     sourceCells={sourceMaps.map(({ source, byField }) => {
                       if (row.field === "cover") {
                         return (
-                          <td key={source.id}>
+                          <td key={source.sourceKey}>
                             <span className="metadata-none" />
                           </td>
                         );
@@ -1818,21 +1909,23 @@ export function MetadataMatrix({
                       const proposal = byField.get(row.field);
                       if (proposal === undefined) {
                         return (
-                          <td key={source.id}>
+                          <td key={source.sourceKey}>
                             <span className="metadata-none">No proposal</span>
                           </td>
                         );
                       }
 
-                      const sourceLabel = PROPOSAL_SOURCES[source.id] ?? source.name;
+                      const sourceLabel = PROPOSAL_SOURCES[source.sourceKey] ?? source.name;
                       const listAll = listStringsFromProposal(proposal.version.newValue);
-                      const cellError = cellErrors.get(`${source.id}:${row.field}`);
+                      const cellError = cellErrors.get(`${source.sourceKey}:${row.field}`);
 
                       if (proposal.version.status === "REJECTED") {
                         const hasRejectUndo = rejectedUndoIds.has(proposal.version.id);
-                        const reopenPending = pendingKey === `reopen:${proposal.version.id}`;
+                        const reopenPending =
+                          isReopeningBatch &&
+                          activeTargets.reopenBatch.includes(proposal.version.id);
                         return (
-                          <td key={source.id}>
+                          <td key={source.sourceKey}>
                             <div className="metadata-rejected">
                               {renderProposalBody(
                                 row,
@@ -1866,7 +1959,7 @@ export function MetadataMatrix({
 
                       if (proposal.comparison === "SAME") {
                         return (
-                          <td key={source.id}>
+                          <td key={source.sourceKey}>
                             <div className="metadata-match flex items-start gap-1">
                               <Check
                                 className="metadata-check mt-0.5 size-3.5 shrink-0"
@@ -1899,14 +1992,18 @@ export function MetadataMatrix({
                           : null;
 
                       const isList = keptChips !== null;
-                      const isUsing = pendingKey === `use:${proposal.version.id}`;
-                      const isRejecting = pendingKey === `reject:${proposal.version.id}`;
+                      const isUsing =
+                        (isAcceptingOne && activeTargets.acceptOne.includes(proposal.version.id)) ||
+                        (isPartialSaving &&
+                          activeTargets.partialSave.includes(proposal.version.id));
+                      const isRejecting =
+                        isRejectingOne && activeTargets.rejectOne.includes(proposal.version.id);
                       const useDisabled =
                         !isUsing &&
                         (editingField !== null || isLocked || (isList && keptChips.length === 0));
 
                       return (
-                        <td key={source.id}>
+                        <td key={source.sourceKey}>
                           <div>
                             {keptChips !== null ? (
                               <div className="metadata-chips">
@@ -1984,7 +2081,7 @@ export function MetadataMatrix({
                               isPending={isUsing}
                               isDisabled={useDisabled}
                               onPress={() => {
-                                handleUseCell(source.id, sourceLabel, row, proposal);
+                                handleUseCell(source.sourceKey, sourceLabel, row, proposal);
                               }}
                             >
                               {isList ? `Use ${String(keptChips.length)}` : "Use"}
@@ -1996,7 +2093,7 @@ export function MetadataMatrix({
                               aria-label={`Reject ${row.label} from ${sourceLabel}`}
                               isPending={isRejecting}
                               onPress={() => {
-                                handleRejectCell(source.id, row, proposal);
+                                handleRejectCell(source.sourceKey, row, proposal);
                               }}
                             >
                               Reject

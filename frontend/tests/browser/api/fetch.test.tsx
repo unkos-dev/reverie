@@ -410,7 +410,7 @@ test("metadata and reading edits keep their baseline", async () => {
     isbn10: null,
     isbn13: null,
     pages: null,
-    contributors: emptyEdges,
+    authors: emptyEdges,
     tags: emptyEdges,
     workIdentifiers: emptyEdges,
     manifestationIdentifiers: emptyEdges,
@@ -419,7 +419,15 @@ test("metadata and reading edits keep their baseline", async () => {
   fetch.mockClear();
   const titleResponse = (metadata: unknown) =>
     jsonResponse({
-      data: { manifestation: { id, lockedFields: [], work: null, metadata } },
+      data: {
+        manifestation: {
+          id,
+          lockedFields: [],
+          work: null,
+          currentMetadataVersions: [],
+          metadata,
+        },
+      },
     });
   const initialQuery = () =>
     fetchQuery<OpeningQuery>(environment, OpeningDocument, { id }).toPromise();

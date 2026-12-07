@@ -374,6 +374,10 @@
   margin-top: 6px;
 }
 
+.metadata-head-acts .metadata-out {
+  margin-top: 0;
+}
+
 .metadata-err {
   display: flex;
   align-items: flex-start;

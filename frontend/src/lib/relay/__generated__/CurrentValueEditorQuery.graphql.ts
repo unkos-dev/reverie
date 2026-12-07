@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<3045d8e9c9e11f559e247d5ead918461>>
- * @relayHash c18c0d6d4563c7e7132f57b679ace3c6
+ * @generated SignedSource<<5c4221a28d64c597486b3f036711962e>>
+ * @relayHash c5b5261ef96cb1125e8626b44d58315a
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 7d3e71e23d7270c3e83abaa24b255f5d6d5fb22f022cdcff53dd77827948a0ec
+// @relayRequestID 5cfa45c50fff237353e64f9a64ab0c075a2f96f4e02b11f9b5fa32e947a6bd1b
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -19,6 +19,10 @@ export type CurrentValueEditorQuery$data = {
   readonly manifestation:
     | {
         readonly $updatableFragmentSpreads: FragmentRefs<"CurrentValueEditor_locks">;
+        readonly currentMetadataVersions: ReadonlyArray<{
+          readonly fieldName: string;
+          readonly versionId: string | null | undefined;
+        }>;
         readonly id: string;
         readonly metadata: {
           readonly " $fragmentSpreads": FragmentRefs<"CurrentValueEditor_opening">;
@@ -32,6 +36,7 @@ export type CurrentValueEditorQuery$data = {
       }
     | null
     | undefined;
+  readonly " $fragmentSpreads": FragmentRefs<"TypeaheadMultiSelect_suggestions">;
 };
 export type CurrentValueEditorQuery = {
   response: CurrentValueEditorQuery$data;
@@ -70,14 +75,39 @@ const node: ConcreteRequest = (function () {
       selections: [v2 /*:: as any*/],
       storageKey: null,
     },
-    v4 = [
+    v4 = {
+      alias: null,
+      args: null,
+      concreteType: "MetadataFieldVersion",
+      kind: "LinkedField",
+      name: "currentMetadataVersions",
+      plural: true,
+      selections: [
+        {
+          alias: null,
+          args: null,
+          kind: "ScalarField",
+          name: "fieldName",
+          storageKey: null,
+        },
+        {
+          alias: null,
+          args: null,
+          kind: "ScalarField",
+          name: "versionId",
+          storageKey: null,
+        },
+      ],
+      storageKey: null,
+    },
+    v5 = [
       {
         kind: "Literal",
         name: "first",
         value: 20,
       },
     ],
-    v5 = [
+    v6 = [
       {
         alias: null,
         args: null,
@@ -86,7 +116,7 @@ const node: ConcreteRequest = (function () {
         storageKey: null,
       },
     ],
-    v6 = [
+    v7 = [
       {
         alias: null,
         args: null,
@@ -134,6 +164,11 @@ const node: ConcreteRequest = (function () {
       name: "CurrentValueEditorQuery",
       selections: [
         {
+          args: null,
+          kind: "FragmentSpread",
+          name: "TypeaheadMultiSelect_suggestions",
+        },
+        {
           alias: null,
           args: v1 /*:: as any*/,
           concreteType: "Manifestation",
@@ -148,6 +183,7 @@ const node: ConcreteRequest = (function () {
               name: "CurrentValueEditor_locks",
             },
             v3 /*:: as any*/,
+            v4 /*:: as any*/,
             {
               alias: null,
               args: null,
@@ -194,6 +230,7 @@ const node: ConcreteRequest = (function () {
               storageKey: null,
             },
             v3 /*:: as any*/,
+            v4 /*:: as any*/,
             {
               alias: null,
               args: null,
@@ -275,10 +312,10 @@ const node: ConcreteRequest = (function () {
                 },
                 {
                   alias: null,
-                  args: v4 /*:: as any*/,
+                  args: v5 /*:: as any*/,
                   concreteType: "RevisionContributorConnection",
                   kind: "LinkedField",
-                  name: "contributors",
+                  name: "authors",
                   plural: false,
                   selections: [
                     {
@@ -292,25 +329,18 @@ const node: ConcreteRequest = (function () {
                         {
                           alias: null,
                           args: null,
-                          kind: "ScalarField",
-                          name: "role",
-                          storageKey: null,
-                        },
-                        {
-                          alias: null,
-                          args: null,
                           concreteType: "RevisionContributor",
                           kind: "LinkedField",
                           name: "node",
                           plural: false,
-                          selections: v5 /*:: as any*/,
+                          selections: v6 /*:: as any*/,
                           storageKey: null,
                         },
                       ],
                       storageKey: null,
                     },
                   ],
-                  storageKey: "contributors(first:20)",
+                  storageKey: "authors(first:20)",
                 },
                 {
                   alias: null,
@@ -341,7 +371,7 @@ const node: ConcreteRequest = (function () {
                           kind: "LinkedField",
                           name: "node",
                           plural: false,
-                          selections: v5 /*:: as any*/,
+                          selections: v6 /*:: as any*/,
                           storageKey: null,
                         },
                       ],
@@ -352,22 +382,22 @@ const node: ConcreteRequest = (function () {
                 },
                 {
                   alias: null,
-                  args: v4 /*:: as any*/,
+                  args: v5 /*:: as any*/,
                   concreteType: "ExternalIdentifierConnection",
                   kind: "LinkedField",
                   name: "workIdentifiers",
                   plural: false,
-                  selections: v6 /*:: as any*/,
+                  selections: v7 /*:: as any*/,
                   storageKey: "workIdentifiers(first:20)",
                 },
                 {
                   alias: null,
-                  args: v4 /*:: as any*/,
+                  args: v5 /*:: as any*/,
                   concreteType: "ExternalIdentifierConnection",
                   kind: "LinkedField",
                   name: "manifestationIdentifiers",
                   plural: false,
-                  selections: v6 /*:: as any*/,
+                  selections: v7 /*:: as any*/,
                   storageKey: "manifestationIdentifiers(first:20)",
                 },
               ],
@@ -379,7 +409,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "7d3e71e23d7270c3e83abaa24b255f5d6d5fb22f022cdcff53dd77827948a0ec",
+      id: "5cfa45c50fff237353e64f9a64ab0c075a2f96f4e02b11f9b5fa32e947a6bd1b",
       metadata: {},
       name: "CurrentValueEditorQuery",
       operationKind: "query",
@@ -388,6 +418,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "d66fb7e76c43261a5b3139c2739d97ff";
+(node as any).hash = "a5cc1f0fb94d904488bc72eca1e2ebc3";
 
 export default node;

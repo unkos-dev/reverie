@@ -314,18 +314,23 @@ and scheduled writeback work. Raw file and provider observations can remain in t
 
 `pub_date` is nullable bibliographic text. `PATCH`, accept and revert validate through the shared publication-date
 validator before canonical writes. Reads preserve the accepted precision and spelling. An omitted `PATCH` key retains
-its value; explicit `null` clears it. The in-place `Publication date` editor offers one plain text input where blank
-input sends `null` without a client date parser, while an empty `Pages` input sends `null` and non-positive integers
-fail before submission. `CurrentValueEditor` submits via Relay `useMutation` inside React Aria
-`<Form validationBehavior="aria">` so native `FieldError` associations display server validation errors while keeping
-the typed value and allowing retries. Unknown dates stay empty, and format guidance lists year, month, and day examples
-beside the input. While saving or reloading, editor inputs stay read-only and non-editor metadata-writing controls stay
-held by `editingField`. On `StaleBaseline`, typed input and opening validator remain mounted beside
+its value; explicit `null` clears it. Matrix cells format `publicationDate` from its literal calendar prefix (`YYYY`,
+`YYYY-MM`, or `YYYY-MM-DD`) in the viewer's locale and display invalid values as written. The in-place `Published`
+editor opens with the literal calendar prefix so editing drops any stored time of day, sends `null` when cleared, leaves
+unknown dates empty, and displays format examples (`Use 2025, 2025-04 or 2025-04-10. Leave empty if unknown.`) below the
+text field. For `Authors` and `Subjects`, `CurrentValueEditor` opens `CurrentValueEditor_opening.authors` and `tags` as
+removable chips in `TypeaheadMultiSelect` (`authorSuggestions` and `tagSuggestions`, with opt-in item creation that
+keeps commas and chip order intact), while an empty `Pages` input sends `null` and non-positive integers fail before
+submission. Unchanged submissions close the editor without sending a request. `CurrentValueEditor` submits uncontrolled
+fields through React Aria `<Form action={...}>` with `useActionState` wrapping Relay `useMutation`, returning submitted
+values and server `validationErrors` so `FieldError` displays refusals while keeping the user's draft for retry. While
+saving or reloading, editor inputs stay read-only and non-editor metadata-writing controls stay held by `editingField`.
+On `StaleBaseline`, the draft and opening validator remain mounted beside
 `"This book's metadata was updated while you were editing. Your text is kept."` until `Reload` replaces them from one
-fresh revision; a failed reload retains the editor attempt. A reload that finds the book no longer visible shows Book
-detail's not-found state. Clearing a populated field opens an inline confirmation panel beside the editor, and
-cancelling returns focus to the editor. Refused `Use` or `Use all` writes leave canonical values unchanged and display
-the refusal beside the matrix cell or column header.
+fresh revision; a failed reload retains the draft. A reload that finds the book no longer visible shows Book detail's
+not-found state. Clearing a populated field opens an inline confirmation panel beside the editor, and cancelling returns
+focus to the editor. Refused `Use` or `Use all` writes leave canonical values unchanged and display the refusal beside
+the matrix cell or column header.
 
 **An operator edits publisher and clears publication date in the comparison matrix.**
 
@@ -361,9 +366,10 @@ the refusal beside the matrix cell or column header.
    `MetadataMatrix_manifestation`, and `LibraryTable_cell` through the manifestation. Relay links the new revision with
    the values the retained table reads, closes the inline editor, and updates the `Current` cell and comparison states.
    Single and batch `Use`, `Reject`, `Reopen`, and `Undo` mutations publish the same matrix fragments and maintain
-   per-cell or per-column outcomes locally. A refusal or failed review invalidates the manifestation when stale so Book
-   and matrix readers refetch.
-9. Successful cell saves, table saves, `Use`, and `Undo` pass changed field names to the Library visit owner. Table
+   per-cell or per-column outcomes locally. A refusal or failed review invalidates the manifestation record so Book and
+   matrix readers refetch.
+9. Successful cell saves, table saves, `Use`, `Use all`, and their `Undo` actions pass changed field names to the
+   Library visit owner, while `Reject`, `Reject all`, and reopening rejected versions invalidate `needsReview`. Table
    saves publish the edition's ISBN values and mismatch flag and invalidate its review record. Book detail and the
    matrix read that record, refreshing the badge and comparison states after a table edit. For shared metadata changes,
    the browser invalidates the Work record so Book detail, matrix rows, and editor queries refetch. Reopening a sibling

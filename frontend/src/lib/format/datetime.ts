@@ -23,32 +23,111 @@ export function formatTimeWithAge(value: Instant, now: Date): string {
   return `${formatTime(then)} (${ageText(minutes)})`;
 }
 
-/** Partial or full ISO publication date formatted at its supplied precision. */
+const PUBLICATION_DATE_RE =
+  /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-])(\d{2}):(\d{2})))?)?)?$/;
+
+const publicationMonthFormat = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const publicationDayFormat = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+type ParsedPublicationDate =
+  | { precision: "year"; yearText: string; calendar: string }
+  | { precision: "month"; year: number; month: number; calendar: string }
+  | { precision: "day"; year: number; month: number; day: number; calendar: string };
+
+function parsePublicationDate(value: string): ParsedPublicationDate | null {
+  const trimmed = value.trim();
+  const match = PUBLICATION_DATE_RE.exec(trimmed);
+  if (match === null) return null;
+
+  const parts: readonly (string | undefined)[] = match;
+  const yearText = match[1];
+  const year = Number(yearText);
+  if (year < 1 || year > 9999) return null;
+
+  const monthText = parts[2];
+  const dayText = parts[3];
+  const hourText = parts[4];
+  const minuteText = parts[5];
+  const secondText = parts[6];
+  const offsetHourText = parts[8];
+  const offsetMinuteText = parts[9];
+
+  if (hourText !== undefined && minuteText !== undefined) {
+    const hour = Number(hourText);
+    const minute = Number(minuteText);
+    const second = secondText === undefined ? 0 : Number(secondText);
+    if (hour > 23 || minute > 59 || second > 59) return null;
+    if (offsetHourText !== undefined && offsetMinuteText !== undefined) {
+      const offsetHour = Number(offsetHourText);
+      const offsetMinute = Number(offsetMinuteText);
+      if (offsetHour > 23 || offsetMinute > 59) return null;
+    }
+  }
+
+  if (monthText === undefined) {
+    return { precision: "year", yearText, calendar: yearText };
+  }
+
+  const month = Number(monthText);
+  if (month < 1 || month > 12) return null;
+
+  if (dayText === undefined) {
+    return {
+      precision: "month",
+      year,
+      month,
+      calendar: `${yearText}-${monthText}`,
+    };
+  }
+
+  const day = Number(dayText);
+  if (day < 1 || day > 31) return null;
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, day);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return {
+    precision: "day",
+    year,
+    month,
+    day,
+    calendar: `${yearText}-${monthText}-${dayText}`,
+  };
+}
+
+/** Literal calendar prefix (`YYYY`, `YYYY-MM`, or `YYYY-MM-DD`) when valid, or the stored string. */
+export function publicationCalendarDate(value: string): string {
+  return parsePublicationDate(value)?.calendar ?? value;
+}
+
+/** Partial or full ISO publication date formatted at its supplied calendar precision. */
 export function formatPublicationDate(value: string): string {
-  const full = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (full !== null) {
-    const parsed = new Date(Date.UTC(Number(full[1]), Number(full[2]) - 1, Number(full[3])));
-    if (!Number.isNaN(parsed.getTime())) {
-      return new Intl.DateTimeFormat("en-AU", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(parsed);
-    }
+  const parsed = parsePublicationDate(value);
+  if (parsed === null) return value;
+  if (parsed.precision === "year") return parsed.yearText;
+  const date = new Date(0);
+  if (parsed.precision === "month") {
+    date.setUTCFullYear(parsed.year, parsed.month - 1, 1);
+    return publicationMonthFormat.format(date);
   }
-  const month = /^(\d{4})-(\d{2})$/.exec(value);
-  if (month !== null) {
-    const parsed = new Date(Date.UTC(Number(month[1]), Number(month[2]) - 1, 1));
-    if (!Number.isNaN(parsed.getTime())) {
-      return new Intl.DateTimeFormat("en-AU", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(parsed);
-    }
-  }
-  return value;
+  date.setUTCFullYear(parsed.year, parsed.month - 1, parsed.day);
+  return publicationDayFormat.format(date);
 }
 
 function ageText(minutes: number): string {

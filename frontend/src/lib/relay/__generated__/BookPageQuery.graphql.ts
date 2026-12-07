@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<4fccdde68da1dea3c941e86fbc50f04d>>
- * @relayHash ceb0e44c544c777830263118378ad14b
+ * @generated SignedSource<<59177b3dcbcf5e082cb5cc30e85c1c81>>
+ * @relayHash 6dfd546240e63f008538db6514c7757d
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID a9c2cf07c381c27a37d656f68aea00f043f7fb53818f13c7fd6db7d98842aa36
+// @relayRequestID 39e56a9382a21c8ff6255ca56ea83dca243cb2d78c2ced1a44b0bf8dd54dec54
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -412,6 +412,13 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
+              name: "isbnMismatch",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
               name: "ingestionStatus",
               storageKey: null,
             },
@@ -465,7 +472,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "a9c2cf07c381c27a37d656f68aea00f043f7fb53818f13c7fd6db7d98842aa36",
+      id: "39e56a9382a21c8ff6255ca56ea83dca243cb2d78c2ced1a44b0bf8dd54dec54",
       metadata: {},
       name: "BookPageQuery",
       operationKind: "query",

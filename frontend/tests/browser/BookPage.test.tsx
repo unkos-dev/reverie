@@ -28,6 +28,8 @@ const saveSchema = z.object({
   baseline: z.string(),
   patch: z.object({
     subtitle: z.string().nullable().optional(),
+    contributors: z.object({ author: z.array(z.string()).optional() }).optional(),
+    tags: z.array(z.string()).nullable().optional(),
   }),
 });
 
@@ -50,7 +52,10 @@ const pageInfo = {
 function openingSnapshot(
   subtitle: string | null = "Original Subtitle",
   etag = '"aaaaaaaaaaaaaaaaaaaaaa"',
+  options: { authors?: readonly string[]; tags?: readonly string[] } = {},
 ) {
+  const authors = options.authors ?? ["Ursula K. Le Guin"];
+  const tags = options.tags ?? [];
   return {
     id: revisionId(etag),
     etag,
@@ -63,10 +68,12 @@ function openingSnapshot(
     isbn10: null,
     isbn13: null,
     pages: null,
-    contributors: {
-      edges: [{ role: "AUTHOR", node: { name: "Ursula K. Le Guin" } }],
+    authors: {
+      edges: authors.map((name) => ({ node: { name } })),
     },
-    tags: { edges: [] },
+    tags: {
+      edges: tags.map((name) => ({ node: { name } })),
+    },
     workIdentifiers: { edges: [] },
     manifestationIdentifiers: { edges: [] },
   };
@@ -77,13 +84,17 @@ function buildManifestationPayload(
   options: {
     publisher?: string | null;
     etag?: string;
+    authors?: readonly string[];
+    tags?: readonly string[];
     currentMetadataVersions?: readonly { fieldName: string; versionId: string | null }[];
     metadataSources?: readonly unknown[];
   } = {},
 ) {
   const etag = options.etag ?? '"aaaaaaaaaaaaaaaaaaaaaa"';
   const publisher = options.publisher ?? null;
-  const opening = openingSnapshot(subtitle, etag);
+  const authors = options.authors ?? ["Ursula K. Le Guin"];
+  const tags = options.tags ?? [];
+  const opening = openingSnapshot(subtitle, etag, { authors, tags });
   return {
     id: GRAPH_ID,
     __typename: "Manifestation",
@@ -121,26 +132,40 @@ function buildManifestationPayload(
       selectedSeries: null,
       manifestations: { edges: [], pageInfo },
       matrixAuthors: {
-        edges: [{ node: { name: "Ursula K. Le Guin" } }],
+        edges: authors.map((name, index) => ({
+          node: { id: `author-${String(index)}`, name },
+        })),
       },
       detailAuthors: {
-        edges: [
-          {
-            cursor: "author",
-            node: {
-              id: "author",
-              __typename: "Author",
-              name: "Ursula K. Le Guin",
-            },
+        edges: authors.map((name, index) => ({
+          cursor: `author-${String(index)}`,
+          node: {
+            id: `author-${String(index)}`,
+            __typename: "Author",
+            name,
           },
-        ],
+        })),
         pageInfo,
       },
       matrixWorkIdentifiers: { edges: [] },
       countWorkIdentifiers: { edges: [] },
     },
-    tags: { edges: [], pageInfo },
-    matrixTags: { edges: [] },
+    tags: {
+      edges: tags.map((name, index) => ({
+        cursor: `tag-${String(index)}`,
+        node: {
+          id: `tag-${String(index)}`,
+          __typename: "Tag",
+          name,
+        },
+      })),
+      pageInfo,
+    },
+    matrixTags: {
+      edges: tags.map((name, index) => ({
+        node: { id: `tag-${String(index)}`, name },
+      })),
+    },
     matrixIdentifiers: { edges: [] },
     countIdentifiers: { edges: [] },
     versions: { pendingCount: 0 },
@@ -170,7 +195,11 @@ function interceptBookFetch(handlers: {
       const opening = handlers.read(GRAPH_ID);
       return Promise.resolve(
         jsonResponse({
-          manifestation: buildManifestationPayload(opening.subtitle, { etag: opening.etag }),
+          manifestation: buildManifestationPayload(opening.subtitle, {
+            etag: opening.etag,
+            authors: opening.authors.edges.map((edge) => edge.node.name),
+            tags: opening.tags.edges.map((edge) => edge.node.name),
+          }),
         }),
       );
     }
@@ -179,7 +208,11 @@ function interceptBookFetch(handlers: {
       return Promise.resolve(
         jsonResponse({
           viewer: { id: "viewer", metadataReviewPreferences: { highlightChanges: false } },
-          manifestation: buildManifestationPayload(opening.subtitle, { etag: opening.etag }),
+          manifestation: buildManifestationPayload(opening.subtitle, {
+            etag: opening.etag,
+            authors: opening.authors.edges.map((edge) => edge.node.name),
+            tags: opening.tags.edges.map((edge) => edge.node.name),
+          }),
         }),
       );
     }
@@ -199,8 +232,20 @@ function interceptBookFetch(handlers: {
             id,
             lockedFields: [],
             work: { id: WORK_ID },
+            currentMetadataVersions: [],
             metadata: handlers.read(id),
           },
+        }),
+      );
+    }
+    if (name === "TypeaheadMultiSelectRefetchQuery") {
+      return Promise.resolve(
+        jsonResponse({
+          authorSuggestions: [],
+          seriesSuggestions: [],
+          genreSuggestions: [],
+          moodSuggestions: [],
+          tagSuggestions: [],
         }),
       );
     }
@@ -259,7 +304,7 @@ describe("BookPage", () => {
   test("Undo after Use restores the field's previous version", async () => {
     const initialSources = [
       {
-        id: "openlibrary",
+        sourceKey: "openlibrary",
         name: "Open Library",
         matchType: "isbn",
         confidenceScore: 0.92,
@@ -356,7 +401,7 @@ describe("BookPage", () => {
             ],
             metadataSources: [
               {
-                id: "openlibrary",
+                sourceKey: "openlibrary",
                 name: "Open Library",
                 matchType: "isbn",
                 confidenceScore: 0.92,
@@ -415,7 +460,7 @@ describe("BookPage", () => {
             ],
             metadataSources: [
               {
-                id: "openlibrary",
+                sourceKey: "openlibrary",
                 name: "Open Library",
                 matchType: "isbn",
                 confidenceScore: 0.92,
@@ -568,6 +613,7 @@ describe("BookPage", () => {
     await expect.element(page.getByLabelText("Subtitle")).toHaveAttribute("aria-invalid", "true");
     await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Updated Subtitle");
 
+    await page.getByLabelText("Subtitle").fill("Corrected Subtitle");
     await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
     const reload = page.getByRole("button", { name: "Reload", exact: true });
     await expect.element(reload).toBeVisible();
@@ -578,7 +624,7 @@ describe("BookPage", () => {
         ),
       )
       .toBeVisible();
-    await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Updated Subtitle");
+    await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Corrected Subtitle");
     expect(writes.map((write) => write.baseline)).toEqual([opening.etag, opening.etag]);
 
     await page.getByLabelText("Subtitle").fill("Revised draft");
@@ -639,5 +685,70 @@ describe("BookPage", () => {
     );
     await expect.element(page.getByLabelText("Subtitle")).toHaveValue("Draft from reopened editor");
     await expect.element(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  });
+
+  // Data loss boundary: Authors and Subjects preserve existing entries and commas in chip order.
+  test("editing Authors and Subjects preserves existing entries and commas in order", async () => {
+    __seedCsrfTokenForTesting("synthetic-book-list-csrf-token");
+    setRelayAccount("book-list-preserve");
+    const writes: z.infer<typeof saveSchema>[] = [];
+    let authors = ["Ursula K. Le Guin", "Gene Wolfe"];
+    let tags = ["Science Fiction, Classic"];
+    let etag = '"aaaaaaaaaaaaaaaaaaaaaa"';
+
+    interceptBookFetch({
+      read: () => openingSnapshot("Original Subtitle", etag, { authors, tags }),
+      save: (variables) => {
+        writes.push(variables);
+        if (variables.patch.contributors?.author !== undefined) {
+          authors = variables.patch.contributors.author;
+        }
+        if (variables.patch.tags !== undefined) {
+          tags = variables.patch.tags ?? [];
+        }
+        etag = writes.length === 1 ? '"bbbbbbbbbbbbbbbbbbbbbb"' : '"cccccccccccccccccccccc"';
+        return jsonResponse({
+          updateMetadata: {
+            __typename: "MetadataSaved",
+            manifestation: buildManifestationPayload("Original Subtitle", {
+              etag,
+              authors,
+              tags,
+            }),
+          },
+        });
+      },
+    });
+
+    await renderRealBookVersions();
+
+    await userEvent.click(page.getByRole("button", { name: "Edit Authors" }));
+    const selectedAuthors = page.getByRole("grid", { name: /Selected Authors/ });
+    await expect.element(selectedAuthors.getByText("Ursula K. Le Guin")).toBeVisible();
+    await expect.element(selectedAuthors.getByText("Gene Wolfe")).toBeVisible();
+
+    await page.getByRole("combobox", { name: /Add Authors/ }).fill("Octavia E. Butler");
+    await userEvent.click(page.getByRole("option", { name: 'Create "Octavia E. Butler"' }));
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+    await expect
+      .element(page.getByRole("combobox", { name: /Add Authors/ }))
+      .not.toBeInTheDocument();
+    expect(writes.at(0)?.patch).toEqual({
+      contributors: { author: ["Ursula K. Le Guin", "Gene Wolfe", "Octavia E. Butler"] },
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Edit Subjects" }));
+    const selectedSubjects = page.getByRole("grid", { name: /Selected Subjects/ });
+    await expect.element(selectedSubjects.getByText("Science Fiction, Classic")).toBeVisible();
+
+    await page.getByRole("combobox", { name: /Add Subjects/ }).fill("Speculative, Fiction");
+    await userEvent.click(page.getByRole("option", { name: 'Create "Speculative, Fiction"' }));
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+    await expect
+      .element(page.getByRole("combobox", { name: /Add Subjects/ }))
+      .not.toBeInTheDocument();
+    expect(writes.at(1)?.patch).toEqual({
+      tags: ["Science Fiction, Classic", "Speculative, Fiction"],
+    });
   });
 });

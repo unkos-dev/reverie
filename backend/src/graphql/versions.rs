@@ -230,7 +230,7 @@ pub(super) struct MetadataSourceValue {
 #[derive(SimpleObject)]
 #[graphql(complex)]
 pub(super) struct MetadataSource {
-    id: String,
+    source_key: String,
     name: String,
     match_type: String,
     confidence_score: f64,
@@ -413,7 +413,7 @@ pub(super) async fn resolve_sources(
                 })
                 .collect::<async_graphql::Result<Vec<_>>>()?;
             Ok(MetadataSource {
-                id: group.id.clone(),
+                source_key: group.id.clone(),
                 name: group.name.clone(),
                 match_type: group.match_type.clone(),
                 confidence_score: group.confidence_score,

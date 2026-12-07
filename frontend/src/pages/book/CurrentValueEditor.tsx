@@ -1,9 +1,19 @@
-import { Suspense, useEffect, useRef, useState, type ReactElement } from "react";
+import {
+  Suspense,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type SyntheticEvent,
+} from "react";
 import {
   Dialog as AriaDialog,
+  FieldError as AriaFieldError,
   Form,
   Input as AriaInput,
   Label as AriaLabel,
+  Text as AriaText,
   TextArea as AriaTextArea,
   TextField,
 } from "react-aria-components";
@@ -19,11 +29,17 @@ import {
   type PreloadedQuery,
 } from "react-relay";
 
+import { editingFailureAction } from "@/api/graphql";
+import {
+  TypeaheadMultiSelect,
+  type TypeaheadOption,
+} from "@/components/library/TypeaheadMultiSelect";
 import { Button } from "@/components/ui/button";
-import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { publicationCalendarDate } from "@/lib/format/datetime";
 import { invalidateAfterMetadataEdit } from "@/lib/relay/library-visit";
+import type { TypeaheadMultiSelect_suggestions$key } from "@/lib/relay/__generated__/TypeaheadMultiSelect_suggestions.graphql";
 import type { CurrentValueEditor_locks$key } from "@/lib/relay/__generated__/CurrentValueEditor_locks.graphql";
 import type {
   CurrentValueEditor_opening$data,
@@ -34,11 +50,16 @@ import type { CurrentValueEditorSaveMutation as SaveMutation } from "@/lib/relay
 
 const editorQuery = graphql`
   query CurrentValueEditorQuery($id: ID!) @throwOnFieldError {
+    ...TypeaheadMultiSelect_suggestions
     manifestation(id: $id) {
       id
       ...CurrentValueEditor_locks
       work {
         id
+      }
+      currentMetadataVersions {
+        fieldName
+        versionId
       }
       metadata {
         ...CurrentValueEditor_opening
@@ -60,9 +81,8 @@ const openingFragment = graphql`
     isbn10
     isbn13
     pages
-    contributors(first: 20) {
+    authors(first: 20) {
       edges {
-        role
         node {
           name
         }
@@ -137,15 +157,18 @@ const saveMutation = graphql`
 
 type MetadataPatchInput = SaveMutation["variables"]["input"]["patch"];
 
+export type EditorRevertTarget = {
+  fieldName: string;
+  versionId: string | null;
+};
+
+type CurrentVersionPointer = {
+  readonly fieldName: string;
+  readonly versionId: string | null | undefined;
+};
+
 function canonicalField(field: string): string {
   return field === "subjects" ? "tags" : field;
-}
-
-function splitListTerms(raw: string): string[] {
-  return raw
-    .split(/[\n,]+/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
 }
 
 function identifierTarget(
@@ -155,6 +178,20 @@ function identifierTarget(
   if (match === null) return null;
   const level = match[1] === "work" ? "work" : "manifestation";
   return { level, scheme: match[2] };
+}
+
+function isListFieldName(field: string): field is "contributors.author" | "tags" {
+  return field === "contributors.author" || field === "tags";
+}
+
+function openingListForField(opening: CurrentValueEditor_opening$data, field: string): string[] {
+  if (field === "contributors.author") {
+    return opening.authors.edges.map((edge) => edge.node.name);
+  }
+  if (field === "tags") {
+    return opening.tags.edges.map((edge) => edge.node.name);
+  }
+  return [];
 }
 
 function openingValueForField(opening: CurrentValueEditor_opening$data, field: string): string {
@@ -170,20 +207,15 @@ function openingValueForField(opening: CurrentValueEditor_opening$data, field: s
     case "publisher":
       return opening.publisher ?? "";
     case "pub_date":
-      return opening.publicationDate ?? "";
+      return opening.publicationDate == null
+        ? ""
+        : publicationCalendarDate(opening.publicationDate);
     case "pages":
       return opening.pages == null ? "" : String(opening.pages);
     case "isbn_13":
       return opening.isbn13 ?? "";
     case "isbn_10":
       return opening.isbn10 ?? "";
-    case "contributors.author":
-      return opening.contributors.edges
-        .filter((edge) => edge.role === "AUTHOR")
-        .map((edge) => edge.node.name)
-        .join(", ");
-    case "tags":
-      return opening.tags.edges.map((edge) => edge.node.name).join(", ");
     default: {
       const target = identifierTarget(field);
       if (target === null) return "";
@@ -213,12 +245,24 @@ function requiredEmptyMessage(field: string): string | null {
   }
 }
 
-function buildPatchFromText(field: string, raw: string): ParseResult {
+function validateScalarValue(field: string, raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed === "") {
-    const required = requiredEmptyMessage(field);
-    if (required !== null) return { ok: false, message: required };
+    return requiredEmptyMessage(field);
   }
+  if (
+    field === "pages" &&
+    (!/^[1-9]\d*$/.test(trimmed) || !Number.isSafeInteger(Number(trimmed)))
+  ) {
+    return "Pages must be a positive whole number.";
+  }
+  return null;
+}
+
+function buildPatchFromText(field: string, raw: string): ParseResult {
+  const error = validateScalarValue(field, raw);
+  if (error !== null) return { ok: false, message: error };
+  const trimmed = raw.trim();
   switch (field) {
     case "title":
       return { ok: true, empty: false, patch: { title: trimmed } };
@@ -260,28 +304,12 @@ function buildPatchFromText(field: string, raw: string): ParseResult {
         empty: trimmed === "",
         patch: { isbn10: trimmed === "" ? null : trimmed },
       };
-    case "pages": {
-      if (trimmed === "") return { ok: true, empty: true, patch: { pages: null } };
-      if (!/^[1-9]\d*$/.test(trimmed) || !Number.isSafeInteger(Number(trimmed))) {
-        return { ok: false, message: "Pages must be a positive whole number." };
-      }
-      return { ok: true, empty: false, patch: { pages: Number(trimmed) } };
-    }
-    case "contributors.author": {
-      const terms = splitListTerms(raw);
-      if (terms.length === 0) {
-        return { ok: false, message: "Authors cannot be empty." };
-      }
-      return { ok: true, empty: false, patch: { contributors: { author: terms } } };
-    }
-    case "tags": {
-      const terms = splitListTerms(raw);
+    case "pages":
       return {
         ok: true,
-        empty: terms.length === 0,
-        patch: { tags: terms.length === 0 ? null : terms },
+        empty: trimmed === "",
+        patch: { pages: trimmed === "" ? null : Number(trimmed) },
       };
-    }
     default: {
       const target = identifierTarget(field);
       if (target === null) {
@@ -300,12 +328,53 @@ function buildPatchFromText(field: string, raw: string): ParseResult {
   }
 }
 
+function buildPatchFromList(field: "contributors.author" | "tags", terms: string[]): ParseResult {
+  if (field === "contributors.author") {
+    if (terms.length === 0) {
+      return { ok: false, message: "Authors cannot be empty." };
+    }
+    return { ok: true, empty: false, patch: { contributors: { author: terms } } };
+  }
+  return {
+    ok: true,
+    empty: terms.length === 0,
+    patch: { tags: terms.length === 0 ? null : terms },
+  };
+}
+
+function readListFromFormData(formData: FormData, field: string): string[] {
+  return formData
+    .getAll(field)
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+}
+
+function sameList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function buildUndoTarget(
+  field: string,
+  openedPopulated: boolean,
+  currentVersions: readonly CurrentVersionPointer[],
+): EditorRevertTarget | null {
+  const canonical = canonicalField(field);
+  const pointer =
+    currentVersions.find((entry) => canonicalField(entry.fieldName) === canonical)?.versionId ??
+    null;
+  if (openedPopulated && pointer === null) return null;
+  return { fieldName: canonical, versionId: openedPopulated ? pointer : null };
+}
+
 type CapturedOpening = {
   generation: number;
   manifestationId: string;
   metadata: CurrentValueEditor_opening$data;
   locksKey: CurrentValueEditor_locks$key;
   workId: string | undefined;
+  suggestionsKey: TypeaheadMultiSelect_suggestions$key;
+  currentVersions: readonly CurrentVersionPointer[];
 };
 
 type CurrentValueEditorProps = {
@@ -313,7 +382,7 @@ type CurrentValueEditorProps = {
   field: string;
   label: string;
   multiline?: boolean;
-  onSaved: () => void;
+  onSaved: (undo: EditorRevertTarget | null) => void;
   onCancel: () => void;
 };
 
@@ -344,6 +413,8 @@ export function CurrentValueEditor({
     metadata: CurrentValueEditor_opening$data,
     locksKey: CurrentValueEditor_locks$key,
     workId: string | undefined,
+    suggestionsKey: TypeaheadMultiSelect_suggestions$key,
+    currentVersions: readonly CurrentVersionPointer[],
   ): void {
     setCaptured((prev) => ({
       generation: (prev?.generation ?? 0) + 1,
@@ -351,6 +422,8 @@ export function CurrentValueEditor({
       metadata,
       locksKey,
       workId,
+      suggestionsKey,
+      currentVersions,
     }));
     setReloading(false);
     setReloadError(null);
@@ -435,6 +508,8 @@ function OpeningReader({
     metadata: CurrentValueEditor_opening$data,
     locksKey: CurrentValueEditor_locks$key,
     workId: string | undefined,
+    suggestionsKey: TypeaheadMultiSelect_suggestions$key,
+    currentVersions: readonly CurrentVersionPointer[],
   ) => void;
 }>): null {
   const data = usePreloadedQuery<EditorQuery>(editorQuery, queryRef);
@@ -450,18 +525,23 @@ function OpeningReader({
   useEffect(() => {
     if (capturedOnceRef.current) return;
     capturedOnceRef.current = true;
-    onCapture(manifestation.id, opening, manifestation, manifestation.work?.id);
-  }, [manifestation, onCapture, opening]);
+    onCapture(
+      manifestation.id,
+      opening,
+      manifestation,
+      manifestation.work?.id,
+      data,
+      manifestation.currentMetadataVersions,
+    );
+  }, [data, manifestation, onCapture, opening]);
   return null;
 }
 
-type EditorFormState = {
-  draft: string;
-  openedPopulated: boolean;
-  stale: boolean;
-  fieldError: string | null;
+type EditorActionState = {
+  submittedText?: string;
+  errors: Readonly<Record<string, string>>;
   formError: string | null;
-  clearConfirm: MetadataPatchInput | null;
+  stale: boolean;
 };
 
 function EditorFields({
@@ -484,11 +564,11 @@ function EditorFields({
   reloading: boolean;
   reloadError: string | null;
   onReload: () => void;
-  onSaved: () => void;
+  onSaved: (undo: EditorRevertTarget | null) => void;
   onCancel: () => void;
 }>): ReactElement {
   const environment = useRelayEnvironment();
-  const [commitSave, isSaving] = useMutation<SaveMutation>(saveMutation);
+  const [commitSave, isMutating] = useMutation<SaveMutation>(saveMutation);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -497,168 +577,265 @@ function EditorFields({
     };
   }, []);
 
-  const initialText = openingValueForField(captured.metadata, field);
-  const [state, setState] = useState<EditorFormState>(() => ({
-    draft: initialText,
-    openedPopulated: initialText.trim() !== "",
-    stale: false,
-    fieldError: null,
-    formError: null,
-    clearConfirm: null,
-  }));
+  const isListField = isListFieldName(field);
+  const initialList = isListField ? openingListForField(captured.metadata, field) : [];
+  const initialText = isListField ? "" : openingValueForField(captured.metadata, field);
+  const openedPopulated = isListField ? initialList.length > 0 : initialText.trim() !== "";
 
-  function executeSave(patch: MetadataPatchInput): void {
-    if (isSaving || reloading) return;
-    commitSave({
-      variables: {
-        input: {
-          id: manifestationId,
-          baseline: captured.metadata.etag,
-          patch,
+  const [selectedOptions, setSelectedOptions] = useState<TypeaheadOption[]>(() =>
+    initialList.map((value) => ({ value })),
+  );
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const [dismissedFieldError, setDismissedFieldError] = useState(false);
+
+  function save(
+    input: SaveMutation["variables"]["input"],
+  ): Promise<SaveMutation["response"]["updateMetadata"]> {
+    return new Promise((resolve, reject) => {
+      commitSave({
+        variables: { input },
+        updater: (store, response) => {
+          const result = response?.updateMetadata;
+          if (result?.__typename === "FieldsLocked") {
+            const { updatableData } = store.readUpdatableFragment<CurrentValueEditor_locks$key>(
+              locksFragment,
+              captured.locksKey,
+            );
+            updatableData.lockedFields = [
+              ...new Set([...updatableData.lockedFields, ...result.fields]),
+            ];
+          }
         },
-      },
-      updater: (store, response) => {
-        const result = response?.updateMetadata;
-        if (result?.__typename === "FieldsLocked") {
-          const { updatableData } = store.readUpdatableFragment<CurrentValueEditor_locks$key>(
-            locksFragment,
-            captured.locksKey,
-          );
-          updatableData.lockedFields = [
-            ...new Set([...updatableData.lockedFields, ...result.fields]),
-          ];
-        }
-      },
-      onCompleted: (response) => {
-        if (!mountedRef.current) return;
-        const result = response.updateMetadata;
-        if (result.__typename === "MetadataSaved") {
-          invalidateAfterMetadataEdit(environment, [field], manifestationId, captured.workId);
-          onSaved();
-          return;
-        }
-        if (result.__typename === "StaleBaseline") {
-          setState((prev) => ({
-            ...prev,
-            stale: true,
-            fieldError: null,
-            formError:
-              "This book's metadata was updated while you were editing. Your text is kept.",
-            clearConfirm: null,
-          }));
-          return;
-        }
-        if (result.__typename === "MetadataInvalid") {
-          const canonical = canonicalField(field);
-          const match = result.fieldErrors.find((item) => canonicalField(item.field) === canonical);
-          setState((prev) => ({
-            ...prev,
-            fieldError: match?.message ?? result.message,
-            formError: match ? null : result.message,
-            clearConfirm: null,
-          }));
-          return;
-        }
-        const message =
-          "message" in result && typeof result.message === "string"
-            ? result.message
-            : "Could not save changes.";
-        setState((prev) => ({
-          ...prev,
-          fieldError: null,
-          formError: message,
-          clearConfirm: null,
-        }));
-      },
-      onError: (error) => {
-        if (!mountedRef.current) return;
-        setState((prev) => ({
-          ...prev,
-          fieldError: null,
-          formError: error.message || "Could not save changes.",
-          clearConfirm: null,
-        }));
-      },
+        onCompleted: (response) => {
+          resolve(response.updateMetadata);
+        },
+        onError: reject,
+      });
     });
   }
 
-  function handleSubmit(): void {
-    const parsed = buildPatchFromText(field, state.draft);
-    if (!parsed.ok) {
-      setState((prev) => ({
-        ...prev,
-        fieldError: parsed.message,
-        formError: null,
-        clearConfirm: null,
-      }));
+  const [state, formAction, isActionPending] = useActionState<EditorActionState, FormData>(
+    async (previous, formData) => {
+      const submittedRaw = formData.get(field);
+      const rawText = typeof submittedRaw === "string" ? submittedRaw : "";
+      const submittedList = isListField ? readListFromFormData(formData, field) : [];
+
+      if (
+        (isListField && sameList(submittedList, initialList)) ||
+        (!isListField && rawText.trim() === initialText.trim())
+      ) {
+        onCancel();
+        return previous;
+      }
+
+      const parsed = isListField
+        ? buildPatchFromList(field, submittedList)
+        : buildPatchFromText(field, rawText);
+      if (!parsed.ok) {
+        return {
+          submittedText: isListField ? undefined : rawText,
+          errors: { [field]: parsed.message },
+          formError: null,
+          stale: false,
+        };
+      }
+
+      const undoTarget = buildUndoTarget(field, openedPopulated, captured.currentVersions);
+
+      let result: SaveMutation["response"]["updateMetadata"];
+      try {
+        result = await save({
+          id: manifestationId,
+          baseline: captured.metadata.etag,
+          patch: parsed.patch,
+        });
+      } catch (error_) {
+        if (!mountedRef.current) return previous;
+        setConfirmingClear(false);
+        const recovery = editingFailureAction(error_);
+        let message = "Could not save changes.";
+        if (recovery === "retry") {
+          message = "Could not save changes. Check your connection and try again.";
+        } else if (error_ instanceof Error && error_.message) {
+          message = error_.message;
+        }
+        return {
+          submittedText: isListField ? undefined : rawText,
+          errors: {},
+          formError: message,
+          stale: recovery === "reload",
+        };
+      }
+
+      if (!mountedRef.current) return previous;
+      setConfirmingClear(false);
+
+      switch (result.__typename) {
+        case "MetadataSaved":
+          invalidateAfterMetadataEdit(environment, [field], manifestationId, captured.workId);
+          onSaved(undoTarget);
+          return {
+            submittedText: isListField ? undefined : rawText,
+            errors: {},
+            formError: null,
+            stale: false,
+          };
+        case "StaleBaseline":
+          return {
+            submittedText: isListField ? undefined : rawText,
+            errors: {},
+            formError:
+              "This book's metadata was updated while you were editing. Your text is kept.",
+            stale: true,
+          };
+        case "MetadataInvalid": {
+          const canonical = canonicalField(field);
+          const match = result.fieldErrors.find((item) => canonicalField(item.field) === canonical);
+          const fieldMessage = match?.message ?? result.message;
+          return {
+            submittedText: isListField ? undefined : rawText,
+            errors: { [field]: fieldMessage },
+            formError: match ? null : result.message,
+            stale: false,
+          };
+        }
+        default: {
+          const message =
+            "message" in result && typeof result.message === "string"
+              ? result.message
+              : "Could not save changes.";
+          return {
+            submittedText: isListField ? undefined : rawText,
+            errors: {},
+            formError: message,
+            stale: false,
+          };
+        }
+      }
+    },
+    { errors: {}, formError: null, stale: false },
+  );
+
+  const isSaving = isActionPending || isMutating;
+  const busy = isSaving || reloading;
+
+  function handleBeforeSubmit(event: SyntheticEvent<HTMLFormElement>): void {
+    if (busy) {
+      event.preventDefault();
+      return;
+    }
+    setDismissedFieldError(false);
+
+    const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null;
+    const formData = new FormData(event.currentTarget, submitter);
+
+    if (isListField) {
+      const submittedList = readListFromFormData(formData, field);
+      if (sameList(submittedList, initialList)) {
+        event.preventDefault();
+        onCancel();
+        return;
+      }
+      if (
+        formData.get("confirm_clear") !== "true" &&
+        requiredEmptyMessage(field) === null &&
+        openedPopulated &&
+        submittedList.length === 0
+      ) {
+        event.preventDefault();
+        setConfirmingClear(true);
+      }
       return;
     }
 
-    if (parsed.empty && state.openedPopulated) {
-      setState((prev) => ({
-        ...prev,
-        fieldError: null,
-        formError: null,
-        clearConfirm: parsed.patch,
-      }));
+    const raw = formData.get(field);
+    const rawText = typeof raw === "string" ? raw : "";
+    if (rawText.trim() === initialText.trim()) {
+      event.preventDefault();
+      onCancel();
       return;
     }
-
-    executeSave(parsed.patch);
+    if (
+      formData.get("confirm_clear") !== "true" &&
+      requiredEmptyMessage(field) === null &&
+      openedPopulated &&
+      rawText.trim() === ""
+    ) {
+      event.preventDefault();
+      setConfirmingClear(true);
+    }
   }
 
-  const busy = isSaving || reloading;
   const displayedFormError = reloadError ?? state.formError;
+  const activeValidationErrors = dismissedFieldError ? {} : state.errors;
 
   return (
     <div
       className="space-y-2"
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy && state.clearConfirm === null) {
+        if (event.key === "Escape" && !event.defaultPrevented && !busy && !confirmingClear) {
           event.stopPropagation();
           onCancel();
         }
       }}
     >
       <Form
-        validationBehavior="aria"
-        onSubmit={(event) => {
-          event.preventDefault();
-          handleSubmit();
-        }}
+        action={formAction}
+        onSubmit={handleBeforeSubmit}
+        validationErrors={activeValidationErrors}
         className="space-y-2"
       >
-        <TextField
-          name={field}
-          value={state.draft}
-          isReadOnly={busy}
-          isInvalid={state.fieldError !== null}
-          onChange={(next) => {
-            setState((prev) => ({
-              ...prev,
-              draft: next,
-              fieldError: null,
-              clearConfirm: null,
-            }));
-          }}
-        >
-          <AriaLabel className="sr-only">{label}</AriaLabel>
-          {multiline ? (
-            <AriaTextArea
-              autoFocus
-              rows={5}
-              className="font-book text-[0.9375rem] leading-[1.55]"
-              render={(props) => <Textarea {...props} />}
-            />
-          ) : (
-            <AriaInput
-              autoFocus
-              inputMode={field === "pages" ? "numeric" : undefined}
-              render={(props) => <Input {...props} />}
-            />
-          )}
-          {state.fieldError !== null ? <FieldError>{state.fieldError}</FieldError> : null}
-        </TextField>
+        {isListField ? (
+          <TypeaheadMultiSelect
+            suggestions={captured.suggestionsKey}
+            kind={field === "contributors.author" ? "authors" : "tags"}
+            label={label}
+            name={field}
+            valueKey="label"
+            allowCreate
+            autoFocus
+            isReadOnly={busy}
+            selected={selectedOptions}
+            onChange={(next) => {
+              setDismissedFieldError(true);
+              if (confirmingClear) setConfirmingClear(false);
+              setSelectedOptions(next);
+            }}
+          />
+        ) : (
+          <TextField
+            name={field}
+            defaultValue={state.submittedText ?? initialText}
+            isReadOnly={busy}
+            validate={(value) => validateScalarValue(field, value)}
+            onChange={() => {
+              setDismissedFieldError(true);
+              if (confirmingClear) setConfirmingClear(false);
+            }}
+          >
+            <AriaLabel className="sr-only">{label}</AriaLabel>
+            {multiline ? (
+              <AriaTextArea
+                autoFocus
+                rows={5}
+                className="font-book text-[0.9375rem] leading-[1.55]"
+                render={(props) => <Textarea {...props} />}
+              />
+            ) : (
+              <AriaInput
+                autoFocus
+                inputMode={field === "pages" ? "numeric" : undefined}
+                render={(props) => <Input {...props} />}
+              />
+            )}
+            {field === "pub_date" ? (
+              <AriaText slot="description" className="text-fg-muted mt-1 block text-xs">
+                Use 2025, 2025-04 or 2025-04-10. Leave empty if unknown.
+              </AriaText>
+            ) : null}
+            <AriaFieldError className="text-danger-text mt-1 block text-xs" />
+          </TextField>
+        )}
 
         <div className="flex flex-wrap items-center gap-1.5">
           <Button type="submit" size="sm" isPending={isSaving} isDisabled={reloading}>
@@ -668,43 +845,42 @@ function EditorFields({
             Cancel
           </Button>
         </div>
-      </Form>
 
-      {state.clearConfirm !== null ? (
-        <FocusScope restoreFocus>
-          <AriaDialog
-            role="alertdialog"
-            aria-label={`Confirm clearing ${label}`}
-            className="border-hairline bg-surface space-y-2 rounded-lg border p-2.5 text-xs outline-none"
-          >
-            <p className="text-fg font-medium">Clear {label}?</p>
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                type="button"
-                variant="destructive"
-                size="xs"
-                isPending={isSaving}
-                onPress={() => {
-                  if (state.clearConfirm !== null) executeSave(state.clearConfirm);
-                }}
-              >
-                Clear
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                isDisabled={isSaving}
-                onPress={() => {
-                  setState((prev) => ({ ...prev, clearConfirm: null }));
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-          </AriaDialog>
-        </FocusScope>
-      ) : null}
+        {confirmingClear ? (
+          <FocusScope restoreFocus>
+            <AriaDialog
+              role="alertdialog"
+              aria-label={`Confirm clearing ${label}`}
+              className="border-hairline bg-surface space-y-2 rounded-lg border p-2.5 text-xs outline-none"
+            >
+              <p className="text-fg font-medium">Clear {label}?</p>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="submit"
+                  variant="destructive"
+                  size="xs"
+                  name="confirm_clear"
+                  value="true"
+                  isPending={isSaving}
+                >
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  isDisabled={isSaving}
+                  onPress={() => {
+                    setConfirmingClear(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </AriaDialog>
+          </FocusScope>
+        ) : null}
+      </Form>
 
       {displayedFormError !== null ? (
         <div role="alert" className="text-danger-text space-y-1.5 text-xs">

@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<701836a037c405a0e4cdb71260ea0ae4>>
- * @relayHash afd08a49bc9b77a332f2188358626bc0
+ * @generated SignedSource<<3176336de58d1a0317ee2ac64366a803>>
+ * @relayHash 2b1f038d6e69cc8a5106aa4e13e40f58
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 0ecd95968896a2d8114983e4bf8d876c3488ab8192711682116b1ec2874251db
+// @relayRequestID 6a8fe770a5ca903230b1008b6c18eab8faeb88bced53e733edb16fe78d7ce4f1
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -509,7 +509,7 @@ const node: ConcreteRequest = (function () {
                           args: v18 /*:: as any*/,
                           concreteType: "RevisionContributorConnection",
                           kind: "LinkedField",
-                          name: "contributors",
+                          name: "authors",
                           plural: false,
                           selections: [
                             {
@@ -520,13 +520,6 @@ const node: ConcreteRequest = (function () {
                               name: "edges",
                               plural: true,
                               selections: [
-                                {
-                                  alias: null,
-                                  args: null,
-                                  kind: "ScalarField",
-                                  name: "role",
-                                  storageKey: null,
-                                },
                                 {
                                   alias: null,
                                   args: null,
@@ -541,7 +534,7 @@ const node: ConcreteRequest = (function () {
                               storageKey: null,
                             },
                           ],
-                          storageKey: "contributors(first:20)",
+                          storageKey: "authors(first:20)",
                         },
                         {
                           alias: null,
@@ -804,7 +797,13 @@ const node: ConcreteRequest = (function () {
                       name: "metadataSources",
                       plural: true,
                       selections: [
-                        v7 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "sourceKey",
+                          storageKey: null,
+                        },
                         v19 /*:: as any*/,
                         {
                           alias: null,
@@ -1036,6 +1035,13 @@ const node: ConcreteRequest = (function () {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
+                      name: "isbnMismatch",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      kind: "ScalarField",
                       name: "ingestionStatus",
                       storageKey: null,
                     },
@@ -1125,7 +1131,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "0ecd95968896a2d8114983e4bf8d876c3488ab8192711682116b1ec2874251db",
+      id: "6a8fe770a5ca903230b1008b6c18eab8faeb88bced53e733edb16fe78d7ce4f1",
       metadata: {},
       name: "MetadataMatrixAcceptOneMutation",
       operationKind: "mutation",
