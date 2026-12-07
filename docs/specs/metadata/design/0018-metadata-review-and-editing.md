@@ -174,9 +174,9 @@ cursors, with no universal snapshot ceiling.
 - `comparison::compare` in `backend/src/services/metadata/comparison.rs` compares a source proposal value against the
   edition's canonical value and returns `Same`, `Different`, or `LessPrecise` under exact field rules: Unicode NFC and
   whitespace-run collapsing plus end trimming (without stripping markup tags), ordered exact comparison for
-  contributors, W3C date precision prefixes (`LessPrecise` when strictly coarser and matching, otherwise `Different`),
-  ISBN-13 digit equality, integer page equality, RFC 5646 conventional-case language equality, and case-insensitive set
-  equality for `subjects` against `tags`.
+  contributors, calendar-date prefixes that ignore time of day (`Same` when the calendar parts match, `LessPrecise` when
+  strictly coarser and matching, otherwise `Different`), ISBN-13 digit equality, integer page equality, RFC 5646
+  conventional-case language equality, and case-insensitive set equality for `subjects` against `tags`.
 - `accept_versions`, `reject_versions`, `reopen_versions`, `revert_fields`, and `set_field_locks` execute one
   all-or-nothing transaction per request. Batch operations validate `1..=100` unique entries, acquire sorted per-version
   advisory locks before locking the `manifestations` and `works` rows once, verify all field locks through
