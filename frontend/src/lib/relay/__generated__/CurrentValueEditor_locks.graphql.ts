@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<1eaa9948e40fb96153d71e359ae5f4b7>>
+ * @generated SignedSource<<552dcab414f59cea66139cf7e87268fa>>
  * @lightSyntaxTransform
  */
 
@@ -9,20 +9,20 @@
 
 import { ReaderFragment } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
-export type EditMetadataDialog_locks$data = {
+export type CurrentValueEditor_locks$data = {
   lockedFields: ReadonlyArray<string>;
-  readonly " $fragmentType": "EditMetadataDialog_locks";
+  readonly " $fragmentType": "CurrentValueEditor_locks";
 };
-export type EditMetadataDialog_locks$key = {
-  readonly " $data"?: EditMetadataDialog_locks$data;
-  readonly $updatableFragmentSpreads: FragmentRefs<"EditMetadataDialog_locks">;
+export type CurrentValueEditor_locks$key = {
+  readonly " $data"?: CurrentValueEditor_locks$data;
+  readonly $updatableFragmentSpreads: FragmentRefs<"CurrentValueEditor_locks">;
 };
 
 const node: ReaderFragment = {
   argumentDefinitions: [],
   kind: "Fragment",
   metadata: null,
-  name: "EditMetadataDialog_locks",
+  name: "CurrentValueEditor_locks",
   selections: [
     {
       alias: null,
@@ -36,6 +36,6 @@ const node: ReaderFragment = {
   abstractKey: null,
 };
 
-(node as any).hash = "ba147fb77da5d50b17bfc0965c2ec0f9";
+(node as any).hash = "1e6464c3371047150b3ce35a7a4c5f02";
 
 export default node;

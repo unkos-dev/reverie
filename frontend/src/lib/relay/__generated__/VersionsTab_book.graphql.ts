@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<3f10707f76eb885a8322b7bd1f0f23dd>>
+ * @generated SignedSource<<90f4d1c7c0b3d90f385bf771146492c3>>
  * @lightSyntaxTransform
  */
 
@@ -44,28 +44,11 @@ export type VersionsTab_book$data = {
   readonly fileFormat: ManifestationFormat;
   readonly id: string;
   readonly ingestionStatus: IngestionStatus;
-  readonly isbn10: string | null | undefined;
-  readonly isbn13: string | null | undefined;
   readonly isbnMismatch: boolean;
   readonly lockedFields: ReadonlyArray<string>;
-  readonly pages: number | null | undefined;
-  readonly publicationDate: string | null | undefined;
-  readonly publisher: string | null | undefined;
   readonly validationStatus: ValidationStatus;
   readonly work:
     | {
-        readonly description: string | null | undefined;
-        readonly language: string | null | undefined;
-        readonly selectedSeries:
-          | {
-              readonly node: {
-                readonly name: string;
-              };
-              readonly position: number | null | undefined;
-            }
-          | null
-          | undefined;
-        readonly subtitle: string | null | undefined;
         readonly title: string;
       }
     | null
@@ -103,7 +86,7 @@ const node: ReaderFragment = {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "fileFormat",
+      name: "lockedFields",
       storageKey: null,
     },
     {
@@ -117,7 +100,7 @@ const node: ReaderFragment = {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "lockedFields",
+      name: "fileFormat",
       storageKey: null,
     },
     {
@@ -131,13 +114,6 @@ const node: ReaderFragment = {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "enrichmentStatus",
-      storageKey: null,
-    },
-    {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
       name: "validationStatus",
       storageKey: null,
     },
@@ -145,35 +121,7 @@ const node: ReaderFragment = {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "isbn10",
-      storageKey: null,
-    },
-    {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "isbn13",
-      storageKey: null,
-    },
-    {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "publisher",
-      storageKey: null,
-    },
-    {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "publicationDate",
-      storageKey: null,
-    },
-    {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "pages",
+      name: "enrichmentStatus",
       storageKey: null,
     },
     {
@@ -191,63 +139,6 @@ const node: ReaderFragment = {
           name: "title",
           storageKey: null,
         },
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "subtitle",
-          storageKey: null,
-        },
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "description",
-          storageKey: null,
-        },
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "language",
-          storageKey: null,
-        },
-        {
-          alias: null,
-          args: null,
-          concreteType: "SelectedSeries",
-          kind: "LinkedField",
-          name: "selectedSeries",
-          plural: false,
-          selections: [
-            {
-              alias: null,
-              args: null,
-              concreteType: "Series",
-              kind: "LinkedField",
-              name: "node",
-              plural: false,
-              selections: [
-                {
-                  alias: null,
-                  args: null,
-                  kind: "ScalarField",
-                  name: "name",
-                  storageKey: null,
-                },
-              ],
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
-              name: "position",
-              storageKey: null,
-            },
-          ],
-          storageKey: null,
-        },
       ],
       storageKey: null,
     },
@@ -256,6 +147,6 @@ const node: ReaderFragment = {
   abstractKey: null,
 };
 
-(node as any).hash = "9e7a56204b244af2dcc028216532f3e6";
+(node as any).hash = "10bbee5e42a9e3eeab8e8abace05fc70";
 
 export default node;

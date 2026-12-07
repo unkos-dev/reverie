@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<f8fc20be16b4115692aef891762eee8d>>
- * @relayHash fb62fd0b1a5c0f9dda4cde282dfbfdab
+ * @generated SignedSource<<59177b3dcbcf5e082cb5cc30e85c1c81>>
+ * @relayHash 6dfd546240e63f008538db6514c7757d
  * @lightSyntaxTransform
  */
 
@@ -8,7 +8,7 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 8072e27d63535fd4a1ccb47bbb86e40d6b506ab4ea6f28941417449dc75eab7b
+// @relayRequestID 39e56a9382a21c8ff6255ca56ea83dca243cb2d78c2ced1a44b0bf8dd54dec54
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
@@ -405,14 +405,14 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "isbnMismatch",
+              name: "lockedFields",
               storageKey: null,
             },
             {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "lockedFields",
+              name: "isbnMismatch",
               storageKey: null,
             },
             {
@@ -426,13 +426,6 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "enrichmentStatus",
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
               name: "validationStatus",
               storageKey: null,
             },
@@ -440,14 +433,7 @@ const node: ConcreteRequest = (function () {
               alias: null,
               args: null,
               kind: "ScalarField",
-              name: "isbn10",
-              storageKey: null,
-            },
-            {
-              alias: null,
-              args: null,
-              kind: "ScalarField",
-              name: "isbn13",
+              name: "enrichmentStatus",
               storageKey: null,
             },
             {
@@ -486,7 +472,7 @@ const node: ConcreteRequest = (function () {
       ],
     },
     params: {
-      id: "8072e27d63535fd4a1ccb47bbb86e40d6b506ab4ea6f28941417449dc75eab7b",
+      id: "39e56a9382a21c8ff6255ca56ea83dca243cb2d78c2ced1a44b0bf8dd54dec54",
       metadata: {},
       name: "BookPageQuery",
       operationKind: "query",

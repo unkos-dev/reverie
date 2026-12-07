@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<94c7356a6697eb381aefcc2b68394d66>>
+ * @generated SignedSource<<11b09ac56193a8f899bffda72681a406>>
  * @lightSyntaxTransform
  */
 
@@ -11,7 +11,6 @@ import { ReaderFragment } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
 export type BookPage_book$data = {
   readonly id: string;
-  readonly lockedFields: ReadonlyArray<string>;
   readonly versions: {
     readonly __id: string;
     readonly pendingCount: number;
@@ -153,13 +152,6 @@ const node: ReaderFragment = (function () {
       {
         alias: null,
         args: null,
-        kind: "ScalarField",
-        name: "lockedFields",
-        storageKey: null,
-      },
-      {
-        alias: null,
-        args: null,
         concreteType: "MetadataVersions",
         kind: "LinkedField",
         name: "versions",
@@ -193,6 +185,6 @@ const node: ReaderFragment = (function () {
   };
 })();
 
-(node as any).hash = "a0959bed6bb6676c04086c68dad289f6";
+(node as any).hash = "7a48f02ed9dfca7669ed26d5f685597b";
 
 export default node;

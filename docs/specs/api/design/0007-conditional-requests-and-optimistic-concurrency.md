@@ -32,8 +32,8 @@ them; the shared hash-based tag constructor and `If-Match` parser in `backend/sr
 either) and the point in each handler where that contract is evaluated relative to the existence check and the request
 body's own semantic validation; and the client's editing baselines: the HTTP adapters in `frontend/src/api/books.ts`,
 `reading.ts`, `settings.ts` and `fetch.ts`, the Library's raw-execution capture in `frontend/src/api/graphql.ts` and
-`frontend/src/lib/relay/library-visit.ts`, and the Book edit dialog's opening snapshot in
-`frontend/src/pages/book/EditMetadataDialog.tsx`.
+`frontend/src/lib/relay/library-visit.ts`, and the Book metadata tab's in-place editor opening snapshot in
+`frontend/src/pages/book/CurrentValueEditor.tsx`.
 
 It does not own the business logic of any endpoint that uses this contract: what fields
 `PATCH /api/v1/books/{id}/reading` may change and its transition-stamp rules (the Design "Reading state"), the per-field
@@ -131,10 +131,11 @@ required data. An editor takes its starting values and validator from that revis
 update the display without changing the open edit. An author replacement waits for `usePaginationFragment` to complete
 the list under one revision. A rejected revision cursor restarts the read from the first page of the current revision.
 
-The Versions Edit metadata action loads `EditMetadataDialogQuery` before rendering the form. `MetadataOpening` reads
-`EditMetadataDialog_opening` and keeps the opening values and `etag` in its attempt state. Later store updates leave
-that pair intact. Explicit Reload fetches the form query from the network. A successful read remounts the fields so they
-capture the new values and validator together. A failed reload keeps the current attempt.
+Selecting a `Current` value in the comparison matrix loads `CurrentValueEditorQuery` before rendering the inline form.
+`OpeningReader` reads `CurrentValueEditor_opening` and keeps the opening value and `etag` in its attempt state, while
+the matrix holds all other metadata-revision-raising writes until the editor closes. Later store updates leave that pair
+intact. Explicit `Reload` fetches the editor query from the network. A successful read increments the editor generation
+and remounts the input so it captures the new value and validator together. A failed reload keeps the current attempt.
 
 The HTTP metadata and reading adapters in `frontend/src/api/books.ts` and `reading.ts` call `apiFetchWithHeaders`, which
 returns a decoded body and response headers without caching entity-tags. They validate the complete body and require the
@@ -189,8 +190,9 @@ No shelf endpoint emits an `ETag` or reads an `If-Match` header.
 concurrency validator, not an integrity guarantee: the server always recomputes the tag from its own row and never
 trusts a client-supplied hash as data.
 
-A table editor keeps its starting value and validator while open. The Book dialog keeps its opening snapshot until
-Reload remounts its fields. Relay stores each revision under a distinct record ID.
+A table editor keeps its starting value and validator while open. An in-place Current cell editor keeps its opening
+value and validator until Reload fetches a fresh snapshot and remounts the input. Relay stores each revision under a
+distinct record ID.
 
 ## Runtime behaviour
 
@@ -211,7 +213,7 @@ handler body executes at all). The response is `400`, problem type `.../malforme
 
 - Missing `If-Match` returns 428 before database work. A stale supplied precondition returns 412 with the current tag. A
   Library refresh fetches current values. The reader can start a new edit from those values.
-- Book dialog Reload replaces the draft and validator with a fresh snapshot. A failed reload retains both.
+- In-place editor Reload replaces the edited value and validator with a fresh snapshot. A failed reload retains both.
 
 ## Security and operations
 

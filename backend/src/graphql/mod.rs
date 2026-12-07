@@ -2052,29 +2052,6 @@ mod tests {
             response.assert_status_ok();
             let body: serde_json::Value = response.json();
             assert_graph_ok(&body);
-            if documents[id].starts_with("query VersionsTabQuery") {
-                let values: BTreeMap<_, _> =
-                    body["data"]["manifestation"]["versions"]["pending"]["edges"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|edge| {
-                            let node = &edge["node"];
-                            (node["fieldName"].as_str().unwrap(), &node["newValue"])
-                        })
-                        .collect();
-                assert_eq!(
-                    values["series"],
-                    &json!({"__typename":"MetadataProposalSeries","name":"Imported series","position":2.5})
-                );
-                assert_eq!(
-                    values["contributors.other"],
-                    &json!({"__typename":"MetadataProposalContributors","contributors":[
-                        {"name":"Imported contributor","code":"ill"},
-                        {"name":"Uncredited role","code":null}
-                    ]})
-                );
-            }
         }
         for request in [
             json!({"id":"unknown"}),

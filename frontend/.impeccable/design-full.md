@@ -297,9 +297,7 @@ from 860px that column grows to 212 to 244px and the cover stays in view while t
 at 904px. Its reader strip responds to the column's own width: below 810px the status buttons become one menu, below
 620px the controls stack and Read and Download share the row, and below 480px the rating spans the full width.
 
-From 960px the Metadata tab splits into the field list and the file record, at roughly 1.35 to 0.75. Below that the
-file record follows the field list. Edit metadata opens a right-hand sheet up to 540px wide with a two-column field
-grid.
+The Metadata tab uses the full viewport width rather than the study measure. Below the book header and toolbar sits a 200px sticky section rail beside the comparison matrix; below `720px` the rail collapses into a Select menu above a two-column pinned-Current and single-source matrix, with the file record and other editions stacked underneath.
 
 ## Elevation & Depth
 
@@ -310,8 +308,7 @@ uses `0 4px 16px rgb(0 0 0 / 10%)`. Navigation, batch bars, the reader strip, an
 backdrop blur. The reader strip adds a 1px top highlight to the raised shadow. `TooltipContent` uses an opaque surface
 rather than blurred bar material.
 
-The normal modal scrim uses navy at 88% opacity. Monochrome derives the same opacity from its sheet ground. The Edit
-metadata sheet keeps the scrim but removes its backdrop blur.
+The normal modal scrim uses navy at 88% opacity. Monochrome derives the same opacity from its sheet ground.
 
 Library cover artwork uses a light-theme shadow and no dark-theme shadow. On the Book page, a cover image narrower than
 280px or away from 2:3 is matted: it sits in a recessed `canvas-2` well with a hairline border, 14px padding and an inner
@@ -432,27 +429,15 @@ corners, and tags as outline badges.
 More by the same author belongs full width below the Overview's cover and study columns, separate from the other
 editions on the Metadata tab. Its detailed design comes with the section itself.
 
-### Book metadata and edit sheet
+### Book metadata comparison matrix
 
-The Metadata tab carries a pending-proposal count in an accent badge. Its header pairs a 48px cover thumbnail with the
-title and the Edit button above a hairline rule. From 641px each field is one row: its name in JetBrains Mono in a 140px
-column, the current value or a muted "Unset", and a Lock toggle with a Clear button at the end. Below 641px the name and
-controls share the first line and the value wraps beneath them. Series shows its value without Lock or Clear. A
-publication date shows only the date, at the precision it was recorded: a year, a month and year, or a day. A locked toggle takes the soft-accent fill and readable
-accent text. Clear opens a confirmation inline beneath the field on a surface panel with the control boundary; its Clear
-value button uses the destructive variant. Pending proposals sit under the value in `canvas-2` cards, aligned with the
-value column from 641px, each with its source line in JetBrains Mono, a primary Accept button and an outline Reject
-button. A field reached from a
-Library draft link takes a soft-accent highlight.
+The Metadata tab carries the count of fields needing a decision in an accent badge. Its header pairs a 36px by 54px cover thumbnail with the book title, a single-line explanation of instant apply and Undo, the `Highlight changes` switch (`false` by default and persisted per account), `Lock all`, and `Unlock all`. Beside the matrix on desktop, the 200px sticky section rail lists each section (`Cover`, `Title and people`, `Description`, `Publication`, `Subjects`, `Identifiers`) with its undecided-proposal badge, plus `File record` and `Other editions`. Below `720px`, this rail collapses into a `Select` control, field labels move onto full-width heading rows above each pair of cells, and sources page one column at a time beside the pinned `Current` column with previous/next icon buttons and `Reject all` tucked inside a `More actions` menu.
 
-The file record lists format, file size, cover artwork, and the ingestion, enrichment, and validation states as a
-two-column definition list, with the managed path in JetBrains Mono across both columns. An ISBN mismatch appears above the
-list in a soft-error panel. Other editions of the work appear beneath it as `canvas-2` link cards that lift to `surface-2`
-on hover.
+Inside the `Metadata comparison` table, the header row sticks at the top while the `Field` (`152px` in JetBrains Mono) and `Current` columns stay pinned horizontally on the canvas ground. Each lockable field carries a `Lock` or `Locked` pill (`accent-soft` fill and `accent-text` when locked; `Cover` and `Series` have no lock toggle). Source columns sit beside `Current` (`Open Library`, `Google Books`, `Hardcover`, then alphabetical), each header showing match basis, confidence percentage, `Use all N`, and `Reject all`. Cells show a subtle checked match when identical, `Use` and `Reject` when different, a `Less precise` pill for matching coarser dates, lock reminders (`Unlock <Field> to use this value`), faint `Rejected` states, and muted `No proposal` gaps. Long descriptions clamp at five lines behind a `Show all` toggle. Authors and Subjects proposals display read-only chips applied whole with `Use`, and turning on `Highlight changes` marks added spans with `accent-soft` highlights. Every `Use`, `Use all`, `Reject`, `Reject all`, or cell edit reports its outcome and offers a local `Undo` beside it; a refused `Use` or `Use all` changes nothing (`"Nothing was used."`) and displays the error beside the cell or column header. A field reached from a Library draft link or `Overview` takes a soft-accent row highlight.
 
-The Edit metadata sheet rests on the sheet ground, with hairline rules under its header and above its footer. Locked
-fields show a Locked label with a lock icon. An ISBN mismatch appears below the fields in a soft-error panel. Saving a
-cleared field asks for confirmation in the same inline panel as Clear, with a destructive Clear and save button.
+Selecting any unlocked `Current` value (`Cover` and `Series` remain read-only) opens its input editor in place with `Save`, `Cancel`, format examples on publication date, and positive-integer validation on pages. While one field editor is open, `Use`, `Use all`, the edited row's lock toggle, `Lock all`, other `Current` triggers, and `Undo` after `Use` or editing stay disabled beside `"Save or cancel <Field> to make other changes"`, while `Reject`, other rows' lock toggles, `Unlock all`, and `Highlight changes` stay interactive. Clearing a populated optional field asks for confirmation inline beside the editor with a `Clear` confirmation panel (`destructive` action button), returning focus to the editor on cancel. A stale revision on save preserves the typed text and validator beside `"This book's metadata was updated while you were editing. Your text is kept."` and a `Reload` button.
+
+The file record below the matrix lists format, size, ingestion, enrichment, and validation states in a two-column definition list with the library-relative managed path in JetBrains Mono across both columns. An ISBN mismatch appears above the list in a soft-error panel. Other editions of the work follow as `canvas-2` link cards that lift to `surface-2` on hover.
 
 ## Do's and Don'ts
 

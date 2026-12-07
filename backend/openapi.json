@@ -9862,14 +9862,14 @@
               "string",
               "null"
             ],
-            "description": "Publication text at its supplied bibliographic precision.\nSurfaced for the manual-edit dialog's clear-confirmation flow."
+            "description": "Publication text at its supplied bibliographic precision.\nSurfaced on `BookDetail` for metadata inspection and clear confirmation."
           },
           "publisher": {
             "type": [
               "string",
               "null"
             ],
-            "description": "`manifestations.publisher` — canonical publisher string. Surfaced\non `BookDetail` so the manual-edit dialog can confirm clears\n(`EditMetadataDialog.canonicalEditableFields`)."
+            "description": "`manifestations.publisher` — canonical publisher string. Surfaced\non `BookDetail` for metadata inspection and clear confirmation."
           },
           "series": {
             "oneOf": [

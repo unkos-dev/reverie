@@ -1,6 +1,6 @@
 /**
- * @generated SignedSource<<e3f4280f557d1f69f42b4ea3fa1579a7>>
- * @relayHash 46905845e643f1083b401aa558137fdd
+ * @generated SignedSource<<6333f99604e0d52e4671bb3a0562ccd3>>
+ * @relayHash cf6c060fcf2cce0121a8f743932c39bb
  * @lightSyntaxTransform
  */
 
@@ -8,13 +8,11 @@
 /* eslint-disable */
 // @ts-nocheck
 
-// @relayRequestID 6a4def55c34a60dabb0f9bf2248061c0b51db6d819eb3419e514934e6e4a6966
+// @relayRequestID b0abba7b6d3eb16696571f81bf819cdd5cf82c6aab064a2c4952adb79358e023
 
 import { ConcreteRequest } from "relay-runtime";
 import { FragmentRefs } from "relay-runtime";
 export type VersionsTabQuery$variables = {
-  count?: number | null | undefined;
-  cursor?: string | null | undefined;
   id: string;
 };
 export type VersionsTabQuery$data = {
@@ -22,17 +20,22 @@ export type VersionsTabQuery$data = {
     | {
         readonly work:
           | {
-              readonly id: string;
               readonly " $fragmentSpreads": FragmentRefs<"VersionsTab_editions">;
             }
           | null
           | undefined;
         readonly " $fragmentSpreads": FragmentRefs<
-          "VersionsTab_fileRecord" | "VersionsTab_proposals"
+          | "MetadataMatrix_manifestation"
+          | "VersionsTab_book"
+          | "VersionsTab_counts"
+          | "VersionsTab_fileRecord"
         >;
       }
     | null
     | undefined;
+  readonly viewer: {
+    readonly " $fragmentSpreads": FragmentRefs<"VersionsTab_viewer">;
+  };
 };
 export type VersionsTabQuery = {
   response: VersionsTabQuery$data;
@@ -40,110 +43,171 @@ export type VersionsTabQuery = {
 };
 
 const node: ConcreteRequest = (function () {
-  var v0 = {
-      defaultValue: 20,
-      kind: "LocalArgument",
-      name: "count",
-    },
-    v1 = {
-      defaultValue: null,
-      kind: "LocalArgument",
-      name: "cursor",
-    },
-    v2 = {
-      defaultValue: null,
-      kind: "LocalArgument",
-      name: "id",
-    },
-    v3 = [
+  var v0 = [
+      {
+        defaultValue: null,
+        kind: "LocalArgument",
+        name: "id",
+      },
+    ],
+    v1 = [
       {
         kind: "Variable",
         name: "id",
         variableName: "id",
       },
     ],
-    v4 = {
+    v2 = {
       alias: null,
       args: null,
       kind: "ScalarField",
       name: "id",
       storageKey: null,
     },
-    v5 = {
+    v3 = {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "sizeBytes",
+      name: "fileFormat",
       storageKey: null,
     },
-    v6 = [
+    v4 = [
       {
         kind: "Literal",
         name: "first",
         value: 20,
       },
     ],
-    v7 = {
+    v5 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "level",
+      storageKey: null,
+    },
+    v6 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "scheme",
+      storageKey: null,
+    },
+    v7 = [
+      {
+        alias: null,
+        args: null,
+        concreteType: "ExternalIdentifierEdge",
+        kind: "LinkedField",
+        name: "edges",
+        plural: true,
+        selections: [
+          {
+            alias: null,
+            args: null,
+            concreteType: "ExternalIdentifier",
+            kind: "LinkedField",
+            name: "node",
+            plural: false,
+            selections: [v5 /*:: as any*/, v6 /*:: as any*/],
+            storageKey: null,
+          },
+        ],
+        storageKey: null,
+      },
+    ],
+    v8 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "position",
+      storageKey: null,
+    },
+    v9 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "name",
+      storageKey: null,
+    },
+    v10 = [v9 /*:: as any*/, v2 /*:: as any*/],
+    v11 = [
+      {
+        alias: null,
+        args: null,
+        concreteType: "ExternalIdentifierEdge",
+        kind: "LinkedField",
+        name: "edges",
+        plural: true,
+        selections: [
+          {
+            alias: null,
+            args: null,
+            concreteType: "ExternalIdentifier",
+            kind: "LinkedField",
+            name: "node",
+            plural: false,
+            selections: [
+              v5 /*:: as any*/,
+              v6 /*:: as any*/,
+              {
+                alias: null,
+                args: null,
+                kind: "ScalarField",
+                name: "value",
+                storageKey: null,
+              },
+            ],
+            storageKey: null,
+          },
+        ],
+        storageKey: null,
+      },
+    ],
+    v12 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "publisher",
+      storageKey: null,
+    },
+    v13 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "publicationDate",
+      storageKey: null,
+    },
+    v14 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "isbn13",
+      storageKey: null,
+    },
+    v15 = {
+      alias: null,
+      args: null,
+      kind: "ScalarField",
+      name: "sizeBytes",
+      storageKey: null,
+    },
+    v16 = {
       alias: null,
       args: null,
       kind: "ScalarField",
       name: "__typename",
       storageKey: null,
     },
-    v8 = {
+    v17 = {
       alias: null,
       args: null,
       kind: "ScalarField",
-      name: "cursor",
-      storageKey: null,
-    },
-    v9 = {
-      alias: null,
-      args: null,
-      concreteType: "PageInfo",
-      kind: "LinkedField",
-      name: "pageInfo",
-      plural: false,
-      selections: [
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "endCursor",
-          storageKey: null,
-        },
-        {
-          alias: null,
-          args: null,
-          kind: "ScalarField",
-          name: "hasNextPage",
-          storageKey: null,
-        },
-      ],
-      storageKey: null,
-    },
-    v10 = [
-      {
-        kind: "Variable",
-        name: "after",
-        variableName: "cursor",
-      },
-      {
-        kind: "Variable",
-        name: "first",
-        variableName: "count",
-      },
-    ],
-    v11 = {
-      alias: null,
-      args: null,
-      kind: "ScalarField",
-      name: "name",
+      name: "fieldName",
       storageKey: null,
     };
   return {
     fragment: {
-      argumentDefinitions: [v0 /*:: as any*/, v1 /*:: as any*/, v2 /*:: as any*/],
+      argumentDefinitions: v0 /*:: as any*/,
       kind: "Fragment",
       metadata: {
         throwOnFieldError: true,
@@ -152,7 +216,23 @@ const node: ConcreteRequest = (function () {
       selections: [
         {
           alias: null,
-          args: v3 /*:: as any*/,
+          args: null,
+          concreteType: "Viewer",
+          kind: "LinkedField",
+          name: "viewer",
+          plural: false,
+          selections: [
+            {
+              args: null,
+              kind: "FragmentSpread",
+              name: "VersionsTab_viewer",
+            },
+          ],
+          storageKey: null,
+        },
+        {
+          alias: null,
+          args: v1 /*:: as any*/,
           concreteType: "Manifestation",
           kind: "LinkedField",
           name: "manifestation",
@@ -161,7 +241,22 @@ const node: ConcreteRequest = (function () {
             {
               args: null,
               kind: "FragmentSpread",
+              name: "VersionsTab_book",
+            },
+            {
+              args: null,
+              kind: "FragmentSpread",
               name: "VersionsTab_fileRecord",
+            },
+            {
+              args: null,
+              kind: "FragmentSpread",
+              name: "VersionsTab_counts",
+            },
+            {
+              args: null,
+              kind: "FragmentSpread",
+              name: "MetadataMatrix_manifestation",
             },
             {
               alias: null,
@@ -171,7 +266,6 @@ const node: ConcreteRequest = (function () {
               name: "work",
               plural: false,
               selections: [
-                v4 /*:: as any*/,
                 {
                   args: null,
                   kind: "FragmentSpread",
@@ -179,22 +273,6 @@ const node: ConcreteRequest = (function () {
                 },
               ],
               storageKey: null,
-            },
-            {
-              args: [
-                {
-                  kind: "Variable",
-                  name: "count",
-                  variableName: "count",
-                },
-                {
-                  kind: "Variable",
-                  name: "cursor",
-                  variableName: "cursor",
-                },
-              ],
-              kind: "FragmentSpread",
-              name: "VersionsTab_proposals",
             },
           ],
           storageKey: null,
@@ -205,35 +283,90 @@ const node: ConcreteRequest = (function () {
     },
     kind: "Request",
     operation: {
-      argumentDefinitions: [v2 /*:: as any*/, v0 /*:: as any*/, v1 /*:: as any*/],
+      argumentDefinitions: v0 /*:: as any*/,
       kind: "Operation",
       name: "VersionsTabQuery",
       selections: [
         {
           alias: null,
-          args: v3 /*:: as any*/,
-          concreteType: "Manifestation",
+          args: null,
+          concreteType: "Viewer",
           kind: "LinkedField",
-          name: "manifestation",
+          name: "viewer",
           plural: false,
           selections: [
             {
               alias: null,
               args: null,
-              concreteType: "ManifestationFileRecord",
+              concreteType: "MetadataReviewPreferences",
               kind: "LinkedField",
-              name: "fileRecord",
+              name: "metadataReviewPreferences",
               plural: false,
               selections: [
-                v5 /*:: as any*/,
                 {
                   alias: null,
                   args: null,
                   kind: "ScalarField",
-                  name: "managedPath",
+                  name: "highlightChanges",
                   storageKey: null,
                 },
               ],
+              storageKey: null,
+            },
+            v2 /*:: as any*/,
+          ],
+          storageKey: null,
+        },
+        {
+          alias: null,
+          args: v1 /*:: as any*/,
+          concreteType: "Manifestation",
+          kind: "LinkedField",
+          name: "manifestation",
+          plural: false,
+          selections: [
+            v2 /*:: as any*/,
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "coverUrl",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "lockedFields",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "isbnMismatch",
+              storageKey: null,
+            },
+            v3 /*:: as any*/,
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "ingestionStatus",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "validationStatus",
+              storageKey: null,
+            },
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "enrichmentStatus",
               storageKey: null,
             },
             {
@@ -244,10 +377,112 @@ const node: ConcreteRequest = (function () {
               name: "work",
               plural: false,
               selections: [
-                v4 /*:: as any*/,
                 {
                   alias: null,
-                  args: v6 /*:: as any*/,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "title",
+                  storageKey: null,
+                },
+                v2 /*:: as any*/,
+                {
+                  alias: "countWorkIdentifiers",
+                  args: v4 /*:: as any*/,
+                  concreteType: "ExternalIdentifierConnection",
+                  kind: "LinkedField",
+                  name: "identifiers",
+                  plural: false,
+                  selections: v7 /*:: as any*/,
+                  storageKey: "identifiers(first:20)",
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "subtitle",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "description",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "language",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "SelectedSeries",
+                  kind: "LinkedField",
+                  name: "selectedSeries",
+                  plural: false,
+                  selections: [
+                    v8 /*:: as any*/,
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "Series",
+                      kind: "LinkedField",
+                      name: "node",
+                      plural: false,
+                      selections: v10 /*:: as any*/,
+                      storageKey: null,
+                    },
+                  ],
+                  storageKey: null,
+                },
+                {
+                  alias: "matrixAuthors",
+                  args: v4 /*:: as any*/,
+                  concreteType: "AuthorConnection",
+                  kind: "LinkedField",
+                  name: "authors",
+                  plural: false,
+                  selections: [
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "AuthorEdge",
+                      kind: "LinkedField",
+                      name: "edges",
+                      plural: true,
+                      selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: "Author",
+                          kind: "LinkedField",
+                          name: "node",
+                          plural: false,
+                          selections: v10 /*:: as any*/,
+                          storageKey: null,
+                        },
+                      ],
+                      storageKey: null,
+                    },
+                  ],
+                  storageKey: "authors(first:20)",
+                },
+                {
+                  alias: "matrixWorkIdentifiers",
+                  args: v4 /*:: as any*/,
+                  concreteType: "ExternalIdentifierConnection",
+                  kind: "LinkedField",
+                  name: "identifiers",
+                  plural: false,
+                  selections: v11 /*:: as any*/,
+                  storageKey: "identifiers(first:20)",
+                },
+                {
+                  alias: null,
+                  args: v4 /*:: as any*/,
                   concreteType: "ManifestationConnection",
                   kind: "LinkedField",
                   name: "manifestations",
@@ -269,14 +504,11 @@ const node: ConcreteRequest = (function () {
                           name: "node",
                           plural: false,
                           selections: [
-                            v4 /*:: as any*/,
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "fileFormat",
-                              storageKey: null,
-                            },
+                            v2 /*:: as any*/,
+                            v3 /*:: as any*/,
+                            v12 /*:: as any*/,
+                            v13 /*:: as any*/,
+                            v14 /*:: as any*/,
                             {
                               alias: null,
                               args: null,
@@ -284,45 +516,54 @@ const node: ConcreteRequest = (function () {
                               kind: "LinkedField",
                               name: "fileRecord",
                               plural: false,
-                              selections: [v5 /*:: as any*/],
+                              selections: [v15 /*:: as any*/],
                               storageKey: null,
                             },
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "isbn13",
-                              storageKey: null,
-                            },
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "publicationDate",
-                              storageKey: null,
-                            },
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "publisher",
-                              storageKey: null,
-                            },
-                            v7 /*:: as any*/,
+                            v16 /*:: as any*/,
                           ],
                           storageKey: null,
                         },
-                        v8 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "cursor",
+                          storageKey: null,
+                        },
                       ],
                       storageKey: null,
                     },
-                    v9 /*:: as any*/,
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "PageInfo",
+                      kind: "LinkedField",
+                      name: "pageInfo",
+                      plural: false,
+                      selections: [
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "endCursor",
+                          storageKey: null,
+                        },
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "hasNextPage",
+                          storageKey: null,
+                        },
+                      ],
+                      storageKey: null,
+                    },
                   ],
                   storageKey: "manifestations(first:20)",
                 },
                 {
                   alias: null,
-                  args: v6 /*:: as any*/,
+                  args: v4 /*:: as any*/,
                   filters: null,
                   handle: "connection",
                   key: "VersionsTab_manifestations",
@@ -335,217 +576,271 @@ const node: ConcreteRequest = (function () {
             {
               alias: null,
               args: null,
-              concreteType: "MetadataVersions",
+              concreteType: "ManifestationFileRecord",
               kind: "LinkedField",
-              name: "versions",
+              name: "fileRecord",
               plural: false,
               selections: [
+                v15 /*:: as any*/,
                 {
                   alias: null,
                   args: null,
                   kind: "ScalarField",
-                  name: "pendingCount",
+                  name: "managedPath",
                   storageKey: null,
                 },
+              ],
+              storageKey: null,
+            },
+            {
+              alias: "countIdentifiers",
+              args: v4 /*:: as any*/,
+              concreteType: "ExternalIdentifierConnection",
+              kind: "LinkedField",
+              name: "identifiers",
+              plural: false,
+              selections: v7 /*:: as any*/,
+              storageKey: "identifiers(first:20)",
+            },
+            {
+              alias: null,
+              args: null,
+              concreteType: "MetadataSource",
+              kind: "LinkedField",
+              name: "metadataSources",
+              plural: true,
+              selections: [
                 {
                   alias: null,
-                  args: v10 /*:: as any*/,
-                  concreteType: "MetadataVersionConnection",
+                  args: null,
+                  concreteType: "MetadataSourceValue",
                   kind: "LinkedField",
-                  name: "pending",
-                  plural: false,
-                  selections: [
-                    {
-                      alias: null,
-                      args: null,
-                      concreteType: "MetadataVersionEdge",
-                      kind: "LinkedField",
-                      name: "edges",
-                      plural: true,
-                      selections: [
-                        {
-                          alias: null,
-                          args: null,
-                          concreteType: "MetadataVersion",
-                          kind: "LinkedField",
-                          name: "node",
-                          plural: false,
-                          selections: [
-                            v4 /*:: as any*/,
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "fieldName",
-                              storageKey: null,
-                            },
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "fieldLockable",
-                              storageKey: null,
-                            },
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "source",
-                              storageKey: null,
-                            },
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "matchType",
-                              storageKey: null,
-                            },
-                            {
-                              alias: null,
-                              args: null,
-                              kind: "ScalarField",
-                              name: "confidenceScore",
-                              storageKey: null,
-                            },
-                            {
-                              alias: null,
-                              args: null,
-                              concreteType: null,
-                              kind: "LinkedField",
-                              name: "newValue",
-                              plural: false,
-                              selections: [
-                                v7 /*:: as any*/,
-                                {
-                                  kind: "InlineFragment",
-                                  selections: [
-                                    {
-                                      alias: null,
-                                      args: null,
-                                      kind: "ScalarField",
-                                      name: "text",
-                                      storageKey: null,
-                                    },
-                                  ],
-                                  type: "MetadataProposalText",
-                                  abstractKey: null,
-                                },
-                                {
-                                  kind: "InlineFragment",
-                                  selections: [
-                                    {
-                                      alias: null,
-                                      args: null,
-                                      kind: "ScalarField",
-                                      name: "integer",
-                                      storageKey: null,
-                                    },
-                                  ],
-                                  type: "MetadataProposalInteger",
-                                  abstractKey: null,
-                                },
-                                {
-                                  kind: "InlineFragment",
-                                  selections: [
-                                    {
-                                      alias: null,
-                                      args: null,
-                                      kind: "ScalarField",
-                                      name: "strings",
-                                      storageKey: null,
-                                    },
-                                  ],
-                                  type: "MetadataProposalStringList",
-                                  abstractKey: null,
-                                },
-                                {
-                                  kind: "InlineFragment",
-                                  selections: [
-                                    v11 /*:: as any*/,
-                                    {
-                                      alias: null,
-                                      args: null,
-                                      kind: "ScalarField",
-                                      name: "position",
-                                      storageKey: null,
-                                    },
-                                  ],
-                                  type: "MetadataProposalSeries",
-                                  abstractKey: null,
-                                },
-                                {
-                                  kind: "InlineFragment",
-                                  selections: [
-                                    {
-                                      alias: null,
-                                      args: null,
-                                      concreteType: "MetadataProposalContributor",
-                                      kind: "LinkedField",
-                                      name: "contributors",
-                                      plural: true,
-                                      selections: [
-                                        v11 /*:: as any*/,
-                                        {
-                                          alias: null,
-                                          args: null,
-                                          kind: "ScalarField",
-                                          name: "code",
-                                          storageKey: null,
-                                        },
-                                      ],
-                                      storageKey: null,
-                                    },
-                                  ],
-                                  type: "MetadataProposalContributors",
-                                  abstractKey: null,
-                                },
-                              ],
-                              storageKey: null,
-                            },
-                            v7 /*:: as any*/,
-                          ],
-                          storageKey: null,
-                        },
-                        v8 /*:: as any*/,
-                      ],
-                      storageKey: null,
-                    },
-                    v9 /*:: as any*/,
-                  ],
-                  storageKey: null,
-                },
-                {
-                  alias: null,
-                  args: v10 /*:: as any*/,
-                  filters: null,
-                  handle: "connection",
-                  key: "VersionsTab_proposals_pending",
-                  kind: "LinkedHandle",
-                  name: "pending",
-                },
-                {
-                  kind: "ClientExtension",
+                  name: "values",
+                  plural: true,
                   selections: [
                     {
                       alias: null,
                       args: null,
                       kind: "ScalarField",
-                      name: "__id",
+                      name: "comparison",
+                      storageKey: null,
+                    },
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "MetadataVersion",
+                      kind: "LinkedField",
+                      name: "version",
+                      plural: false,
+                      selections: [
+                        v17 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          kind: "ScalarField",
+                          name: "status",
+                          storageKey: null,
+                        },
+                        v2 /*:: as any*/,
+                        {
+                          alias: null,
+                          args: null,
+                          concreteType: null,
+                          kind: "LinkedField",
+                          name: "newValue",
+                          plural: false,
+                          selections: [
+                            v16 /*:: as any*/,
+                            {
+                              kind: "InlineFragment",
+                              selections: [
+                                {
+                                  alias: null,
+                                  args: null,
+                                  kind: "ScalarField",
+                                  name: "text",
+                                  storageKey: null,
+                                },
+                              ],
+                              type: "MetadataProposalText",
+                              abstractKey: null,
+                            },
+                            {
+                              kind: "InlineFragment",
+                              selections: [
+                                {
+                                  alias: null,
+                                  args: null,
+                                  kind: "ScalarField",
+                                  name: "integer",
+                                  storageKey: null,
+                                },
+                              ],
+                              type: "MetadataProposalInteger",
+                              abstractKey: null,
+                            },
+                            {
+                              kind: "InlineFragment",
+                              selections: [
+                                {
+                                  alias: null,
+                                  args: null,
+                                  kind: "ScalarField",
+                                  name: "strings",
+                                  storageKey: null,
+                                },
+                              ],
+                              type: "MetadataProposalStringList",
+                              abstractKey: null,
+                            },
+                            {
+                              kind: "InlineFragment",
+                              selections: [v9 /*:: as any*/, v8 /*:: as any*/],
+                              type: "MetadataProposalSeries",
+                              abstractKey: null,
+                            },
+                            {
+                              kind: "InlineFragment",
+                              selections: [
+                                {
+                                  alias: null,
+                                  args: null,
+                                  concreteType: "MetadataProposalContributor",
+                                  kind: "LinkedField",
+                                  name: "contributors",
+                                  plural: true,
+                                  selections: [v9 /*:: as any*/],
+                                  storageKey: null,
+                                },
+                              ],
+                              type: "MetadataProposalContributors",
+                              abstractKey: null,
+                            },
+                          ],
+                          storageKey: null,
+                        },
+                      ],
                       storageKey: null,
                     },
                   ],
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "sourceKey",
+                  storageKey: null,
+                },
+                v9 /*:: as any*/,
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "matchType",
+                  storageKey: null,
+                },
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "confidenceScore",
+                  storageKey: null,
                 },
               ],
               storageKey: null,
             },
-            v4 /*:: as any*/,
+            v12 /*:: as any*/,
+            v13 /*:: as any*/,
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "pages",
+              storageKey: null,
+            },
+            v14 /*:: as any*/,
+            {
+              alias: null,
+              args: null,
+              kind: "ScalarField",
+              name: "isbn10",
+              storageKey: null,
+            },
+            {
+              alias: "matrixTags",
+              args: [
+                {
+                  kind: "Literal",
+                  name: "first",
+                  value: 50,
+                },
+              ],
+              concreteType: "TagConnection",
+              kind: "LinkedField",
+              name: "tags",
+              plural: false,
+              selections: [
+                {
+                  alias: null,
+                  args: null,
+                  concreteType: "TagEdge",
+                  kind: "LinkedField",
+                  name: "edges",
+                  plural: true,
+                  selections: [
+                    {
+                      alias: null,
+                      args: null,
+                      concreteType: "Tag",
+                      kind: "LinkedField",
+                      name: "node",
+                      plural: false,
+                      selections: v10 /*:: as any*/,
+                      storageKey: null,
+                    },
+                  ],
+                  storageKey: null,
+                },
+              ],
+              storageKey: "tags(first:50)",
+            },
+            {
+              alias: "matrixIdentifiers",
+              args: v4 /*:: as any*/,
+              concreteType: "ExternalIdentifierConnection",
+              kind: "LinkedField",
+              name: "identifiers",
+              plural: false,
+              selections: v11 /*:: as any*/,
+              storageKey: "identifiers(first:20)",
+            },
+            {
+              alias: null,
+              args: null,
+              concreteType: "MetadataFieldVersion",
+              kind: "LinkedField",
+              name: "currentMetadataVersions",
+              plural: true,
+              selections: [
+                v17 /*:: as any*/,
+                {
+                  alias: null,
+                  args: null,
+                  kind: "ScalarField",
+                  name: "versionId",
+                  storageKey: null,
+                },
+              ],
+              storageKey: null,
+            },
           ],
           storageKey: null,
         },
       ],
     },
     params: {
-      id: "6a4def55c34a60dabb0f9bf2248061c0b51db6d819eb3419e514934e6e4a6966",
+      id: "b0abba7b6d3eb16696571f81bf819cdd5cf82c6aab064a2c4952adb79358e023",
       metadata: {},
       name: "VersionsTabQuery",
       operationKind: "query",
@@ -554,6 +849,6 @@ const node: ConcreteRequest = (function () {
   };
 })();
 
-(node as any).hash = "a780524101bed35baec76590d0579e9e";
+(node as any).hash = "7826a556175a3c02ccb0d595172a87d8";
 
 export default node;

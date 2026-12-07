@@ -20,7 +20,7 @@ governed-by:
 This Design covers how an operator reviews, accepts, rejects, reverts, locks and manually edits a manifestation's or
 work's bibliographic metadata: the observation journal and canonical-pointer promotion mechanism, the review-queue
 reads, the accept/reject/revert/lock/unlock routes, the manual `PATCH` surface with its per-field apply/clear dispatch
-and external-identifier editing, and the Book page's edit sheet and Metadata tab that drive them.
+and external-identifier editing, and the Book page's Metadata comparison matrix and in-place editor that drive them.
 
 ## Purpose and boundaries
 
@@ -32,10 +32,10 @@ matched `GET`/`PATCH` pair at `/api/v1/books/{id}/metadata` that an operator edi
 those routes share (`apply_version`, `clear_field`, `apply_contributors_patch`, `apply_vocabulary_patch`,
 `apply_identifier_patch(es)`, `insert_manual_version`, `canonical_field`), and the client surface that drives them:
 `frontend/src/api/metadata.ts`, the metadata- and identifier-editing exports of `frontend/src/api/books.ts`, and
-`frontend/src/pages/book/{EditMetadataDialog,VersionsTab}.tsx`, and the Library table's lock toggles and draft links
-(`frontend/src/pages/library/table/{cells.tsx,useCellEdit.ts}`). It owns the `metadata_versions` journal's promotion
-mechanism (canonical pointers, junction `source_version_id`s) and the manual-edit and resolution write paths onto it
-(`insert_manual_version`, `reject_manifestation`); it does not own every writer of the journal itself or of the
+`frontend/src/pages/book/{VersionsTab,MetadataMatrix,CurrentValueEditor}.tsx`, and the Library table's lock toggles and
+draft links (`frontend/src/pages/library/table/{cells.tsx,useCellEdit.ts}`). It owns the `metadata_versions` journal's
+promotion mechanism (canonical pointers, junction `source_version_id`s) and the manual-edit and resolution write paths
+onto it (`insert_manual_version`, `reject_manifestation`); it does not own every writer of the journal itself or of the
 canonical columns it promotes into (see the state-writer census).
 
 It does not own the `If-Match` precondition grammar, the strong entity-tag hashing (`hash_etag`), the `428`/`412`
@@ -186,19 +186,30 @@ cursors, with no universal snapshot ceiling.
   tab replaces the current history entry. The route loader starts `VersionsTabQuery` for a direct Metadata URL.
   Otherwise the tab selection handler starts it with `useQueryLoader`. The loader does not run again when only the
   search or hash changes. Child accounts see Overview without the Metadata tab.
-- `VersionsTab.tsx` lists canonical and locked fields alongside fields with pending proposals. It puts pending proposals
-  first and preserves their Accept and Reject actions. `MetadataVersion.fieldLockable` reports whether the draft's field
-  supports Lock. Each row owns its Lock, Accept, Reject, and Clear outcomes. Clear asks for inline confirmation beside
-  the field. Proposal labels name identifier schemes in reader terms, such as Open Library ID. A lock disables Accept
-  and Clear, and the proposal names the field to unlock. The file record shows file format, size, and the
-  library-relative managed path. Other visible editions link to their own Book pages.
-- Edit metadata starts `EditMetadataDialogQuery`. The sheet reads the result with `usePreloadedQuery` under Suspense and
-  a local error boundary. The Book page owns the sheet's lifetime. Closing it and changing tabs preserve a dirty draft;
-  an untouched close releases the form, and reopening fetches fresh metadata and its baseline. The sheet has a plain
-  dimmed backdrop. It saves only touched fields with its opening revision and confirms clears inline inside the sheet.
-  Discard or a successful save releases the draft. A lock refusal updates `lockedFields` through the typed
-  `EditMetadataDialog_locks` fragment with `@updatable`, marks the affected fields read-only and keeps the draft for
-  reopening after the locks are removed. A stale save says "Another session changed this book. Your edits are kept."
+- `VersionsTab.tsx` and `MetadataMatrix.tsx` render the Metadata comparison matrix (`Current` beside each enabled API
+  source, ordered `openlibrary`, `googlebooks`, `hardcover`, then alphabetically). Rows follow fixed editorial sections
+  (`Cover`, `Title and people`, `Description`, `Publication`, `Subjects`, `Identifiers`); `Series` is read-only without
+  a Lock toggle, and `Cover` shows the saved thumbnail dimensions alongside blank source cells. Source headers show
+  match kind, confidence percentage, `Use all N`, and `Reject all` (moving `Reject all` into a menu below `720px`
+  alongside source paging buttons and a section selector). Cells show a check mark when `SAME`, `Use` and `Reject` when
+  `DIFFERENT`, a `Less precise` badge when coarser date prefixes match, lock notices when locked, faint `Rejected`
+  labels when rejected, and `No proposal` when absent. `Highlight changes` persists
+  `Viewer.metadataReviewPreferences.highlightChanges` (`updateMetadataReviewPreferences`) and highlights added text in
+  `DIFFERENT` cells with `diffWords`. Source chips show list values read-only, and `Use` applies them whole through
+  `acceptMetadataVersion`. Each `Use`, `Use all`, `Reject`, `Reject all`, or inline edit displays its outcome and a
+  session-local `Undo` (`revertMetadataField`, `revertMetadataFields`, or `reopenMetadataVersions`). `Lock all` and
+  `Unlock all` drive `setMetadataFieldLocks`. Below the matrix sit the File record (`format`, size, managed path,
+  ingestion, enrichment, and validation status) and links to other visible editions.
+- Selecting any editable `Current` value opens `CurrentValueEditor.tsx` in place, loading `CurrentValueEditorQuery` and
+  tracking one shared `editingField` hold across the matrix. While that editor is open, `Use`, `Use all`, `Lock all`,
+  the edited row's lock toggle, other `Current` edit triggers, and `Undo` after `Use` or editing stay disabled beside
+  the reminder `"Save or cancel <Field> to make other changes"`, while `Reject`, other rows' lock toggles, `Unlock all`,
+  and `Highlight changes` remain active. Saving sends touched changes with the opening `etag`
+  (`CurrentValueEditorSaveMutation`); clearing an optional populated value opens an inline confirmation panel beside the
+  editor and returns focus to the editor on cancel. A `FieldsLocked` refusal updates `lockedFields` through
+  `CurrentValueEditor_locks` with `@updatable`, and a `StaleBaseline` refusal keeps the typed input and opening
+  validator beside `"This book's metadata was updated while you were editing. Your text is kept."` until `Reload`
+  fetches a fresh revision.
 
 ### Three distinct review-queue reads
 
@@ -208,11 +219,12 @@ cursors, with no universal snapshot ceiling.
   joins only `manifestations` to reach `m.work_id = $1` (a column on `manifestations` itself, so no join to `works` is
   needed): a join that puts that table's own row-level-security policies in the query plan, unlike the
   manifestation-scoped read above.
-- Selecting Metadata loads `VersionsTabQuery`. Its native pagination fragment completes the pending connection.
-  `MetadataVersion.newValue` returns a union member for text, a signed integer or a list of strings. `status` is a
-  review-status enum. Field names, source names and match types are strings. The shared reader service filters out
-  rejected rows, current canonical pointers and null-valued audit rows. Basic detail reads select only the pending
-  count. The HTTP book-detail representation uses `load_pending_versions` and its `MAX_PENDING_VERSIONS` bound of 200.
+- Selecting Metadata loads `VersionsTabQuery`, whose `VersionsTab_counts`, `MetadataMatrix_manifestation`, and
+  `VersionsTab_editions` fragments populate the source comparison matrix, section counts, and paginated sibling
+  editions. `MetadataVersion.newValue` returns a union member for text, a signed integer, a list of strings, series
+  details, or contributor names. `status` is a review-status enum (`PENDING` or `REJECTED`). Field names, source names,
+  and comparisons (`MetadataComparison`) are strings. Basic detail reads select only `pendingCount`. The HTTP
+  book-detail representation uses `load_pending_versions` and its `MAX_PENDING_VERSIONS` bound of 200.
 - Each field group's section carries the id `field-<field path>`. A group whose id matches the location hash scrolls
   itself into view once it renders, below the sticky application bar.
 - `MetadataVersions.pendingFields` counts the same eligible pending rows as `pendingCount`. Both values come from
@@ -299,29 +311,34 @@ in RFC 5646 conventional case via `normalise_language`. Canonical writes in `app
 and manual observations stay unchanged in `metadata_versions`. A refusal rolls back canonical values, journal entries
 and scheduled writeback work. Raw file and provider observations can remain in the journal without promotion.
 
-`pub_date` is nullable bibliographic text. PATCH, accept and revert validate through the shared publication-date
-validator before canonical writes. Reads preserve the accepted precision and spelling. An omitted PATCH key retains its
-value; explicit null clears it. The edit sheet offers one plain Publication date text field; blank edited input sends
-null. It applies no client date parser. Safe HTTP or GraphQL field errors pass through `useActionState` to React Aria
-`Form.validationErrors` and native `FieldError` associations. A refused date and every other submitted value remain in
-the mounted form for correction. Publication guidance shows examples for a year, a month, and a full date. Unknown dates
-stay empty. An Accepted formats button opens the native popover with examples for each date precision and the time zone
-rule. General failures appear inline; structured field refusals use native field feedback. Ordinary failures and
-successful saves use the changed content and local feedback. ETag conflicts remain beside the refused inputs. Discard
-edits and reload explicitly replaces them with a fresh metadata read; a failed reload retains the draft. A reload that
-finds the book no longer visible shows Book detail's not-found state. Review failures stay in their field section
-outside removable draft rows. Pending, clear-confirmation and successful closure retain their owners. Metadata fields
-remain read-only while Save is pending. After a refusal the dialog retains its draft. A successful save updates Book
-detail and closes its originating form. A stale refusal offers Reload, which replaces the draft and its validator from
-one revision.
+`pub_date` is nullable bibliographic text. `PATCH`, accept and revert validate through the shared publication-date
+validator before canonical writes. Reads preserve the accepted precision and spelling. An omitted `PATCH` key retains
+its value; explicit `null` clears it. Matrix cells format `publicationDate` from its literal calendar prefix (`YYYY`,
+`YYYY-MM`, or `YYYY-MM-DD`) in the viewer's locale and display invalid values as written. The in-place `Published`
+editor opens with the literal calendar prefix so editing drops any stored time of day, sends `null` when cleared, leaves
+unknown dates empty, and displays format examples (`Use 2025, 2025-04 or 2025-04-10. Leave empty if unknown.`) below the
+text field. For `Authors` and `Subjects`, `CurrentValueEditor` opens `CurrentValueEditor_opening.authors` and `tags` as
+removable chips in `TypeaheadMultiSelect` (`authorSuggestions` and `tagSuggestions`, with opt-in item creation that
+keeps commas and chip order intact), while an empty `Pages` input sends `null` and non-positive integers fail before
+submission. Unchanged submissions close the editor without sending a request. `CurrentValueEditor` submits uncontrolled
+fields through React Aria `<Form action={...}>` with `useActionState` wrapping Relay `useMutation`, returning submitted
+values and server `validationErrors` so `FieldError` displays refusals while keeping the user's draft for retry. While
+saving or reloading, editor inputs stay read-only and non-editor metadata-writing controls stay held by `editingField`.
+On `StaleBaseline`, the draft and opening validator remain mounted beside
+`"This book's metadata was updated while you were editing. Your text is kept."` until `Reload` replaces them from one
+fresh revision; a failed reload retains the draft. A reload that finds the book no longer visible shows Book detail's
+not-found state. Clearing a populated field opens an inline confirmation panel beside the editor, and cancelling returns
+focus to the editor. Refused `Use` or `Use all` writes leave canonical values unchanged and display the refusal beside
+the matrix cell or column header.
 
-**An operator edits publisher and clears publication date in the metadata form.**
+**An operator edits publisher and clears publication date in the comparison matrix.**
 
-1. The Book page loads `EditMetadataDialogQuery`, and the edit sheet captures its opening revision as the Design
-   "Conditional requests and optimistic concurrency" describes
+1. Selecting `Publisher` in the `Current` column starts `CurrentValueEditorQuery` and captures its opening revision via
+   `OpeningReader` (`CurrentValueEditor_opening`) as the Design "Conditional requests and optimistic concurrency"
+   describes
    ([Client editing baselines](../../api/design/0007-conditional-requests-and-optimistic-concurrency.md#client-editing-baselines)).
-2. The Form action sends the touched fields and their starting baseline through `EditMetadataDialogSaveMutation`. A
-   transport retry keeps both.
+2. Submitting the React Aria `Form` sends only the changed field and its starting baseline through
+   `CurrentValueEditorSaveMutation` (`updateMetadata`). A transport retry keeps both.
 3. The GraphQL resolver parses the supplied strong baseline and calls `editing::update_book_metadata`. The operation
    opens `acquire_with_rls_read_committed` and locks the manifestation and then its work. Hidden or missing identities
    produce the `NotFound` member.
@@ -344,18 +361,19 @@ one revision.
 6. If an ISBN field was touched, `work::rematch_on_isbn_change` runs before the response is assembled.
 7. The operation materialises the selected matched acknowledgement inside the transaction. The response contains its
    aggregate validator and selected canonical fields. HTTP returns its complete canonical response.
-8. The save response spreads `EditMetadataDialog_opening`, `BookPage_book`, `VersionsTab_proposals` and
-   `LibraryTable_cell` through the manifestation. Relay links the new revision with the values the retained table reads,
-   updates the Book display and replaces the pending connection's first page. The successful save closes the originating
-   form. Accept and Clear publish the same fragments. Reject updates the Book display and pending proposals. Field-owned
-   outcomes survive proposal removal. A refusal or failed review invalidates the manifestation, so the Book and Versions
-   readers refetch.
-9. Successful form saves, table saves, Accept and Clear pass changed field names to the Library visit owner. Table saves
-   publish the edition's ISBN values and mismatch flag and invalidate its review record. Book detail and Versions read
-   that record, so they refresh the badge and pending proposals after a table edit. For shared metadata changes, the
-   browser invalidates the Work record. Book detail, Versions and editor queries depend on that record. Reopening a
-   sibling edition fetches the current badge, proposals or editing revision as needed. The Library visit owner also
-   refreshes retained connections containing sibling editions. Reject affects the proposal queue.
+8. The save response spreads `CurrentValueEditor_opening`, `BookPage_book`, `VersionsTab_counts`,
+   `MetadataMatrix_manifestation`, and `LibraryTable_cell` through the manifestation. Relay links the new revision with
+   the values the retained table reads, closes the inline editor, and updates the `Current` cell and comparison states.
+   Single and batch `Use`, `Reject`, `Reopen`, and `Undo` mutations publish the same matrix fragments and maintain
+   per-cell or per-column outcomes locally. A refusal or failed review invalidates the manifestation record so Book and
+   matrix readers refetch.
+9. Successful cell saves, table saves, `Use`, `Use all`, and their `Undo` actions pass changed field names to the
+   Library visit owner, while `Reject`, `Reject all`, and reopening rejected versions invalidate `needsReview`. Table
+   saves publish the edition's ISBN values and mismatch flag and invalidate its review record. Book detail and the
+   matrix read that record, refreshing the badge and comparison states after a table edit. For shared metadata changes,
+   the browser invalidates the Work record so Book detail, matrix rows, and editor queries refetch. Reopening a sibling
+   edition fetches the current badge, source comparisons, or editing revision as needed. The Library visit owner also
+   refreshes retained connections containing sibling editions.
 
 **Accepting a pending enrichment draft (the Metadata tab's Accept button) for `isbn_13`.**
 
@@ -407,11 +425,11 @@ ISBN reverts and clears refresh the candidate pointer before commit. Each ISBN f
 leaves its counterpart intact. Individually valid, non-equivalent pairs can be saved. The detail and editable metadata
 responses derive `isbn_mismatch` from their returned canonical pair, with false for either value absent.
 
-BookPage and Edit metadata display the saved ISBN mismatch beside the ISBN pair. Both client reads select
-`isbnMismatch`; each surface reads its own query rather than computing a warning from drafts. A successful save
-acknowledges `isbnMismatch` with the Book detail fields and the new revision, so correction or clearing removes the
-warning from Book detail and the next edit-sheet read. Native named FieldErrors display ISBN refusals through the
-`Form.validationErrors` map and retain submitted values for correction. A valid mismatch remains savable.
+Book detail and the Metadata tab display the saved ISBN mismatch beside the ISBN pair. Both client reads select
+`isbnMismatch`; each surface reads its own query rather than computing a warning from drafts. A successful save or
+accept acknowledges `isbnMismatch` with the Book detail fields and the new revision, so correction or clearing removes
+the warning from Book detail and the matrix. Native `FieldError` associations display ISBN refusals beside the in-place
+editor and retain submitted values for correction. A valid mismatch remains savable.
 
 The table uses typed Relay mutation outcomes. A failed save shows one dismissible notice. A stale refusal refreshes the
 visit so a new edit uses the current value and validator. Relay normalises acknowledged values. The visit owner

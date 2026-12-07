@@ -191,7 +191,8 @@ The **Undo last edit** button beside table Help names the book and field it will
 is in the table invokes the same action when no editor is active. Editors retain their native typing Undo and Redo.
 
 Undo restores the latest saved change to a metadata field while leaving unrelated changes intact. Saving the same field
-again replaces its earlier Undo. Status and rating have no saved Undo, and the book view offers no saved-edit Undo.
+again replaces its earlier Undo. Status and rating have no saved Undo; on the Book page's Metadata tab, each `Use`,
+`Use all`, `Reject`, `Reject all`, or inline edit offers a local **Undo** beside the changed cell or column header.
 
 Undo remains available through sorting, filtering and loading. It can restore a book hidden by the current filter; the
 outcome names the book and field. Leaving Library or switching away from table editing clears the available edits.
@@ -209,18 +210,18 @@ and hyphens are allowed." Correct the number by editing the cell again.
 
 ## Inspecting and correcting ISBNs
 
-The Book page and Edit metadata show this warning beside the saved ISBN pair when both numbers are individually valid
-but do not correspond: "These ISBN-10 and ISBN-13 values do not correspond. Check both values." You can save a valid
-mismatched pair. Unsaved typing does not change the warning; correcting or clearing either saved value removes it after
-refresh.
+The Book page and the Metadata tab's comparison matrix display this warning beside the saved ISBN pair when both numbers
+are individually valid but do not correspond: "These ISBN-10 and ISBN-13 values do not correspond. Check both values."
+You can save a valid mismatched pair. Unsaved typing does not change the warning; correcting or clearing either saved
+value removes it after refresh.
 
-Edit metadata shows invalid ISBN feedback beside the named field and retains your submitted values for correction. Only
-edited fields are saved, and clearing a saved value requires confirmation. Each ISBN stays independent; a successful
-formatted edit displays the compact number returned by the server.
+Editing an ISBN in place on the Metadata tab shows invalid ISBN feedback beside that field and keeps your submitted
+value for correction. Clearing a saved value asks for confirmation inline beside the editor before saving. Each ISBN
+stays independent, and a successful formatted edit displays the compact number returned by the server.
 
-While saving or checking a lost response, the fields are read-only. You can still select their text. After the request
-settles, Save can retry the unchanged draft. A confirmed save closes the dialog. If the book changed elsewhere,
-**Discard edits and reload** replaces the draft with the latest values.
+While saving or reloading, the editor input is read-only. You can still select its text. If the book changed elsewhere,
+the editor keeps your typed text beside **Reload**, which fetches the latest revision and resets the field to current
+server values.
 
 ## Every size keeps every feature
 
