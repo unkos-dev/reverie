@@ -260,6 +260,14 @@ fn map_field_validation(field: &str, error: AppError) -> AppError {
     }
 }
 
+/// Validate that a batch version-ID slice contains 1 to `100` unique UUIDs.
+///
+/// Shared by single-source batch review mutations so empty, oversized or
+/// duplicate requests fail before opening a transaction.
+///
+/// # Errors
+/// - [`AppError::Validation`] when `version_ids` is empty, exceeds `100`
+///   entries, or contains duplicate IDs.
 pub fn validate_unique_version_ids(version_ids: &[Uuid]) -> Result<(), AppError> {
     if version_ids.is_empty() || version_ids.len() > MAX_BATCH_METADATA_ITEMS {
         return Err(AppError::Validation(format!(
@@ -288,7 +296,20 @@ async fn lock_sorted_version_reviews(
     Ok(())
 }
 
-/// Promote 1 to 100 pending metadata versions to canonical in a single atomic transaction.
+/// Promote 1 to `100` pending metadata versions to canonical in one atomic transaction.
+///
+/// All versions are checked for uniqueness, pending status, distinct canonical
+/// fields and unlocked targets before any write commits.
+///
+/// # Errors
+/// - [`AppError::Forbidden`] when the caller lacks [`Scope::Write`] or is a child account.
+/// - [`AppError::Validation`] when `version_ids` is empty, exceeds `100` entries,
+///   contains duplicate IDs, or targets the same canonical field twice.
+/// - [`AppError::NotFound`] when the manifestation is missing or RLS-hidden, or any
+///   requested version is missing, not `pending`, or belongs to another manifestation.
+/// - [`AppError::FieldLocked`] when any targeted canonical field is locked.
+/// - [`AppError::FieldValidation`] when a proposed value fails field validation.
+/// - [`AppError::Internal`] on database errors.
 pub async fn accept_versions(
     current_user: &CurrentUser,
     state: &AppState,
@@ -371,7 +392,15 @@ pub async fn accept_versions(
     .await
 }
 
-/// Reject 1 to 100 pending metadata versions in one atomic transaction.
+/// Reject 1 to `100` pending metadata versions in one atomic transaction.
+///
+/// # Errors
+/// - [`AppError::Forbidden`] when the caller lacks [`Scope::Write`] or is a child account.
+/// - [`AppError::Validation`] when `version_ids` is empty, exceeds `100` entries,
+///   or contains duplicate IDs.
+/// - [`AppError::NotFound`] when the manifestation is missing or RLS-hidden, or any
+///   requested version is missing, not `pending`, or belongs to another manifestation.
+/// - [`AppError::Internal`] on database errors.
 pub async fn reject_versions(
     current_user: &CurrentUser,
     state: &AppState,
@@ -390,7 +419,15 @@ pub async fn reject_versions(
     .await
 }
 
-/// Return 1 to 100 rejected metadata versions back to `pending` and clear their resolution metadata.
+/// Return 1 to `100` rejected metadata versions to `pending` and clear their resolution metadata.
+///
+/// # Errors
+/// - [`AppError::Forbidden`] when the caller lacks [`Scope::Write`] or is a child account.
+/// - [`AppError::Validation`] when `version_ids` is empty, exceeds `100` entries,
+///   or contains duplicate IDs.
+/// - [`AppError::NotFound`] when the manifestation is missing or RLS-hidden, or any
+///   requested version is missing, not `rejected`, or belongs to another manifestation.
+/// - [`AppError::Internal`] on database errors.
 pub async fn reopen_versions(
     current_user: &CurrentUser,
     state: &AppState,
@@ -492,7 +529,21 @@ async fn resolve_revert_targets(
     Ok(resolved)
 }
 
-/// Restore or clear 1 to 100 metadata fields in one atomic transaction.
+/// Restore or clear 1 to `100` metadata fields in one atomic transaction.
+///
+/// Targets are applied in caller order; a sibling edition's version row is
+/// accepted only for work-scoped fields.
+///
+/// # Errors
+/// - [`AppError::Forbidden`] when the caller lacks [`Scope::Write`] or is a child account.
+/// - [`AppError::Validation`] when `targets` is empty, exceeds `100` entries, or
+///   names the same canonical field more than once.
+/// - [`AppError::NotFound`] when the manifestation is missing or RLS-hidden, or a
+///   target's `version_id` is missing or journaled outside the edition's scope.
+/// - [`AppError::FieldLocked`] when any targeted canonical field is locked.
+/// - [`AppError::FieldValidation`] when a target's `version_id` does not match its
+///   field, clearing a non-clearable field is rejected, or a stored value fails validation.
+/// - [`AppError::Internal`] on database errors.
 pub async fn revert_fields(
     current_user: &CurrentUser,
     state: &AppState,
@@ -601,6 +652,11 @@ const FIXED_LOCKABLE_MATRIX_FIELDS: &[&str] = &[
 ];
 
 /// Lock all lockable matrix fields shown for an edition or remove every lock on that edition.
+///
+/// # Errors
+/// - [`AppError::Forbidden`] when the caller lacks [`Scope::Write`] or is a child account.
+/// - [`AppError::NotFound`] when the manifestation is missing or RLS-hidden.
+/// - [`AppError::Internal`] on database errors.
 pub async fn set_field_locks(
     current_user: &CurrentUser,
     state: &AppState,
@@ -973,6 +1029,10 @@ pub async fn lock_visible_manifestation(
     visible.ok_or(AppError::NotFound).map(|_| ())
 }
 
+/// Normalise a metadata field alias to the canonical key used for locks, comparisons and writes.
+///
+/// Maps `"subjects"` to `"tags"` and returns all other field names unchanged so
+/// provider proposal rows and canonical edit paths address the same field key.
 #[must_use]
 pub fn canonical_field(field: &str) -> &str {
     match field {
