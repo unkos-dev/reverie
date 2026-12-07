@@ -409,55 +409,87 @@ pub async fn reopen_versions(
     .await
 }
 
-async fn apply_revert_target(
+enum ResolvedRevertTarget {
+    Apply {
+        field_name: String,
+        version_id: Uuid,
+        new_value: Value,
+    },
+    Clear {
+        field_name: String,
+    },
+}
+
+async fn resolve_revert_targets(
     tx: &mut Transaction<'_, Postgres>,
-    target: &RevertPayload,
+    targets: &[RevertPayload],
+    review_ids: &[Uuid],
     manifestation_id: Uuid,
     work_id: Uuid,
-) -> Result<(), AppError> {
-    let canon = canonical_field(&target.field_name);
-    match target.version_id {
-        Some(vid) => {
-            let is_work_scoped = EntityType::of_field(canon) == EntityType::Work;
-            let row = sqlx::query!(
-                "SELECT mv.field_name, mv.new_value AS \"new_value!\" \
-                 FROM metadata_versions mv \
-                 JOIN manifestations vm ON vm.id = mv.manifestation_id \
-                 WHERE mv.id = $1 \
-                   AND (vm.id = $2 OR ($3::bool AND vm.work_id = $4))",
-                vid,
-                manifestation_id,
-                is_work_scoped,
-                work_id,
+) -> Result<Vec<ResolvedRevertTarget>, AppError> {
+    let by_id: HashMap<Uuid, (String, Value, Uuid, Uuid)> = if review_ids.is_empty() {
+        HashMap::new()
+    } else {
+        sqlx::query!(
+            "SELECT mv.id, mv.field_name, mv.new_value AS \"new_value!\", \
+                    vm.id AS version_manifestation_id, vm.work_id AS version_work_id \
+             FROM metadata_versions mv \
+             JOIN manifestations vm ON vm.id = mv.manifestation_id \
+             WHERE mv.id = ANY($1::uuid[])",
+            review_ids,
+        )
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?
+        .into_iter()
+        .map(|row| {
+            (
+                row.id,
+                (
+                    row.field_name,
+                    row.new_value,
+                    row.version_manifestation_id,
+                    row.version_work_id,
+                ),
             )
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?
-            .ok_or(AppError::NotFound)?;
-            if canonical_field(&row.field_name) != canon {
-                return Err(AppError::FieldValidation {
-                    detail: format!("version does not match field '{}'", target.field_name),
-                    errors: BTreeMap::from([(
-                        target.field_name.clone(),
-                        format!("version does not match field '{}'", target.field_name),
-                    )]),
+        })
+        .collect()
+    };
+
+    let mut resolved = Vec::with_capacity(targets.len());
+    for target in targets {
+        match target.version_id {
+            Some(vid) => {
+                let (row_field_name, new_value, version_manifestation_id, version_work_id) =
+                    by_id.get(&vid).ok_or(AppError::NotFound)?;
+                let canon = canonical_field(&target.field_name);
+                let is_work_scoped = EntityType::of_field(canon) == EntityType::Work;
+                if *version_manifestation_id != manifestation_id
+                    && !(is_work_scoped && *version_work_id == work_id)
+                {
+                    return Err(AppError::NotFound);
+                }
+                if canonical_field(row_field_name) != canon {
+                    return Err(AppError::FieldValidation {
+                        detail: format!("version does not match field '{}'", target.field_name),
+                        errors: BTreeMap::from([(
+                            target.field_name.clone(),
+                            format!("version does not match field '{}'", target.field_name),
+                        )]),
+                    });
+                }
+                resolved.push(ResolvedRevertTarget::Apply {
+                    field_name: target.field_name.clone(),
+                    version_id: vid,
+                    new_value: new_value.clone(),
                 });
             }
-            apply_version(
-                tx,
-                &target.field_name,
-                &row.new_value,
-                vid,
-                manifestation_id,
-                work_id,
-            )
-            .await
-            .map_err(|err| map_field_validation(&target.field_name, err))
+            None => resolved.push(ResolvedRevertTarget::Clear {
+                field_name: target.field_name.clone(),
+            }),
         }
-        None => clear_field(tx, &target.field_name, manifestation_id, work_id)
-            .await
-            .map_err(|err| map_field_validation(&target.field_name, err)),
     }
+    Ok(resolved)
 }
 
 /// Restore or clear 1 to 100 metadata fields in one atomic transaction.
@@ -507,11 +539,39 @@ pub async fn revert_fields(
     )
     .await?;
 
+    let resolved =
+        resolve_revert_targets(&mut tx, targets, &review_ids, manifestation_id, work_id).await?;
+
     let mut isbn_changed = false;
-    for target in targets {
-        apply_revert_target(&mut tx, target, manifestation_id, work_id).await?;
-        if matches!(canonical_field(&target.field_name), "isbn_10" | "isbn_13") {
-            isbn_changed = true;
+    for target in resolved {
+        match target {
+            ResolvedRevertTarget::Apply {
+                field_name,
+                version_id,
+                new_value,
+            } => {
+                if matches!(canonical_field(&field_name), "isbn_10" | "isbn_13") {
+                    isbn_changed = true;
+                }
+                apply_version(
+                    &mut tx,
+                    &field_name,
+                    &new_value,
+                    version_id,
+                    manifestation_id,
+                    work_id,
+                )
+                .await
+                .map_err(|err| map_field_validation(&field_name, err))?;
+            }
+            ResolvedRevertTarget::Clear { field_name } => {
+                if matches!(canonical_field(&field_name), "isbn_10" | "isbn_13") {
+                    isbn_changed = true;
+                }
+                clear_field(&mut tx, &field_name, manifestation_id, work_id)
+                    .await
+                    .map_err(|err| map_field_validation(&field_name, err))?;
+            }
         }
     }
 
