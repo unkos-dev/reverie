@@ -224,7 +224,7 @@
       {
         "id": "specs-current-state",
         "severity": "medium",
-        "rule": "Requirements and Designs under docs/specs/ describe Reverie as it is today. Flag history and transition narrative (`now`, `previously`, `will be`), planning labels, and commentary on the documentation's own status (for example `no Design yet`). A Requirement states one observable obligation whose acceptance criteria name a real check; a criterion citing a test or inspection that does not exist is a finding, as is a Design claim that contradicts the code. Identifiers come only from `specful new`, and docs/specs/**/index.md plus .specful/generated/** are written by `specful index` and never hand-edited.",
+        "rule": "Requirements and Designs under docs/specs/ describe Reverie as it is today. Flag history and transition narrative (`now`, `previously`, `will be`), planning labels, and commentary on the documentation's own status (for example `no Design yet`). A Requirement states one observable obligation with yes or no acceptance criteria; a criterion citing a test or inspection that does not exist is a finding, as is a Design claim that contradicts the code. Identifiers come only from `specful new`, and docs/specs/**/index.md plus .specful/generated/** are written by `specful index` and never hand-edited.",
         "scope": ["docs/specs/**"]
       }
     ]
