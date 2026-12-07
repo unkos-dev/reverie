@@ -537,6 +537,33 @@ function OpeningReader({
   return null;
 }
 
+const UNMOUNTED = Symbol("editor-unmounted");
+
+function waitForAbort(signal: AbortSignal): {
+  promise: Promise<typeof UNMOUNTED>;
+  cancel: () => void;
+} {
+  let onAbort: (() => void) | undefined;
+  const promise = new Promise<typeof UNMOUNTED>((resolve) => {
+    if (signal.aborted) {
+      resolve(UNMOUNTED);
+      return;
+    }
+    onAbort = () => {
+      resolve(UNMOUNTED);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  return {
+    promise,
+    cancel: () => {
+      if (onAbort !== undefined) {
+        signal.removeEventListener("abort", onAbort);
+      }
+    },
+  };
+}
+
 type EditorActionState = {
   submittedText?: string;
   errors: Readonly<Record<string, string>>;
@@ -569,11 +596,12 @@ function EditorFields({
 }>): ReactElement {
   const environment = useRelayEnvironment();
   const [commitSave, isMutating] = useMutation<SaveMutation>(saveMutation);
-  const mountedRef = useRef(true);
+  const unmountControllerRef = useRef<AbortController | null>(null);
   useEffect(() => {
-    mountedRef.current = true;
+    const controller = new AbortController();
+    unmountControllerRef.current = controller;
     return () => {
-      mountedRef.current = false;
+      controller.abort();
     };
   }, []);
 
@@ -648,17 +676,29 @@ function EditorFields({
         };
       }
 
+      const unmountSignal = unmountControllerRef.current?.signal;
+      if (unmountSignal?.aborted) return previous;
+
       const undoTarget = buildUndoTarget(field, openedPopulated, captured.currentVersions);
+      const unmountWait = unmountSignal === undefined ? null : waitForAbort(unmountSignal);
 
       let result: SaveMutation["response"]["updateMetadata"];
       try {
-        result = await save({
+        const savePromise = save({
           id: manifestationId,
           baseline: captured.metadata.etag,
           patch: parsed.patch,
         });
+        const outcome =
+          unmountWait === null
+            ? await savePromise
+            : await Promise.race([savePromise, unmountWait.promise]);
+        unmountWait?.cancel();
+        if (outcome === UNMOUNTED || unmountSignal?.aborted) return previous;
+        result = outcome;
       } catch (error_) {
-        if (!mountedRef.current) return previous;
+        unmountWait?.cancel();
+        if (unmountSignal?.aborted) return previous;
         setConfirmingClear(false);
         const recovery = editingFailureAction(error_);
         let message = "Could not save changes.";
@@ -675,7 +715,6 @@ function EditorFields({
         };
       }
 
-      if (!mountedRef.current) return previous;
       setConfirmingClear(false);
 
       switch (result.__typename) {
