@@ -5052,9 +5052,9 @@ checksum = "7b2093cf4c8eb1e67749a6762251bc9cd836b6fc171623bd0a9d324d37af2417"
 
 [[package]]
 name = "task-supervisor"
-version = "0.5.2"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e292876f66b8e30567ab5a666503413f77eb1a9d2e7f21a38d49b9659984ee62"
+checksum = "3a2c44d9068dfee8da3ea5ecd9bb3294459767cff887b93587e43c8be182f6d2"
 dependencies = [
  "thiserror",
  "tokio",
