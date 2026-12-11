@@ -107,7 +107,7 @@ Text rendering is disabled to avoid font discovery, shaping dependencies and bun
 
 ## More information
 
-- Render hardening references: `usvg`'s `Options::image_href_resolver`,
+- Render hardening references: `usvg`'s `Resolvers::image_href`,
   [resvg#647](https://github.com/linebender/resvg/issues/647) (no built-in dimension limits), and the pinned 0.47 parser
   source; neither `roxmltree` nor `usvg` guards element-nesting recursion, so parsing uses `allow_dtd: false` and
   nesting is bounded on the raw bytes.

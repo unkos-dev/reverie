@@ -253,11 +253,11 @@ where
     let doc = usvg::roxmltree::Document::parse_with_options(svg_str, xml_opt)
         .map_err(|e| CoverError::Decode(format!("svg parse: {e}")))?;
 
-    let opt = usvg::Options {
-        image_href_resolver: hardened_resolver(resolve_sibling),
-        ..Default::default()
+    let opt = usvg::Options::default();
+    let resolvers = usvg::Resolvers {
+        image_href: hardened_resolver(resolve_sibling),
     };
-    let tree = usvg::Tree::from_xmltree(&doc, &opt)
+    let tree = usvg::Tree::from_xmltree(&doc, &opt, &resolvers)
         .map_err(|e| CoverError::Decode(format!("svg parse: {e}")))?;
 
     // THREAT: bound render cost before resvg::render (parse is cheap + input-
@@ -505,11 +505,13 @@ where
         // live inside the input-capped SVG bytes, so total encoded bytes are
         // bounded without a fetch budget here; aggregate decode cost is
         // bounded by the decoded-pixel budget shared with the string resolver.
-        resolve_data: Box::new(move |_mime, data, _opts| safe_image_kind(data, &data_pixels)),
+        resolve_data: Box::new(move |_mime, data, _opts, _resolvers| {
+            safe_image_kind(data, &data_pixels)
+        }),
         // THREAT: default string resolver reads local files. Restrict to
         // path-checked siblings inside the same EPUB ZIP, within the
         // cumulative budget above.
-        resolve_string: Box::new(move |href, _opts| {
+        resolve_string: Box::new(move |href, _opts, _resolvers| {
             if resolutions.fetch_add(1, Ordering::Relaxed) >= MAX_SIBLING_RESOLUTIONS
                 || fetched_bytes.load(Ordering::Relaxed) > MAX_TOTAL_SIBLING_BYTES
             {
