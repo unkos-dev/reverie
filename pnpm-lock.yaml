@@ -164,8 +164,8 @@ importers:
         specifier: 17.1.0
         version: 17.1.0
       impeccable:
-        specifier: 4.13.7
-        version: 4.13.7
+        specifier: 4.13.8
+        version: 4.13.8
       oxc-transform-react:
         specifier: 0.156.0
         version: 0.156.0
@@ -1188,32 +1188,32 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@impeccable/cli-darwin-arm64@0.1.41':
-    resolution: {integrity: sha512-9FkCgPGiS+Y+XdziUjqZnJ9y6abL+Cvb/IvGj0EXsuAH6PmdzwAyi1A7pINKQNRcjH4azLbi9Vr1Gsx6xjeyig==}
+  '@impeccable/cli-darwin-arm64@0.1.42':
+    resolution: {integrity: sha512-IDY5wmrsX8OhM+TUeJfOruz0zLmXBzCt3ohHcP2Sdd1/4JY2vuJJ6/E7azH09TUATAKPQ2Isxluzr1fT12Ontg==}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@impeccable/cli-darwin-x64@0.1.41':
-    resolution: {integrity: sha512-e9OXypB1qEJ7wo2Hl7LTeKLWQuBSo0tFdZE5KMvdM9Pfma1uqOivTUqUStPYK/3GZjYb9DI14p/yp3p4K+mgrQ==}
+  '@impeccable/cli-darwin-x64@0.1.42':
+    resolution: {integrity: sha512-l4t7D8JrR0z1V1F/m8mKU+7QWo+lsmbiI/Bt5IdATHnol8HdyY9Oyw00L9/EcBmOVBuZ9OHt7iEAKv0Q+rqIdg==}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@impeccable/cli-linux-arm64@0.1.41':
-    resolution: {integrity: sha512-OX/t1Pj0gLItjqXEIy/+PZlsqdNtnlBSO0c9IJ0xP1m24CqqQdWEpKTGlkd8+QjAef48Ec8n7ChLUJ+8TTPO+w==}
+  '@impeccable/cli-linux-arm64@0.1.42':
+    resolution: {integrity: sha512-rMEnlm3RYh7FVlIY6Z0TkHp2mWpuTl1myb/YJmT3JqqjWZt2dKPtnkFSXHjpIWls8jt0CudMEXRoip0m7OHG9Q==}
     cpu: [arm64]
     os: [linux]
     hasBin: true
 
-  '@impeccable/cli-linux-x64@0.1.41':
-    resolution: {integrity: sha512-SmsSCfIFbBmjLVK5s6w3JcsGb2cIK0AszuxAsGFgoA03XWKrzTuDWxQFmGH0QWoHqDF1wRh43zOMJ1XMQM7/rA==}
+  '@impeccable/cli-linux-x64@0.1.42':
+    resolution: {integrity: sha512-8XI8GpNBjN+QqGDiG+tkxpNHv/OTjadWk9xaifJc/x202/YAYuUY8V0oYro+dcw+DSCyk+d/08+SxE4c3GRAsA==}
     cpu: [x64]
     os: [linux]
     hasBin: true
 
-  '@impeccable/cli-windows-x64@0.1.41':
-    resolution: {integrity: sha512-tBSg4vrjowbw0FTbIC3MaBMMBVGeZwgyZmWzke7wi6Y2Qz7aSqjMeU61tj5RnJHZ2wtvgyOtjn5UIWvaGkwO1w==}
+  '@impeccable/cli-windows-x64@0.1.42':
+    resolution: {integrity: sha512-nE6tNdY1gu89GFvmHsE9+UV45Z5Giosg8UGL4X8gyHKEC8M0UvZTHs5Zuza9oNrzzjUUjcvB00X2VDc+3OxerA==}
     cpu: [x64]
     os: [win32]
     hasBin: true
@@ -3479,8 +3479,8 @@ packages:
     resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
 
-  impeccable@4.13.7:
-    resolution: {integrity: sha512-3DTAXUe5B2R0SoO5MDUe3G9j0JJwbxfJ9HqYXEkmi/Zhr4IxxFaMWivFRZSrpRuLXT9/Ywabb+iMgVqAZg1f6g==}
+  impeccable@4.13.8:
+    resolution: {integrity: sha512-HI6VJ88DMXoAqAWEQZg8buXIVk+OVoyX+4LLSGdlOEHjQ+D7/xtZ3H9Y9FDOf9qLtQCjwyM+PYyhowX4IRUT+w==}
     engines: {node: '>=18.19.0'}
     hasBin: true
 
@@ -6179,19 +6179,19 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@impeccable/cli-darwin-arm64@0.1.41':
+  '@impeccable/cli-darwin-arm64@0.1.42':
     optional: true
 
-  '@impeccable/cli-darwin-x64@0.1.41':
+  '@impeccable/cli-darwin-x64@0.1.42':
     optional: true
 
-  '@impeccable/cli-linux-arm64@0.1.41':
+  '@impeccable/cli-linux-arm64@0.1.42':
     optional: true
 
-  '@impeccable/cli-linux-x64@0.1.41':
+  '@impeccable/cli-linux-x64@0.1.42':
     optional: true
 
-  '@impeccable/cli-windows-x64@0.1.41':
+  '@impeccable/cli-windows-x64@0.1.42':
     optional: true
 
   '@internationalized/date@3.12.4':
@@ -8188,13 +8188,13 @@ snapshots:
 
   ignore@7.0.17: {}
 
-  impeccable@4.13.7:
+  impeccable@4.13.8:
     optionalDependencies:
-      '@impeccable/cli-darwin-arm64': 0.1.41
-      '@impeccable/cli-darwin-x64': 0.1.41
-      '@impeccable/cli-linux-arm64': 0.1.41
-      '@impeccable/cli-linux-x64': 0.1.41
-      '@impeccable/cli-windows-x64': 0.1.41
+      '@impeccable/cli-darwin-arm64': 0.1.42
+      '@impeccable/cli-darwin-x64': 0.1.42
+      '@impeccable/cli-linux-arm64': 0.1.42
+      '@impeccable/cli-linux-x64': 0.1.42
+      '@impeccable/cli-windows-x64': 0.1.42
 
   import-fresh@2.0.0:
     dependencies:
