@@ -144,14 +144,14 @@ url = "https://github.com/rui314/mold/releases/download/v3.0.0/mold-3.0.0-x86_64
 url_api = "https://api.github.com/repos/rui314/mold/releases/assets/612122001"
 
 [[tools.pnpm]]
-version = "11.29.0"
+version = "11.29.1"
 backend = "aqua:pnpm/pnpm"
-specifiers = ["11.29.0"]
+specifiers = ["11.29.1"]
 
 [tools.pnpm."platforms.linux-x64"]
-checksum = "sha256:e12858b72d12a92aa1a221dc5e698bcace14cbad6e04853e8e561fc382f1ad7e"
-url = "https://github.com/pnpm/pnpm/releases/download/v11.29.0/pnpm-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/779213162"
+checksum = "sha256:03ef20107ae3738cfad4c3cc32e54c3c1ba145d1b28c51ad6043515674aa87dc"
+url = "https://github.com/pnpm/pnpm/releases/download/v11.29.1/pnpm-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/862034280"
 provenance = "github-attestations"
 
 [[tools.rumdl]]
