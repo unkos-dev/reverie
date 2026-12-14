@@ -164,8 +164,8 @@ importers:
         specifier: 17.1.0
         version: 17.1.0
       impeccable:
-        specifier: 4.13.9
-        version: 4.13.9
+        specifier: 4.13.11
+        version: 4.13.11
       oxc-transform-react:
         specifier: 0.156.0
         version: 0.156.0
@@ -1117,32 +1117,32 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@impeccable/cli-darwin-arm64@0.1.44':
-    resolution: {integrity: sha512-/+ghquPbl4GA5SSOQk4aEOx8Oqusaw5o2Aoj89ek+GePu9UGjbU21My3axTbYFu0ZBcqeAIBQPhVGqipsI4FvQ==}
+  '@impeccable/cli-darwin-arm64@0.1.46':
+    resolution: {integrity: sha512-wJvHND86TRVNUSRjzWydNVmcoT8CAAWy4eoI6R9GM61x8lWUqTXfmHhqpwqFNx5NwNokq3ZCCZgNj1cMCh5Qrg==}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@impeccable/cli-darwin-x64@0.1.44':
-    resolution: {integrity: sha512-zO37NSXT7Shv1DirMUt1nDReXS1P30r4Q41i4mgZptDW2C+Vx/OVo7HNcpqqHViu04g/HMwbGx66VEZcdzAC+w==}
+  '@impeccable/cli-darwin-x64@0.1.46':
+    resolution: {integrity: sha512-lEt5gL1ba8QoP/JvBZ+GaQitFqwHcwl274FptND+pyirKaxra506KmWfh8iijYgXVr/UCsoyc798jveqBEwQTQ==}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@impeccable/cli-linux-arm64@0.1.44':
-    resolution: {integrity: sha512-8uQamaEkpJ8ycXaKLbr9Y7fRHL+pt+WCAoTxZ7yCBhkl2SEjeFUhW/I1zpP+hmJJ80TUFyWRZLSWwgSnFLBkXw==}
+  '@impeccable/cli-linux-arm64@0.1.46':
+    resolution: {integrity: sha512-mn1Hwai9cX3MRtGJD+ksPizT9R45GNqXEDIcEGX8Sq/Rvrd/bXixZjfmvBWFgy1kftzRxTyvNxc7D72td1mlvA==}
     cpu: [arm64]
     os: [linux]
     hasBin: true
 
-  '@impeccable/cli-linux-x64@0.1.44':
-    resolution: {integrity: sha512-4qbdW7vGwl9bu4dQp9Oqkp6bOwSNopHqAorlYErfsKELnubxZ502uuvtsk3nbgVbCei8k/qz8RwGqP02bOLR8g==}
+  '@impeccable/cli-linux-x64@0.1.46':
+    resolution: {integrity: sha512-jFbFp2+0qMLWESimF+Pr9nUUTHKH/AjgmgY1rVTK/aokptQN+eqXEQ+W+T/K3eIUYpH8seJqkmCldDwAr1VDEA==}
     cpu: [x64]
     os: [linux]
     hasBin: true
 
-  '@impeccable/cli-windows-x64@0.1.44':
-    resolution: {integrity: sha512-+E5qTMhsX+bY/J/Ef/V3mXDRCqgKymoY/5gh2mB0e1IwYr1vBo0TFvDSZKfOLyvVAkULG8AskFPgZybUfsBKHg==}
+  '@impeccable/cli-windows-x64@0.1.46':
+    resolution: {integrity: sha512-O+s9119jjizjSInDJTta4sgGlMn8kgv5wcUFtwxIhTobArSrKKpwSwVvTMbMDOW3cMAvXyhoKwxp8UbivIslxw==}
     cpu: [x64]
     os: [win32]
     hasBin: true
@@ -3401,8 +3401,8 @@ packages:
     resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
 
-  impeccable@4.13.9:
-    resolution: {integrity: sha512-DkCg2LX/0lBXuBa4ZNNJJPRTi18m1ClELU2I1N/EZt/zeO4OvL8UTQVdrJfOS9uOzkdeFzD8ZSZYZiekiqRWfQ==}
+  impeccable@4.13.11:
+    resolution: {integrity: sha512-7w0rV6XECFj+ku7ukBWKCAV20gh0BIIyHu1cnvORRFFN+AzwG5lmKYd0l0sb/bhGGrHix0ArgRbleLAz+xyMfQ==}
     engines: {node: '>=18.19.0'}
     hasBin: true
 
@@ -6045,19 +6045,19 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@impeccable/cli-darwin-arm64@0.1.44':
+  '@impeccable/cli-darwin-arm64@0.1.46':
     optional: true
 
-  '@impeccable/cli-darwin-x64@0.1.44':
+  '@impeccable/cli-darwin-x64@0.1.46':
     optional: true
 
-  '@impeccable/cli-linux-arm64@0.1.44':
+  '@impeccable/cli-linux-arm64@0.1.46':
     optional: true
 
-  '@impeccable/cli-linux-x64@0.1.44':
+  '@impeccable/cli-linux-x64@0.1.46':
     optional: true
 
-  '@impeccable/cli-windows-x64@0.1.44':
+  '@impeccable/cli-windows-x64@0.1.46':
     optional: true
 
   '@internationalized/date@3.12.4':
@@ -8039,13 +8039,13 @@ snapshots:
 
   ignore@7.0.17: {}
 
-  impeccable@4.13.9:
+  impeccable@4.13.11:
     optionalDependencies:
-      '@impeccable/cli-darwin-arm64': 0.1.44
-      '@impeccable/cli-darwin-x64': 0.1.44
-      '@impeccable/cli-linux-arm64': 0.1.44
-      '@impeccable/cli-linux-x64': 0.1.44
-      '@impeccable/cli-windows-x64': 0.1.44
+      '@impeccable/cli-darwin-arm64': 0.1.46
+      '@impeccable/cli-darwin-x64': 0.1.46
+      '@impeccable/cli-linux-arm64': 0.1.46
+      '@impeccable/cli-linux-x64': 0.1.46
+      '@impeccable/cli-windows-x64': 0.1.46
 
   import-fresh@2.0.0:
     dependencies:
