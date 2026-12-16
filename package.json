@@ -24,7 +24,7 @@
     "@playwright/cli": "0.1.26",
     "eslint": "10.17.0",
     "eslint-plugin-relay": "2.1.0",
-    "lefthook": "2.3.2",
+    "lefthook": "2.3.3",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
