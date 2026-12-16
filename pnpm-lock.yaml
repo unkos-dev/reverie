@@ -164,8 +164,8 @@ importers:
         specifier: 17.1.0
         version: 17.1.0
       impeccable:
-        specifier: 4.13.14
-        version: 4.13.14
+        specifier: 4.13.15
+        version: 4.13.15
       oxc-transform-react:
         specifier: 0.156.0
         version: 0.156.0
@@ -1117,32 +1117,32 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@impeccable/cli-darwin-arm64@0.1.49':
-    resolution: {integrity: sha512-NnkStaYENrJbi17VaHllDhAK/0fVv+gs1BypRAazcg7/Uq30V2aw1PEu2j9oVWpOXgrYi1VQl8HfemuDdb7R+Q==}
+  '@impeccable/cli-darwin-arm64@0.1.50':
+    resolution: {integrity: sha512-iXhuWcP4RtnNA9/xjyLPYD6xS+Mehlo8+QWg1abda442YF0VOUEUwLthKutzYhTNZGcI9n/ZEN3tluybCqN5jw==}
     cpu: [arm64]
     os: [darwin]
     hasBin: true
 
-  '@impeccable/cli-darwin-x64@0.1.49':
-    resolution: {integrity: sha512-IFuGrcxQ5DJ/DurCtV4Je8DphJ0TtzS1xP7GldAVUbDkOwUJYvxwUofvLPQxg881kZOOJOHjli1xxBOxpdeW9w==}
+  '@impeccable/cli-darwin-x64@0.1.50':
+    resolution: {integrity: sha512-aGg05HSTCU++iv4sHA+1YM2fDT9dXuPP+ek3wBQr3H1MwpKRtBzEwiSqPtDP81dj7cCSAfYmIiIUIKJL6YCwUQ==}
     cpu: [x64]
     os: [darwin]
     hasBin: true
 
-  '@impeccable/cli-linux-arm64@0.1.49':
-    resolution: {integrity: sha512-eK7kt09w1JGxgZ95sk7FBPzJaGGCygn48CXAuIxgc8ZOBU/V0rYWlgbtKRTnmbsvGO+dd+4gMa8bD+Cv19qQIA==}
+  '@impeccable/cli-linux-arm64@0.1.50':
+    resolution: {integrity: sha512-lHW96GcGs3Ab2/MwhDOKdkCjqOkj6wPlz5+v001whf3fc8VeIVms5HzvhYYgoEKngi4tGnSO07HWEMuyrsZhrw==}
     cpu: [arm64]
     os: [linux]
     hasBin: true
 
-  '@impeccable/cli-linux-x64@0.1.49':
-    resolution: {integrity: sha512-uyCFdnky7nBzd37ec9OqK1x8hhzzuTFnkUSCns7HLQvNC9leJaSXMO7kkNINwLw9E+kYR4JfBxlqI9YYKhc1FQ==}
+  '@impeccable/cli-linux-x64@0.1.50':
+    resolution: {integrity: sha512-kMxU/OmSXjb0fB2qKCtswPWHikUHJ19rG8JFgO0mSu1NWBrDgY9AWriqVObOge+NQj51oGgKrLi4nbKJ/r0W0w==}
     cpu: [x64]
     os: [linux]
     hasBin: true
 
-  '@impeccable/cli-windows-x64@0.1.49':
-    resolution: {integrity: sha512-jupRI+4DbBMpmUttdXBsKinYsleOvr3nAu2PqEQczNeWN/lCc3IDHv30up3vQy1l9RDCa/Mho0NPvZvaf17NEA==}
+  '@impeccable/cli-windows-x64@0.1.50':
+    resolution: {integrity: sha512-ZBvmTZsBsrRJlrW39141OJS9pbisTA84GPguGB3b5etIGUrmwgCYQo11IwYJQhKlHssyISKJPNhi2W5YH6JRDw==}
     cpu: [x64]
     os: [win32]
     hasBin: true
@@ -3401,8 +3401,8 @@ packages:
     resolution: {integrity: sha512-0c3zcBRlWmcKhcIQWckzkYncJRv5HHB8O32wO/FcWL8DDXWDJgiEF6SX9ThbTv5h/eZ+xJK+VvDjjQ+cQJhp3Q==}
     engines: {node: '>= 4'}
 
-  impeccable@4.13.14:
-    resolution: {integrity: sha512-y670UfxzOVinF7MWCee5I8H3FcVyY+cGx/lNWLOVOe2dO/DVXKcDCoEnbY0HDDyBB5BJBONGLHbg36ERpdDjoQ==}
+  impeccable@4.13.15:
+    resolution: {integrity: sha512-JxYq13Wf8fly8Yv6iNjpWtLU/7h63VMv/hqnS2juEzCoZK6TIaAtNNUUOSOV+4SSjnlNmFcJi304myePvRqRMQ==}
     engines: {node: '>=18.19.0'}
     hasBin: true
 
@@ -6044,19 +6044,19 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@impeccable/cli-darwin-arm64@0.1.49':
+  '@impeccable/cli-darwin-arm64@0.1.50':
     optional: true
 
-  '@impeccable/cli-darwin-x64@0.1.49':
+  '@impeccable/cli-darwin-x64@0.1.50':
     optional: true
 
-  '@impeccable/cli-linux-arm64@0.1.49':
+  '@impeccable/cli-linux-arm64@0.1.50':
     optional: true
 
-  '@impeccable/cli-linux-x64@0.1.49':
+  '@impeccable/cli-linux-x64@0.1.50':
     optional: true
 
-  '@impeccable/cli-windows-x64@0.1.49':
+  '@impeccable/cli-windows-x64@0.1.50':
     optional: true
 
   '@internationalized/date@3.12.4':
@@ -8038,13 +8038,13 @@ snapshots:
 
   ignore@7.0.17: {}
 
-  impeccable@4.13.14:
+  impeccable@4.13.15:
     optionalDependencies:
-      '@impeccable/cli-darwin-arm64': 0.1.49
-      '@impeccable/cli-darwin-x64': 0.1.49
-      '@impeccable/cli-linux-arm64': 0.1.49
-      '@impeccable/cli-linux-x64': 0.1.49
-      '@impeccable/cli-windows-x64': 0.1.49
+      '@impeccable/cli-darwin-arm64': 0.1.50
+      '@impeccable/cli-darwin-x64': 0.1.50
+      '@impeccable/cli-linux-arm64': 0.1.50
+      '@impeccable/cli-linux-x64': 0.1.50
+      '@impeccable/cli-windows-x64': 0.1.50
 
   import-fresh@2.0.0:
     dependencies:
