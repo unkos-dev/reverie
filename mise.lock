@@ -37,17 +37,17 @@ url = "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/cargo-m
 url_api = "https://api.github.com/repos/bnjbvr/cargo-machete/releases/assets/752025688"
 
 [[tools."github:nextest-rs/nextest"]]
-version = "0.9.152"
+version = "0.9.154"
 backend = "github:nextest-rs/nextest"
-specifiers = ["0.9.152"]
+specifiers = ["0.9.154"]
 
 [tools."github:nextest-rs/nextest".options]
 version_prefix = "cargo-nextest-"
 
 [tools."github:nextest-rs/nextest"."platforms.linux-x64"]
-checksum = "sha256:d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
-url = "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-x86_64-unknown-linux-gnu.tar.gz"
-url_api = "https://api.github.com/repos/nextest-rs/nextest/releases/assets/745393873"
+checksum = "sha256:4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31"
+url = "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/nextest-rs/nextest/releases/assets/882036753"
 provenance = "github-attestations"
 
 [[tools."github:opengrep/opengrep"]]
