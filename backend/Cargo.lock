@@ -2570,9 +2570,9 @@ dependencies = [
 
 [[package]]
 name = "isbn"
-version = "0.8.20261213"
+version = "0.8.20261214"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "37b69f5296d2c5d98d3301b5593a7e3156202daf8ea436a1e3f2bbff8a0694ca"
+checksum = "b2bcd17c344c84c588d9e162c6f751150a45e35556980dacb59e4c23ca40692a"
 dependencies = [
  "arrayvec",
  "codegen",
