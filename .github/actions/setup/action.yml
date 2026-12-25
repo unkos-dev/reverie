@@ -45,7 +45,7 @@ runs:
 
     - name: Install vp
       if: inputs.vp == 'true'
-      uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+      uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
       with:
         node-manager: true
         cache: true
