@@ -110,7 +110,7 @@ jobs:
       # its own because Renovate reads it as the ref to resolve.
       - name: Remote build cache (kache)
         if: env.R2_CONFIGURED == 'true'
-        uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # main
+        uses: kunobi-ninja/kache-action@a4e048218bb20d769640f2620a28987cc2361edd # main
         with:
           # renovate: datasource=github-releases depName=kunobi-ninja/kache extractVersion=^v(?<version>.+)$
           version: "2.5.1"
