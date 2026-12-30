@@ -43,7 +43,7 @@ allowBuilds:
 # root and frontend manifests.
 catalog:
   vite: "npm:@voidzero-dev/vite-plus-core@8.4.0"
-  vite-plus: "1.9.0"
+  vite-plus: "1.12.0"
   vitest: "5.1.2"
   "@vitest/browser-playwright": "5.1.2"
 
